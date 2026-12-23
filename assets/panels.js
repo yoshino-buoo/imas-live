@@ -64,6 +64,12 @@
     $(toggles[open] || 'cPenCol').focus({preventScroll:true});
   });
 
+  // Safari on touch screens reports a pinch with events of its own. Trackpads on
+  // a Mac send them too and may still zoom.
+  for (const type of ['gesturestart', 'gesturechange']) {
+    document.addEventListener(type, event => { if (matchMedia('(pointer:coarse)').matches) event.preventDefault(); }, {passive:false});
+  }
+
   // Buttons shrink to icons when space runs out. Their text becomes the tooltip.
   for (const box of [$('bar'), $('topR')]) box.addEventListener('pointerover', event => {
     const button = event.target.closest('.b');

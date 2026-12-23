@@ -28,6 +28,12 @@
   --i-close:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
 }
 
+/* Fingers may scroll panels but not zoom the page, by pinching or double tapping.
+   iPhones ignore the same request in the viewport tag. panels.js adds the rest. */
+html{touch-action:pan-x pan-y}
+/* They also zoom in on a text field whose letters are smaller than this */
+@media(pointer:coarse){:is(#biliIn,#syncTimeIn,#roomNoticeInput,#shareUrl){font-size:16px!important}}
+
 /* ---- Toolbar ---------------------------------------------------------- */
 #bar{padding:10px calc(var(--toolbar-right,260px) + 6px) 0 12px;gap:8px;pointer-events:none}
 #bar>*{pointer-events:auto}
