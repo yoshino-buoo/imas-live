@@ -1,5 +1,5 @@
 [Unit]
-Description=Check upstream MyGO Live Practice main for releases
+Description=Check THE IDOLM@STER Live Practice main for releases
 
 [Timer]
 OnBootSec=2min

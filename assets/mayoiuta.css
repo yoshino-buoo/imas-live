@@ -4,7 +4,7 @@
 #view[aria-busy="true"] canvas{visibility:hidden}
 #view[aria-busy="true"]::after{
   content:"";position:absolute;top:49%;left:50%;width:20px;height:20px;
-  margin:-11px;border:2px solid #77bbdd38;border-top-color:#9ce1ff;
+  margin:-11px;border:2px solid #f34f6d38;border-top-color:#ffc2d0;
   border-radius:50%;animation:stage-wait .9s linear infinite;pointer-events:none
 }
 @keyframes stage-wait{to{transform:rotate(1turn)}}
@@ -15,7 +15,7 @@
   border:1px solid var(--line);border-radius:22px;cursor:pointer
 }
 #bar #modes[hidden],#bar #cam[hidden],#bar #audienceAvatar[hidden],#bar #hdModelBtn[hidden]{display:none}
-#bar #hdModelBtn.on{border-color:rgba(156,225,255,.65);background:rgba(119,187,221,.22);color:#dff5ff}
+#bar #hdModelBtn.on{border-color:rgba(255,194,208,.65);background:rgba(243, 79, 109,.22);color:#ffeef2}
 #bar #hdModelBtn.loading{border-color:rgba(255,221,136,.55);color:#ffe9a8}
 #bar #hdModelBtn.err{border-color:rgba(255,120,144,.65);color:#ffb3c1}
 #bar .grp:first-child{flex-wrap:wrap;max-width:100%;min-width:0}
@@ -56,12 +56,12 @@
   content:"";position:absolute;left:50%;top:45%;height:6px;width:6px;
   border:solid var(--cy);border-width:0 2px 2px 0;transform:translate(-50%,-50%) rotate(45deg)
 }
-#camPick:is(:hover,:focus-within){background:#77bbdd36}
+#camPick:is(:hover,:focus-within){background:#f34f6d36}
 #viewSelect{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 @media(max-width:560px){#bar #cam{padding-inline:6px}}
 #bar #modes{display:flex;gap:0;border:1px solid var(--line);border-radius:7px;overflow:hidden}
 #bar #modes button{background:transparent;border:0;border-radius:0;padding-inline:10px}
-#bar #modes button[aria-pressed=true]{color:#0b1122;background:#a8ddff}
+#bar #modes button[aria-pressed=true]{color:#0b1122;background:#ffc2d0}
 @media(max-width:560px){#bar #modes button{padding-inline:7px}}
 body.concert #pad :is(#chips,#big) button:not(.on):not(.down):not(:active):not(:hover){background-color:rgba(7,12,28,.34);border-color:#e4f3ff4a;color:#f2f7ffcc;text-shadow:0 1px 4px #000}
 

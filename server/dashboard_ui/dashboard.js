@@ -49,7 +49,7 @@ const archiveClock = new Intl.DateTimeFormat("zh-CN", {
   second: "2-digit", hourCycle: "h23",
 });
 const refreshDelay = 5000;
-const deploymentRepository = "https://github.com/Ames575/MygoLivePractice";
+const deploymentRepository = () => "https://github.com/" + (deploymentInfo?.repository || "");
 const isReleaseCommit = sha => typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha);
 
 let authenticated = false;
@@ -652,13 +652,13 @@ function renderRelease(id, release) {
     node.textContent = "—";
     return;
   }
-  const commit = externalLink(sha.slice(0, 7), deploymentRepository + "/commit/" + sha);
+  const commit = externalLink(sha.slice(0, 7), deploymentRepository() + "/commit/" + sha);
   commit.className = "deployment-sha";
   commit.title = sha;
   const pullRequest = makeText("span", "", "deployment-pr");
   if (Number.isSafeInteger(pr?.number) && pr.number > 0) {
     const label = "PR #" + pr.number + (pr.title ? " · " + pr.title : "");
-    pullRequest.append(externalLink(label, deploymentRepository + "/pull/" + pr.number));
+    pullRequest.append(externalLink(label, deploymentRepository() + "/pull/" + pr.number));
   } else {
     pullRequest.textContent = "未找到对应 PR";
   }
@@ -678,8 +678,8 @@ function renderDeploymentWorkflow(workflow) {
   const state = workflow?.status;
   const label = Object.hasOwn(outcomes, conclusion) ? outcomes[conclusion]
     : Object.hasOwn(status, state) ? status[state] : "暂无验证记录";
-  const runPath = /^https:\/\/github\.com\/Ames575\/MygoLivePractice\/actions\/runs\/[1-9][0-9]*$/i;
-  if (typeof workflow?.url === "string" && runPath.test(workflow.url)) node.replaceChildren(externalLink(label, workflow.url));
+  const runs = deploymentRepository() + "/actions/runs/", url = workflow?.url;
+  if (typeof url === "string" && url.startsWith(runs) && /^[1-9][0-9]*$/.test(url.slice(runs.length))) node.replaceChildren(externalLink(label, url));
   else node.textContent = label;
 }
 

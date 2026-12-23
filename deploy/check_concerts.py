@@ -119,7 +119,7 @@ def verify(conn, expected, match=None):
                 with gzip.GzipFile(fileobj=response) as source:
                     require(file_digest(source, "sha256").hexdigest()[:24] == expected_hash,
                             f"Compressed loader mismatch for {url}")
-    print(f"mygo-live: verified {len(tracks)} concerts, {len(parts)} unique stage assets", file=sys.stderr)
+    print(f"imas-live: verified {len(tracks)} concerts, {len(parts)} unique stage assets", file=sys.stderr)
     return digest
 
 
@@ -132,7 +132,7 @@ def main():
     try:
         print(verify(conn, expected_tracks(os.environ), args.match))
     except (OSError, EOFError, HTTPException, LookupError, TypeError, ValueError) as error:
-        raise SystemExit(f"mygo-live: concert validation failed: {error}") from error
+        raise SystemExit(f"imas-live: concert validation failed: {error}") from error
     finally:
         conn.close()
 

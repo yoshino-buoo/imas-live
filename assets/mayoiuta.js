@@ -15,13 +15,15 @@ if(!window.createConcertAssets||Array.from(dependencies).some(tag=>{
 const bar=document.getElementById('bar');
 const positionSheets=()=>{
   const bottom=Math.ceil(bar.getBoundingClientRect().bottom);
-  if(bottom>0)document.body.style.setProperty('--controls-bottom',bottom+'px');
+  if(bottom<=0||document.body.style.getPropertyValue('--controls-bottom')===bottom+'px')return;
+  document.body.style.setProperty('--controls-bottom',bottom+'px');
+  window.dispatchEvent(new Event('stageviewport')); // The screen sits just below the toolbar.
 };
 new ResizeObserver(positionSheets).observe(bar);
 window.addEventListener('resize',positionSheets);
 positionSheets();
 window.__useOriginalStage=true;
-if(!Array.isArray(window.BGM_LIST))return;
+if(!window.SITE_CONFIG?.concertPack||!Array.isArray(window.BGM_LIST))return;
 const track=window.BGM_LIST.find(t=>t.performance==='mayoiuta');
 if(!track)return;
 
@@ -357,7 +359,8 @@ function ensureBase(){
       audience.userData.clearView(directed?activeCamera:null,player);
       fans?.draw(scene,activeCamera,audience,clock,lightCues);
       const {x:w,y:h}=renderer.getSize(viewSize);
-      const dpr=Math.min(Math.max(devicePixelRatio,1.25),2,Math.sqrt(2640000/(w*h)));
+      const chosen=document.getElementById('renderScale').value;
+      const dpr=chosen==='auto'?Math.min(Math.max(devicePixelRatio,1.25),2,Math.sqrt(2640000/(w*h))):window.__renderRatio();
       if(w&&h&&renderer.getPixelRatio()!==dpr)renderer.setPixelRatio(dpr);
       const fog=scene.fog.density;
       if(performing)scene.fog.density=.011;

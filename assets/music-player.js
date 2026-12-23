@@ -110,34 +110,34 @@
       } else if (!shownTracks.length) {
         statEl.textContent = T("music フォルダに MP3 がありません。「📂 フォルダーを選択」または「🎵 MP3を選択」も使えます");
       }
-      btn.textContent = "🎵 BGM";
+      btn.textContent = "BGM";
       btn.classList.remove("playing");
     } else if (state === "loading") {
       statEl.textContent = T("読み込み中…") + (loadPct >= 0 ? " " + loadPct + "%" : "");
-      btn.textContent = "🎵 " + (loadPct >= 0 ? loadPct + "%" : "…");
+      btn.textContent = (loadPct >= 0 ? loadPct + "%" : "…");
       btn.classList.remove("playing");
     } else if (state === "countdown") {
       statEl.textContent = T("読み込み完了！カウントダウン中：") + cdSec + "s";
-      btn.textContent = "🎵 " + cdSec + "s";
+      btn.textContent = cdSec + "s";
       btn.classList.remove("playing");
     } else if (state === "playing") {
       statEl.textContent = T("再生中");
-      btn.textContent = T("🎵 再生中");
+      btn.textContent = T("再生中");
       btn.classList.add("playing");
       playBtn.textContent = T("⏸ 一時停止");
     } else if (state === "paused") {
       statEl.textContent = T("一時停止中");
-      btn.textContent = T("🎵 一時停止");
+      btn.textContent = T("一時停止");
       btn.classList.remove("playing");
       playBtn.textContent = T("▶ 再開");
     } else if (state === "ended") {
       statEl.textContent = T("再生終了");
-      btn.textContent = "🎵 BGM";
+      btn.textContent = "BGM";
       btn.classList.remove("playing");
       playBtn.textContent = T("▶ もう一度再生");
     }
     if (curTrack && !cdWrap.hidden && cdWrap.classList.contains("show")) {
-      cdSong.textContent = "🎵 " + curTrack.title;
+      cdSong.textContent = curTrack.title;
     }
     if (roomLoadError) {
       statEl.hidden = false;
@@ -181,7 +181,7 @@
   function updateControls() {
     const displayed = currentTrack();
     if (displayed?.performance) btn.textContent = "♫ " + displayed.title;
-    else if (state === "idle") btn.textContent = "🎵 BGM";
+    else if (state === "idle") btn.textContent = "BGM";
     const editable = canControl();
     selectBtn.disabled = !editable || !shownTracks.length;
     goBtn.hidden = !editable;
@@ -466,7 +466,7 @@
       } else if (remaining !== lastShown) {
         lastShown = remaining;
         cdSec = remaining;
-        cdSong.textContent = "🎵 " + curTrack.title;
+        cdSong.textContent = curTrack.title;
         drawCountdown(String(remaining), false);
         updStatusText();
       }
@@ -512,7 +512,7 @@
     }
     curTrack = track;
     loopEl.checked = audio.loop = song.loop;
-    nowEl.textContent = "🎵 " + track.title;
+    nowEl.textContent = track.title;
     ctrlEl.hidden = false;
     updStatusText();
     startRoomSchedule(song);
@@ -570,7 +570,7 @@
     // Close BGM sheet so user has full view of the 3D stage to prepare
     panel.classList.remove("open");
     btn.setAttribute("aria-expanded", "false");
-    cdSong.textContent = "🎵 " + curTrack.title;
+    cdSong.textContent = curTrack.title;
     cdCancel.hidden = false;
     cdWrap.classList.add("show");
 
@@ -601,7 +601,7 @@
         const p = audio.play();
         state = "playing";
         ctrlEl.hidden = false;
-        nowEl.textContent = "🎵 " + curTrack.title;
+        nowEl.textContent = curTrack.title;
         updStatusText();
         if (p && p.catch) {
           p.catch(() => {
@@ -746,7 +746,7 @@
       loadedKey = tr.key;
       goBtn.disabled = false;
       ctrlEl.hidden = false;
-      nowEl.textContent = "🎵 " + tr.title;
+      nowEl.textContent = tr.title;
       startFiveSecCountdown(seq);
     } catch (err) {
       if (seq !== loadSeq) return;

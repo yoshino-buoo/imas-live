@@ -22,6 +22,11 @@ MAX_EVENT_FEEDS = 16
 MAX_SOURCE_QUERIES = 2
 MAX_SOURCE_CACHE_ENTRIES = 64
 SOURCE_CACHE_SECONDS = 15
+# Provider quality codes to try, best first. Both are served without signing in.
+VOD_QUALITIES = {"720": (64, 16), "360": (16,)}
+DEFAULT_VOD_QUALITY = "720"
+VOD_FORMATS = ("mp4", "mp4720")
+REQUEST_HEADERS = {"User-Agent": "LivePractice/1.0", "Accept": "text/html"}
 BILIBILI_SESSION = web.AppKey("bilibili_session", ClientSession)
 
 
@@ -142,10 +147,9 @@ async def _aliases_match(session, room_id, public_id):
 
 
 async def bilibili_session(app):
-    headers = {"User-Agent": "MygoLivePractice/1.0 (+https://github.com/Ames575/MygoLivePractice)", "Accept": "text/html"}
-    async with ClientSession(connector=TCPConnector(limit=4), cookie_jar=DummyCookieJar(), headers=headers) as session:
+    async with ClientSession(connector=TCPConnector(limit=4), cookie_jar=DummyCookieJar(), headers=REQUEST_HEADERS) as session:
         app[BILIBILI_SESSION] = session
-        sources = _VodSources()
+        sources = VodSources()
         app[VOD_SOURCES] = sources
         try:
             yield
@@ -204,10 +208,29 @@ async def _lookup_vod_source(request):
     cid = part.get("cid")
     if type(cid) is not int or cid <= 0:
         raise web.HTTPBadGateway()
+    codes = VOD_QUALITIES[_vod_quality(request)]
+    for code in codes:
+        try:
+            src, deadline = await _playback_address(request, cid, code)
+        except web.HTTPBadGateway:
+            if code == codes[-1]:
+                raise
+        else:
+            return {"src": src, "duration": part["duration"]}, deadline
+
+
+def _vod_quality(request):
+    quality = request.query.get("q", DEFAULT_VOD_QUALITY)
+    if quality not in VOD_QUALITIES:
+        raise web.HTTPNotFound()
+    return quality
+
+
+async def _playback_address(request, cid, code):
     playback = await _vod_api_data(request.app[BILIBILI_SESSION], "/x/player/playurl", {
-        "bvid": request.match_info["bvid"], "cid": cid, "qn": 16, "fnval": 1, "platform": "html5",
+        "bvid": request.match_info["bvid"], "cid": cid, "qn": code, "fnval": 1, "platform": "html5",
     })
-    if not isinstance(playback, dict) or playback.get("format") != "mp4":
+    if not isinstance(playback, dict) or playback.get("format") not in VOD_FORMATS:
         raise web.HTTPBadGateway()
     segments = playback.get("durl")
     if not isinstance(segments, list) or len(segments) != 1 or not isinstance(segments[0], dict):
@@ -235,16 +258,16 @@ async def _lookup_vod_source(request):
         raise web.HTTPBadGateway() from None
     if deadline is not None and deadline <= time.time():
         raise web.HTTPBadGateway()
-    return {"src": src, "duration": part["duration"]}, deadline
+    return src, deadline
 
 
-class _VodSources:
+class VodSources:
     def __init__(self):
         self.cached = OrderedDict()
         self.pending = {}
 
     async def get(self, request):
-        key = (request.match_info["bvid"], request.match_info["page"])
+        key = (request.match_info["bvid"], request.match_info["page"], _vod_quality(request))
         cached = self.cached.get(key)
         if cached and cached[0] > time.time():
             self.cached.move_to_end(key)
@@ -283,7 +306,7 @@ class _VodSources:
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-VOD_SOURCES = web.AppKey("bilibili_vod_sources", _VodSources)
+VOD_SOURCES = web.AppKey("bilibili_vod_sources", VodSources)
 
 
 async def resolve_bilibili_vod_source(request):

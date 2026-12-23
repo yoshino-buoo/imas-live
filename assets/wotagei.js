@@ -44,7 +44,6 @@ const extras = document.querySelector('#wotageiExtras');
 const oad = document.querySelector('#wotageiOad');
 const hint = document.querySelector('#wotageiBpmHint');
 const tempo = document.querySelector('#wotageiTempo');
-const beats = document.querySelector('#wotageiBeats');
 const status = document.querySelector('#wotageiStatus');
 const OAD_IDS = ['extra-oad-l1', 'extra-oad-r1', 'extra-oad-l2', 'extra-oad-r2'];
 const CORE_IDS = new Set(['raisnake', 'longmao', 'muramasa', 'romance', ...OAD_IDS]);
@@ -167,9 +166,7 @@ function updateActions() {
   const hintText = ja ? '拍に合わせて BPM ボタンを3回以上タップするとテンポを測定できます。左右にドラッグして調整できます。' : '跟着节拍点 BPM 按钮（至少三下）测速，或按住左右滑动直接调速。';
   if (hint.textContent !== hintText) hint.textContent = hintText;
   tempo.title = ja ? 'タップで BPM 測定、左右ドラッグで調整' : '点按打拍测 BPM，按住左右滑动调速';
-  tempo.textContent = bpm + ' BPM';
-  beats.value = active?.beats ? active.beats + ' 拍' : '— 拍';
-  beats.setAttribute('aria-label', ja ? '現在の技の拍数' : '当前技拍数');
+  paintTempo();
   if (oad) {
     oad.disabled = !OAD_IDS.every(id => poses?.[id]);
     oad.setAttribute('aria-pressed', String(OAD_IDS.includes(active?.id)));
@@ -344,6 +341,12 @@ function selectTechnique(id) {
   updateActions();
 }
 
+// Automatic BPM shows what it worked out, or that it is still listening.
+function paintTempo() {
+  tempo.textContent = window.__autoTempo?.label ?? bpm + ' BPM';
+}
+window.addEventListener('autotempochange', paintTempo);
+
 function acceptTap(now) {
   const interval = now - (lastTap ?? -Infinity);
   if (interval < MIN_INTERVAL) return;
@@ -360,6 +363,8 @@ function acceptTap(now) {
       tempoEntered = true;
       hint.hidden = true;
       stageTempo.setFromBeat(60_000 / period);
+      // The tap itself is a beat, for the lights and the automatic calls.
+      window.__resetBeat?.((performance.now() - now) / 1000);
     }
   }
   updateActions();
@@ -598,6 +603,7 @@ tempo.addEventListener('pointermove', event => {
   const dx = event.clientX - tempoDrag.x;
   if (!tempoDrag.moved && Math.abs(dx) < 6) return;
   tempoDrag.moved = true;
+  window.dispatchEvent(new Event('mygo:manualtempo'));
   setTempoValue(tempoDrag.base + dx / 3);
 });
 tempo.addEventListener('pointerup', event => {
@@ -605,6 +611,7 @@ tempo.addEventListener('pointerup', event => {
   const moved = tempoDrag.moved;
   tempoDrag = null;
   if (moved) return;
+  window.dispatchEvent(new Event('mygo:manualtempo'));
   acceptTap(performance.now());
 });
 tempo.addEventListener('pointercancel', () => { tempoDrag = null; });
@@ -938,9 +945,9 @@ circleCss.textContent = [
   '#wotageiDissolve[hidden]{display:none}',
   '#wotageiWall[hidden]{display:none}',
   '#wotageiWall:disabled{opacity:.45;cursor:not-allowed}',
-  '#wotageiCircle[aria-pressed="true"]{border-color:#77bbdd;color:#77bbdd;box-shadow:inset 0 -2px #77bbdd}',
+  '#wotageiCircle[aria-pressed="true"]{border-color:#e22b30;color:#e22b30;box-shadow:inset 0 -2px #e22b30}',
   '#circleInvite{position:fixed;left:50%;top:80px;transform:translateX(-50%);z-index:80;display:none;',
-  'background:rgba(14,10,26,.96);border:1px solid #77bbdd;border-radius:12px;padding:12px 16px;',
+  'background:rgba(14,10,26,.96);border:1px solid #e22b30;border-radius:12px;padding:12px 16px;',
   'color:#eef6ff;font-size:13px;box-shadow:0 10px 30px #0009;text-align:center}',
   '#circleInvite.show{display:block}',
   '#circleInvite button{margin:8px 4px 0;padding:6px 14px;border-radius:999px;border:1px solid #475472;',

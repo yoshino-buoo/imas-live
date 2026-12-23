@@ -11,8 +11,11 @@ const chips = $('chips');
 const park = $('layoutPark');
 const mainKeys = ['wave-left','arm-left','wave-right','arm-right'];
 const sideIds = ['bUL','bL','bUR','bR'];
-const normal = ['point','point-wave','clap','uo-spin','uo-break','peacock','fan','arm-press',
-  'item-left','item-right','glow-color','oshi','grip','headbang','shoulder','techniques','oad','circle','dissolve-circle','deathwall','lift','crowd-surf','photo'];
+const normal = ['clap','point','uo-spin','fan','arm-press','item-left','item-right','peacock','uo-break','point-wave','oshi',
+  'headbang','shoulder','lift','techniques','oad','circle','dissolve-circle','deathwall','grip','crowd-surf','photo'];
+// Calls and hand-held items sit left of the character, everything else right.
+const leftGroup = new Set(normal.slice(0,11));
+const sides = ['L','R'].map(side=>{const box=document.createElement('div');box.className='chipSide '+side;chips.append(box);return box});
 const storage = 'mygo.action-layout.v2';
 const categories = {
   all:['全部','すべて'], performance:['地下艺','ヲタ芸'], call:['应援动作','応援'],
@@ -20,7 +23,7 @@ const categories = {
 };
 const category = item => item.category === 'call' || ['clap','uo-spin','uo-break','fan','arm-press','headbang','shoulder'].includes(item.id)
   ? 'call' : item.category;
-const defaults = () => ({upper:[...normal], sides:[...mainKeys]});
+const defaults = () => ({upper:normal.filter(id=>id!=='oshi'||items.has(id)), sides:[...mainKeys]});
 let items, live, draft, keys, tab='all', selected='', listening='', drag=null, messageTimer;
 let blockedClick = false;
 const originals = new Map();
@@ -40,7 +43,7 @@ const launch=make('button','b');
 launch.id='actionConfigBtn';
 launch.setAttribute('aria-haspopup','dialog');
 launch.setAttribute('aria-controls',dialog.id);
-$('setBtn').before(launch);
+launch.className='chipTool';
 function notify(text=''){
   clearTimeout(messageTimer);
   $('layoutStatus').hidden=!text;
@@ -152,8 +155,9 @@ function applyLayout(){
     const button=originals.get(id)||proxyButton(id,false);
     delete button.dataset.side;
     button.dataset.action=id;
-    chips.append(button);
+    sides[leftGroup.has(id)?0:1].append(button);
   }
+  sides[1].append(launch);
   for(const b of document.querySelectorAll('#big .layoutProxy'))b.remove();
   live.sides.forEach((id,i)=>{
     const native=$(sideIds[i]);
@@ -409,7 +413,8 @@ function hydrate(){
 }
 
 function refreshLanguage(){
-  launch.textContent=choose('配置','操作設定');
+  launch.textContent=choose('自定义','カスタム');
+  launch.title=choose('自定义按钮和快捷键','ボタンとキーを設定');
   search.placeholder=choose('搜索动作','動作を検索');search.setAttribute('aria-label',search.placeholder);
   $('layoutTabs').replaceChildren();
   for(const [group,labels] of Object.entries(categories)){

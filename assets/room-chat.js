@@ -65,7 +65,7 @@ window.createRoomChat = function ({sender, inRoom, connected, submit, tell, queu
     line.className = 'cm';
     const dot = document.createElement('i');
     dot.className = 'cd';
-    dot.style.background = /^#[0-9a-f]{6}$/i.test(color || '') ? color : '#77bbdd';
+    dot.style.background = /^#[0-9a-f]{6}$/i.test(color || '') ? color : '#e22b30';
     const now = new Date();
     const time = [now.getHours(), now.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
     line.append(dot);

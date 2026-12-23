@@ -1,0 +1,27 @@
+[Unit]
+Description=THE IDOLM@STER Live Practice
+After=network.target
+
+[Service]
+User=imas-live
+Group=imas-live
+WorkingDirectory=/opt/imas-live/current
+ExecStart=/opt/imas-live/current/.venv/bin/python -m server.app --host 127.0.0.1 --port 18743
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+StateDirectory=imas-live
+StateDirectoryMode=0700
+Environment=MYGO_FIXED_ROOMS_FILE=/var/lib/imas-live/fixed-rooms.json
+EnvironmentFile=-/etc/imas-live/admin.env
+EnvironmentFile=-/etc/imas-live/dashboard.env
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

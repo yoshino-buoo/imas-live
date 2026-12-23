@@ -1,0 +1,12 @@
+[Unit]
+Description=Stage and deploy THE IDOLM@STER Live Practice from its GitHub repository
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=MYGO_LIVE_REQUIRE_DEPLOY_WORKFLOW=1
+# Must set MYGO_LIVE_REPOSITORY=owner/name.
+EnvironmentFile=-/etc/default/imas-live
+ExecStart=/usr/bin/bash /opt/imas-live/update.sh
+TimeoutStartSec=12min

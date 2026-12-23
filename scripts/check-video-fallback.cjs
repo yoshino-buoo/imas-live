@@ -40,6 +40,8 @@ async function check(browser, scenario) {
       return route.fulfill({contentType:'text/html',body:'<body style="margin:0;background:linear-gradient(#15a,#fc7)">TOP</body>'});
     }
     if (url.pathname.startsWith('/bilibili/')) {
+      // Outside a room, exercise the fallback to Bilibili's own player.
+      if (url.pathname.endsWith('/solo')) return route.fulfill({status:502});
       // Drive the native video element's playback clock with the local soundtrack.
       return route.fulfill({json:{src:new URL('/music/迷星叫.mp3',base).href,duration:103}});
     }

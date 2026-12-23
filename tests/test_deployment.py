@@ -35,7 +35,9 @@ class DeploymentTests(unittest.IsolatedAsyncioTestCase):
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.request = self.directory / "deployment.request"
         (self.directory / ".ready").write_text(CURRENT + "\n")
-        self.deployment = DeploymentStatus(self.request, release_dir=self.directory)
+        self.deployment = DeploymentStatus(
+            self.request, release_dir=self.directory, repository="Ames575/MygoLivePractice",
+        )
         self.ref = LATEST
         self.runs = [run(LATEST)]
         self.pulls = {

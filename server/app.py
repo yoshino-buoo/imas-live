@@ -1,4 +1,5 @@
 import argparse
+import asyncio
 import os
 import ssl
 import sqlite3
@@ -10,24 +11,20 @@ from pathlib import Path
 from aiohttp import web
 
 from .admin import AdminAccess, FixedRooms
-from .bilibili import (
-    bilibili_session,
-    resolve_bilibili_live_title,
-    resolve_bilibili_room,
-    resolve_bilibili_vod,
-    resolve_bilibili_vod_source,
-    resolve_bilibili_vod_title,
-)
+from .bilibili import bilibili_session, resolve_bilibili_vod_source
 from .chat_store import ChatStore
 from .dashboard import create_dashboard_app
 from .dashboard_tls import load_dashboard_tls
 from .deployment import DeploymentStatus
-from .douyu import add_douyu_routes
+from .douyu import ALIAS_SLOTS
+from .lookups import LOOKUP_ROUTES, lookup_middleware
 from .mayoiuta import register_concerts
 from .realtime import DEFAULT_MAX_ROOM_PLAYERS, ROOM_CODE, RoomRelay
 
 
 SITE_ROOT = Path(__file__).resolve().parents[1]
+# In a working copy files change without a new version in their address.
+WORKING_COPY = (SITE_ROOT / ".git").exists()
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,9 +81,21 @@ async def room_link(request):
     raise web.HTTPFound(location=f"/?room={code}")
 
 
+async def robots(request):
+    return web.Response(text="User-agent: *\nDisallow: /admin/\nDisallow: /bilibili/\nDisallow: /douyu/\n"
+                             "Disallow: /realtime\nDisallow: /rooms\nDisallow: /r/\n")
+
+
 async def response_headers(request, response):
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    # Other sites may not frame the page and borrow its microphone or admin session.
+    response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
+    if request.path.startswith("/assets/") and response.status in (200, 206, 304):
+        # The page names a file's version in its address, so that copy never changes.
+        response.headers.setdefault("Cache-Control", (
+            "public, max-age=31536000, immutable" if request.query.get("v") and not WORKING_COPY else "no-cache"
+        ))
 
 
 def create_app(
@@ -98,10 +107,11 @@ def create_app(
     chat_db_path: Path | str | None = None,
     dashboard: DashboardListener | None = None,
     deployment_request_file: Path | str | None = None,
+    deployment_repository: str | None = None,
     mayoiuta_dir: Path | str | None = None,
     tanebi_dir: Path | str | None = None,
 ):
-    app = web.Application()
+    app = web.Application(middlewares=[lookup_middleware()])
     music = SITE_ROOT / "music"
     song_files = frozenset(
         path.name for path in music.glob("*") if path.suffix.lower() == ".mp3" and path.is_file() and not path.is_symlink()
@@ -125,6 +135,12 @@ def create_app(
             yield
         finally:
             await chat_store.close()
+
+    async def local_models(request):
+        """List avatars imported on this machine. Having none is not an error."""
+        index = SITE_ROOT / "assets/local-models/index.json"
+        headers = {"Cache-Control": "no-cache"}
+        return web.FileResponse(index, headers=headers) if index.is_file() else web.json_response([], headers=headers)
 
     async def room_directory(request):
         return web.json_response({"rooms": relay.active_rooms()}, headers={"Cache-Control": "no-store"})
@@ -226,6 +242,7 @@ def create_app(
     app.router.add_get("/", index)
     app.router.add_get("/index.html", index)
     app.router.add_get("/healthz", health)
+    app.router.add_get("/robots.txt", robots)
     app.router.add_get("/rooms", room_directory)
     app.router.add_get("/rooms/{code}/video", room_video, allow_head=False)
     app.router.add_get("/admin/session", admin.status, allow_head=False)
@@ -235,12 +252,11 @@ def create_app(
     app.router.add_delete("/admin/rooms/{code}", admin_close_room)
     app.router.add_get("/r/{code}", room_link)
     app.router.add_get("/realtime", relay.handle, allow_head=False)
-    app.router.add_get("/bilibili/live/{id}", resolve_bilibili_room, allow_head=False)
-    app.router.add_get("/bilibili/vod/{bvid}/{page}", resolve_bilibili_vod, allow_head=False)
     app.router.add_get("/bilibili/vod/{bvid}/{page}/source", room_video_source, allow_head=False)
-    add_douyu_routes(app)
-    app.router.add_get("/bilibili/title/vod/{bvid}", resolve_bilibili_vod_title, allow_head=False)
-    app.router.add_get("/bilibili/title/live/{id}", resolve_bilibili_live_title, allow_head=False)
+    app[ALIAS_SLOTS] = asyncio.Semaphore(2)
+    for path, handler in LOOKUP_ROUTES:
+        app.router.add_get(path, handler, allow_head=False)
+    app.router.add_get("/assets/local-models/index.json", local_models)
     app.router.add_static("/assets/", SITE_ROOT / "assets")
     app.router.add_static("/music/", music)
     if dashboard is not None:
@@ -248,7 +264,7 @@ def create_app(
             relay, dashboard.password, dashboard.public_ip, close_room=close_room,
             allow_loopback_http=dashboard.tls is None,
             shared_admin_key=shared_admin_key,
-            deployment=DeploymentStatus(deployment_request_file),
+            deployment=DeploymentStatus(deployment_request_file, repository=deployment_repository),
         )
 
         async def serve_dashboard(_app):
@@ -266,7 +282,7 @@ def create_app(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Serve MyGO!!!!! Live Practice and its rooms")
+    parser = argparse.ArgumentParser(description="Serve THE IDOLM@STER Live Practice and its rooms")
     parser.add_argument("--host", default=os.environ.get("MYGO_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=os.environ.get("MYGO_PORT", "8080"))
     parser.add_argument(
@@ -284,6 +300,7 @@ def main():
             chat_db_path=os.environ.get("MYGO_CHAT_DB"),
             dashboard=DashboardListener.from_env(os.environ, args.port),
             deployment_request_file=os.environ.get("MYGO_LIVE_DEPLOY_REQUEST_FILE"),
+            deployment_repository=os.environ.get("MYGO_LIVE_REPOSITORY"),
             mayoiuta_dir=os.environ.get("MYGO_MAYOIUTA_DIR"),
             tanebi_dir=os.environ.get("MYGO_TANEBI_DIR"),
         )

@@ -74,8 +74,3 @@ async def resolve_douyu_title(request: web.Request) -> web.Response:
     except (ClientError, TimeoutError):
         raise web.HTTPBadGateway() from None
     raise web.HTTPNotFound()
-
-def add_douyu_routes(app: web.Application) -> None:
-    app[ALIAS_SLOTS] = asyncio.Semaphore(2)
-    app.router.add_get("/douyu/live/{alias}", resolve_douyu_room, allow_head=False)
-    app.router.add_get("/douyu/title/live/{id}", resolve_douyu_title, allow_head=False)

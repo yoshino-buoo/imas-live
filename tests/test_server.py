@@ -109,6 +109,12 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(relayed["motion"]["start"] - cut["start"], relayed["snow"] - cut["at"])
         self.assertEqual(relayed["motion"]["id"], cut["id"])
 
+    async def test_local_models_are_optional(self):
+        response = await self.client.get("/assets/local-models/index.json")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.headers["Cache-Control"], "no-cache")
+        self.assertIsInstance(await response.json(), list)
+
     async def test_static_page_and_health(self):
         async with self.client.get("/") as response:
             self.assertEqual(response.status, 200)

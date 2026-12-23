@@ -2,7 +2,8 @@
   const $ = id => document.getElementById(id);
   const T = s => (window.__T ? window.__T(s) : s);
   window.__I18N?.register?.({
-    "📺 正在打开视频": "📺 動画を開いています",
+    "正在打开视频": "動画を開いています",
+    "当前视频：": "再生中の動画：",
     "正在解析直播…": "配信を確認中…",
     "▶ 重播": "▶ もう一度再生",
     "▶ 房间播放": "▶ ルームで再生",
@@ -83,6 +84,10 @@
   let preparingNativeRooms = 0;
   const preparedRooms = new Map();
   const nativeSources = new Map();
+  let soloRequest = 0;
+  const QUALITY_KEY = "imas.video.v1";
+  const qualityEl = $("biliQuality"), qualityInfo = $("biliQualityInfo");
+  try { if (localStorage.getItem(QUALITY_KEY) === "360") qualityEl.value = "360"; } catch {}
   let ejectVideoMuted = false;
   let ejectedFallbackFrame = null;
   let liveVolume = 80;
@@ -162,13 +167,13 @@
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
     if (saved && typeof saved === "object") {
       if (saved.raw) inp.value = saved.raw;
-      if (typeof saved.hide === "boolean") hideChk.checked = saved.hide;
+      if (typeof saved.hideIdols === "boolean") hideChk.checked = saved.hideIdols;
       if (typeof saved.hideL === "boolean") lightChk.checked = saved.hideL;
       if (typeof saved.hideS === "boolean") stageChk.checked = saved.hideS;
       if (typeof saved.capAudio === "boolean") capAudioChk.checked = saved.capAudio;
       if (typeof saved.capCover === "boolean") capCoverChk.checked = saved.capCover;
       if (Number.isFinite(+saved.capVol)) capVolEl.value = Math.max(0, Math.min(100, +saved.capVol));
-      if (Number.isFinite(+saved.size)) sizeEl.value = Math.max(70, Math.min(180, +saved.size));
+      if (Number.isFinite(+saved.fit)) sizeEl.value = Math.max(50, Math.min(150, +saved.fit));
       if (Number.isFinite(+saved.yOff)) yEl.value = Math.max(-300, Math.min(300, +saved.yOff));
     }
   } catch {}
@@ -178,13 +183,13 @@
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
         raw: (room.state.joined && !room.state.host ? soloDraft : inp.value).trim(),
-        hide: hideChk.checked,
+        hideIdols: hideChk.checked,
         hideL: lightChk.checked,
         hideS: stageChk.checked,
         capAudio: capAudioChk.checked,
         capCover: capCoverChk.checked,
         capVol: +capVolEl.value,
-        size: +sizeEl.value,
+        fit: +sizeEl.value,
         yOff: +yEl.value
       }));
     } catch {}
@@ -300,8 +305,8 @@
     vidBtn.hidden=!canSet;
     panel.inert=!canSet;
     scrEl.inert=!canSet;
-    vidBtn.textContent = openingPlayer ? T("📺 正在打开视频") :
-      active ? (mode === "capture" ? T("🖥️ 共有中") : T("📺 再生中")) : T("📺 背景動画");
+    vidBtn.textContent = openingPlayer ? T("正在打开视频") :
+      active ? (mode === "capture" ? T("共有中") : T("動画再生中")) : T("背景動画");
     vidBtn.classList.toggle("playing", active);
     inp.placeholder=T("B 站、YouTube 视频/直播或斗鱼直播链接");
     inp.setAttribute("aria-label", inp.placeholder);
@@ -312,7 +317,7 @@
     loadBtn.disabled=!canSet||liveLookup!==null;
     loadBtn.textContent=liveLookup ? T("正在解析直播…") :
       canReplay ? T("▶ 重播") :
-      state.joined ? T("▶ 房间播放") : T("▶ 加载到舞台背景板");
+      state.joined ? T("▶ 房间播放") : T("在大屏播放");
     actRow.hidden=!canSet||(!active&&!state.video);
     closeBtn.disabled=!canSet;
     captureControls.hidden=state.joined;
@@ -347,15 +352,18 @@
     liveStatus.hidden=liveNotice!=="offline"&&liveNotice!=="embed_blocked";
     liveStatus.textContent=T(liveNotice==="embed_blocked"?"该 YouTube 视频限制站外嵌入，请在 YouTube 打开":"直播间暂未开播");
     vidTip.hidden=state.joined;
+    const playing=nativeStage?.video;
+    qualityInfo.hidden=!playing?.videoWidth;
+    if(playing?.videoWidth)qualityInfo.textContent=T("当前视频：")+playing.videoWidth+" × "+playing.videoHeight;
     capBtn.textContent = (active && mode === "capture")
-      ? T("🔄 キャプチャ画面を切り替え")
-      : T("🖥️ 捕获标签页 / 窗口");
+      ? T("キャプチャ画面を切り替え")
+      : T("捕获标签页 / 窗口");
   }
 
   // Keep the same 960×540 player (and playback clock) in both layouts.
   // The stage rectangle already excludes the chat column or mobile dock.
   let projected=false, contextLost=false, screenTransform="";
-  let lastFov="", lastCam="";
+  let lastFov="", lastCam="", layout=null;
   function fitFlatVideo() {
     if (!active || projected) return;
     const scale=Math.min(stageEl.clientWidth/960,stageEl.clientHeight/540);
@@ -376,21 +384,24 @@
   });
   canvas?.addEventListener("webglcontextrestored",()=>{contextLost=false});
 
-  // Exact Three.js CSS3DRenderer matrix math matching WebGL PerspectiveCamera G & screen at (0, 3.8, -7.55) size 9.6m x 5.4m
+  // Exact Three.js CSS3DRenderer matrix math matching WebGL PerspectiveCamera G & the 9.6m x 5.4m screen plane
   const eps = v => Math.abs(v) < 1e-10 ? 0 : v;
-  // Object matrix: scale 0.01 (960px -> 9.6m, 540px -> 5.4m) with negated Y axis for CSS +Y-down -> Three +Y-up, translated to (0, 3.8, -7.55)
+  // Object matrix: scale 0.01 (960px -> 9.6m, 540px -> 5.4m) with negated Y axis for CSS +Y-down -> Three +Y-up, translated to the screen centre
   function applySize() {
-    const sc = (+sizeEl.value || 130) / 100;
+    const size = (+sizeEl.value || 100) / 100;
     const yOff = (+yEl.value || 0) / 100;
-    const cy = 1.06 + 2.7 * sc + yOff;
-    sizeV.textContent = Math.round(sc * 100) + "%";
+    // The stage works out where its screen stands for this window.
+    layout = window.__screenLayout(size, yOff);
+    const {scale:sc, y:cy, z} = layout;
+    sizeV.textContent = Math.round(size * 100) + "%";
     yV.textContent = (yOff > 0 ? "+" : "") + yOff.toFixed(2) + "m";
-    screenTransform = "translate(-50%,-50%) matrix3d(" + sc + ",0,0,0,0," + (-sc) + ",0,0,0,0,1,0,0," + (cy * 100).toFixed(2) + ",-755,1)";
+    screenTransform = "translate(-50%,-50%) matrix3d(" + sc + ",0,0,0,0," + (-sc) + ",0,0,0,0,1,0,0," + (cy * 100).toFixed(2) + "," + (z * 100).toFixed(2) + ",1)";
     if (projected) scrEl.style.transform=screenTransform;
     else fitFlatVideo();
-    if (active && window.__setBili3D) window.__setBili3D(true, hideChk.checked, sc, yOff, lightChk.checked, stageChk.checked);
+    if (active && window.__setBili3D) window.__setBili3D(true, hideChk.checked, size, yOff, lightChk.checked, stageChk.checked);
   }
   applySize();
+  window.addEventListener("stageviewport", applySize);
 
   // The render loop only reaches here after drawing a complete stage.
   // Apply the screen's Y flip together with the camera's matching flip.
@@ -403,10 +414,9 @@
     }
     // Check if camera is in front of the screen and facing roughly toward it (hide if behind or facing audience)
     const e = G.matrixWorldInverse.elements;
-    // Screen center (0, 3.8, -7.55) in camera space Z:
-    const _cy = 1.06 + 2.7 * ((+sizeEl.value || 130) / 100) + ((+yEl.value || 0) / 100);
-    const camZ = e[6] * _cy + e[10] * (-7.55) + e[14];
-    const camInFront = G.position.z > -7.45 && camZ < -0.5;
+    // Screen centre in camera space
+    const camZ = e[6] * layout.y + e[10] * layout.z + e[14];
+    const camInFront = G.position.z > layout.z + .1 && camZ < -0.5;
     if (!camInFront) {
       if (stageEl.style.visibility !== "hidden") stageEl.style.visibility = "hidden";
       return;
@@ -505,13 +515,15 @@
     }
   }
 
-  function resolveNativeSource(media, fresh=false, code=room.code) {
-    const key=nativeKey(media);
-    if(!key||!/^[a-z0-9]{4,12}$/.test(code||""))return Promise.resolve(null);
+  // An empty code asks for the video outside a room.
+  function resolveNativeSource(media, fresh=false, code=room.code, quality=qualityEl.value) {
+    const part=nativeKey(media);
+    if(!part||(code!==""&&!/^[a-z0-9]{4,12}$/.test(code||"")))return Promise.resolve(null);
+    const key=part+"@"+quality;
     const cached=nativeSources.get(key);
     if(!fresh&&cached&&Date.now()-cached.at<120000)return cached.result;
-    const result=fetchNativeJSON("/bilibili/vod/"+key+"/source?room="+encodeURIComponent(code),5500)
-      .then(source=>source?.src&&!nativeSourceExpired(source)?source:null)
+    const result=fetchNativeJSON("/bilibili/vod/"+part+(code?"/source?room="+encodeURIComponent(code)+"&":"/solo?")+"q="+quality,5500)
+      .then(source=>source?.src&&!nativeSourceExpired(source)?{...source,quality}:null)
       .catch(()=>null);
     result.then(source=>{
       if(!source&&nativeSources.get(key)?.result===result)nativeSources.delete(key);
@@ -550,8 +562,12 @@
     video.playsInline=true;
     video.preload="auto";
     video.dataset.roomNativeVideo="";
+    // Lets automatic BPM hear it. Bilibili's file servers allow this.
+    video.crossOrigin="anonymous";
     video.src=source.src;
-    return {video,key:nativeKey(media),source,playback:null};
+    const holder={video,key:nativeKey(media),source,playback:null};
+    video.addEventListener("loadedmetadata",()=>{holder.loaded=true});
+    return holder;
   }
 
   function updateNativePhotoAudio(holder) {
@@ -606,12 +622,25 @@
     invitedPreparation.finally(()=>{enter.disabled=false});
   }
 
+  function nativeMedia(holder) {
+    const media=holder.solo?currentMedia:room.state.video;
+    return nativeStage===holder&&nativeKey(media)===holder.key?media:null;
+  }
+
+  // A file that will not play is tried at 360P, then in Bilibili's own player.
   function fallbackNativeVideo(holder) {
-    const media=room.state.video;
-    if(nativeStage===holder&&nativeKey(media)===holder.key){
-      nativeSources.delete(holder.key);
-      loadVideo(media,true);
+    const media=nativeMedia(holder);
+    if(!media)return;
+    if(holder.video.crossOrigin&&!holder.loaded&&!("tempo" in holder.video.dataset)){
+      // A server that refuses may still play it for a page that cannot listen.
+      holder.video.removeAttribute("crossorigin");
+      playNativeSource(holder,media);
+      return;
     }
+    nativeSources.delete(holder.key+"@"+holder.source.quality);
+    if(holder.source.quality!=="360")refreshNativeVideo(holder,"360");
+    else if(holder.solo)loadVideo({...media,sec:Math.floor(holder.sec)},false);
+    else loadVideo(media,true);
   }
 
   function resumeNativeVideo(holder) {
@@ -649,19 +678,103 @@
     if(needsPlayback)resumeNativeVideo(holder);
   }
 
-  async function refreshNativeVideo(holder) {
-    if(holder.refreshing)return;
+  async function refreshNativeVideo(holder,quality=holder.source.quality) {
+    if(holder.refreshing){holder.wanted=quality;return}
     holder.refreshing=true;
-    const source=await resolveNativeSource(room.state.video,true);
-    if(nativeStage!==holder||nativeKey(room.state.video)!==holder.key)return;
+    const source=await resolveNativeSource(nativeMedia(holder),true,holder.solo?"":room.code,quality);
+    const media=nativeMedia(holder);
+    if(!media)return;
     holder.refreshing=false;
-    if(!source?.src||source.src===holder.source.src){fallbackNativeVideo(holder);return}
+    const wanted=holder.wanted;
+    holder.wanted=null;
+    if(wanted&&wanted!==quality){refreshNativeVideo(holder,wanted);return}
+    // Changing quality must not take away a picture that is playing well.
+    if(!source&&!holder.video.error&&!nativeSourceExpired(holder.source))return;
+    if(!source?.src||source.src===holder.source.src){
+      holder.source={...holder.source,quality};
+      fallbackNativeVideo(holder);
+      return;
+    }
     holder.source=source;
+    playNativeSource(holder,media);
+  }
+
+  function playNativeSource(holder,media) {
+    const {source}=holder;
+    holder.loaded=false;
     holder.playback=null;
     holder.observing=null;
+    if(holder.solo){
+      const {sec,playing}=holder;
+      holder.video.src=source.src;
+      holder.video.currentTime=sec;
+      if(playing)holder.video.play().catch(()=>{});
+      return;
+    }
     holder.video.src=source.src;
-    syncNativePlayback(holder,room.state.video);
+    syncNativePlayback(holder,media);
   }
+
+  function showNative(holder,media) {
+    soloRequest++;
+    releaseNative(nativeStage);
+    stopCaptureOnly();
+    resetYoutubeState();
+    nativeStage=holder;
+    updateNativePhotoAudio(holder);
+    currentMedia=media;
+    currentFrame=null;
+    ejectedFallbackFrame=null;
+    openingPlayer=false;
+    liveNotice="";
+    const onError=()=>{
+      if(!nativeMedia(holder)||holder.refreshing)return;
+      if(nativeSourceExpired(holder.source))refreshNativeVideo(holder);
+      else fallbackNativeVideo(holder);
+    };
+    holder.video.addEventListener("error",onError);
+    for(const event of ["ended","playing","resize"])holder.video.addEventListener(event,updUI);
+    scrEl.replaceChildren(holder.video);
+    active=true;
+    mode="bili";
+    stageEl.classList.add("on");
+    stageEl.style.visibility="visible";
+    applySize();
+    updUI();
+    if(holder.video.error){onError();return false}
+    return true;
+  }
+
+  async function loadSoloVideo(media) {
+    if(!nativeKey(media)){loadVideo(media,false);return}
+    const request=++soloRequest;
+    openingPlayer=true;
+    updUI();
+    const source=await resolveNativeSource(media,false,"");
+    if(request!==soloRequest)return;
+    if(room.state.joined){openingPlayer=false;updUI();return}
+    if(!source){loadVideo(media,false);return}
+    const holder=newNativeVideo(media,source);
+    const video=holder.video;
+    holder.solo=true;
+    // Kept apart from the element, which forgets both when its file changes.
+    holder.sec=media.sec||0;
+    holder.playing=true;
+    video.controls=true;
+    video.addEventListener("timeupdate",()=>{if(!holder.refreshing&&video.readyState>1)holder.sec=video.currentTime});
+    video.addEventListener("play",()=>{holder.playing=true});
+    video.addEventListener("pause",()=>{if(!holder.refreshing&&!video.error)holder.playing=false});
+    // The keyboard belongs to the cheering actions, not to the player.
+    video.addEventListener("focus",()=>video.blur());
+    if(holder.sec)video.currentTime=holder.sec;
+    if(showNative(holder,media))video.play().catch(()=>{});
+  }
+
+  qualityEl.addEventListener("change",()=>{
+    try{localStorage.setItem(QUALITY_KEY,qualityEl.value)}catch{}
+    cancelNativePending();
+    if(nativeStage)refreshNativeVideo(nativeStage,qualityEl.value);
+  });
 
   async function loadRoomVideo(media) {
     const key=nativeKey(media);
@@ -686,31 +799,7 @@
       cancelNativePending();
       holder=newNativeVideo(media,source);
     }
-    releaseNative(nativeStage);
-    resetYoutubeState();
-    nativeStage=holder;
-    updateNativePhotoAudio(holder);
-    currentMedia=media;
-    currentFrame=null;
-    openingPlayer=false;
-    liveNotice="";
-    const onError=()=>{
-      if(nativeStage!==holder||nativeKey(room.state.video)!==holder.key)return;
-      if(nativeSourceExpired(holder.source))refreshNativeVideo(holder);
-      else fallbackNativeVideo(holder);
-    };
-    holder.video.addEventListener("error",onError);
-    holder.video.addEventListener("ended",updUI);
-    holder.video.addEventListener("playing",updUI);
-    scrEl.replaceChildren(holder.video);
-    active=true;
-    mode="bili";
-    stageEl.classList.add("on");
-    stageEl.style.visibility="visible";
-    applySize();
-    updUI();
-    if(holder.video.error){onError();return}
-    syncNativePlayback(holder,media);
+    if(showNative(holder,media))syncNativePlayback(holder,media);
   }
 
   function showSeekTime(sec) {
@@ -821,6 +910,7 @@
   },500);
 
   function loadVideo(media, shared) {
+    soloRequest++;
     const previousNative=nativeStage;
     nativeStage=null;
     releaseNative(previousNative);
@@ -980,6 +1070,9 @@
     if (!stream) return;
     if(room.state.joined){stream.getTracks().forEach(track=>track.stop());return}
 
+    soloRequest++;
+    releaseNative(nativeStage);
+    nativeStage=null;
     stopCaptureOnly();
     savePrefs();
     capStream = stream;
@@ -1024,6 +1117,7 @@
   }
 
   function closeVideo(fromCaptureEnd, silent=false) {
+    soloRequest++;
     const previousNative=nativeStage;
     nativeStage=null;
     releaseNative(previousNative);
@@ -1095,9 +1189,9 @@
       }
       return;
     }
-    loadVideo(media,false);
     hideVideoPanel();
-    if(media.type==="vod"){
+    await loadSoloVideo(media);
+    if(media.type==="vod"&&!nativeStage&&currentFrame){
       showToast(media.provider==="youtube"
         ? "已将 YouTube 视频加载到舞台背景板，点击画面播放即可！"
         : "背景スクリーンに動画を読み込みました！再生ボタンを押してください");
@@ -1387,13 +1481,13 @@
       const source=currentMedia.provider==="douyu"?"Douyu":"Bilibili";
       return currentMedia.type === "live"
         ? (source + " Live #" + currentMedia.room_id)
-        : ("MyGO!!!!! Special LIVE（" + currentMedia.bv + (currentMedia.p > 1 ? " P" + currentMedia.p : "") + "）");
+        : ("THE IDOLM@STER Special LIVE（" + currentMedia.bv + (currentMedia.p > 1 ? " P" + currentMedia.p : "") + "）");
     }
     const capTitle = active && mode === "capture" ? readableCaptureLabel() : "";
     if (capTitle) return capTitle;
     const bgmTitle = window.__getBgmTitle ? window.__getBgmTitle() : "";
-    if (bgmTitle) return "MyGO!!!!! Special LIVE「" + bgmTitle + "」";
-    return "MyGO!!!!! Special LIVE";
+    if (bgmTitle) return "THE IDOLM@STER Special LIVE「" + bgmTitle + "」";
+    return "THE IDOLM@STER Special LIVE";
   };
   window.__resolveEventTitle = async () => {
     if (active && mode === "bili" && currentMedia) return fetchMediaTitle(currentMedia);

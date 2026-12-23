@@ -1,7 +1,7 @@
 'use strict';
 // Static installs, injected concert metadata and ordinary MP3s share one player.
 const assert = require('node:assert/strict');
-global.window = {};
+global.window = {SITE_CONFIG: {concertPack: true}};
 require('../assets/concert-catalog.js');
 const {installedTracks, trackUrl, fistWindows} = window.concertCatalog;
 assert.deepEqual(installedTracks(null), []);
@@ -17,6 +17,11 @@ assert.equal(trackUrl(tracks[0]), './music/one.MP3');
 assert.equal(trackUrl(tracks[1]), './music/' + encodeURIComponent('迷星叫.mp3') + '?v=a%20b');
 assert.equal(tracks[2].performance, 'tanebi');
 assert.equal(tracks[2].bpm, 190);
+// With the pack switched off, its songs play as ordinary music.
+window.SITE_CONFIG.concertPack = false;
+const plain = installedTracks([{file:'焚音打.mp3', performance:'tanebi', bpm:190}]);
+assert.equal(plain[0].performance, undefined);
+assert.equal(plain[0].bpm, 190);
 assert.deepEqual(fistWindows.mayoiuta.map(cue=>cue.id), [0]);
 assert.deepEqual(fistWindows.tanebi.map(cue=>cue.id), [1,2]);
 for (const {show, send, meet, hide, end} of fistWindows.tanebi) {

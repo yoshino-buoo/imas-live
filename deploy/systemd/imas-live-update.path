@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for THE IDOLM@STER Live Practice dashboard deployment request
+
+[Path]
+PathChanged=/var/lib/imas-live/deployment.request
+Unit=imas-live-update.service
+
+[Install]
+WantedBy=multi-user.target

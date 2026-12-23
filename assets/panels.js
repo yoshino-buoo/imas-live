@@ -1,0 +1,117 @@
+// One behaviour for every panel: a titled header with a close button, Escape,
+// a press on any empty area, and only one panel open at a time. Game buttons
+// keep a panel open, so sliders can be adjusted while calling. ui.css lets
+// presses on the video through to this handler while a panel is open.
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const L = (zh, ja) => window.__I18N?.lang === 'ja' ? ja : zh;
+  const toggles = {vidPanel:'vidBtn', bgmPanel:'bgmBtn', roomPanel:'roomBtn', panel:'setBtn', avatarPanel:'audienceAvatar'};
+  const titles = {
+    vidPanel:['背景视频','背景動画'], bgmPanel:['背景音乐','BGM'], roomPanel:['联机房间','オンラインルーム'],
+    panel:['设置','設定'], avatarPanel:['选择人物','キャラクター']
+  };
+  const isOpen = id => !!$(id)?.classList.contains('open');
+  // The toolbar button also resets that panel's own state.
+  const close = id => { if (isOpen(id)) $(toggles[id]).click(); };
+  let closing = false; // Set while buttons are pressed here only to close their own panel.
+  function closeOthers(keep) {
+    closing = true;
+    for (const id of Object.keys(toggles)) if (id !== keep) close(id);
+    closing = false;
+    if (keep !== 'penColPop' && isOpen('penColPop')) $('pcClose').click();
+  }
+
+  const headers = new Map();
+  function label() {
+    for (const [id, {title, button}] of headers) {
+      title.textContent = L(...titles[id]);
+      button.setAttribute('aria-label', L('关闭', '閉じる'));
+    }
+  }
+  function decorate(panel) {
+    const header = document.createElement('header'), title = document.createElement('h2'), button = document.createElement('button');
+    header.className = 'shHead';
+    title.id = panel.id + 'Title';
+    button.type = 'button';
+    button.className = 'shClose';
+    button.addEventListener('click', () => { close(panel.id); $(toggles[panel.id]).focus({preventScroll:true}); });
+    header.append(title, button);
+    panel.prepend(header);
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-labelledby', title.id);
+    headers.set(panel.id, {title, button});
+    label();
+  }
+  for (const id of Object.keys(toggles)) if ($(id)) decorate($(id));
+  window.addEventListener('langchange', label);
+  // The colour menu is older than these panels and does not know their buttons.
+  for (const button of Object.values(toggles)) $(button).addEventListener('click', () => { if (!closing && isOpen('penColPop')) $('pcClose').click(); });
+  window.panels = {decorate, closeOthers};
+
+  const occupied = 'button, a, input, select, textarea, label, summary, dialog, [role="dialog"], [role="listbox"], .sheet, #chatBox, #tut, #hero, #toast, #bgmCd';
+  document.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !event.isPrimary || !(event.target instanceof Element)) return;
+    if (event.target === $('hero')) { $('heroSkip').click(); return; }
+    if (!event.target.closest(occupied)) closeOthers();
+  });
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+    const open = [...Object.keys(toggles), 'penColPop'].find(isOpen);
+    if (!open) return;
+    event.preventDefault();
+    closeOthers();
+    $(toggles[open] || 'cPenCol').focus({preventScroll:true});
+  });
+
+  // Buttons shrink to icons when space runs out. Their text becomes the tooltip.
+  for (const box of [$('bar'), $('topR')]) box.addEventListener('pointerover', event => {
+    const button = event.target.closest('.b');
+    if (button && !['wotageiTempo', 'stageBtn', 'autoBeat', 'autoTempo', 'tempoOctave'].includes(button.id)) button.title = button.textContent.replace(/\s+/g, ' ').trim();
+  });
+
+  // ---- Stage switch -------------------------------------------------------
+  const stage = $('stageBtn');
+  const stageName = mode => mode === 'deep' ? L('原舞台', '標準ステージ') : L('近屏舞台', '近距離ステージ');
+  const other = () => window.__stageMode.value === 'deep' ? 'near' : 'deep';
+  function paintStage() {
+    stage.textContent = stageName(window.__stageMode.value);
+    stage.dataset.stage = window.__stageMode.value;
+    stage.title = L('切换到', '') + stageName(other()) + L('', 'に切り替え');
+    stage.setAttribute('aria-label', stage.textContent + L('，', '、') + stage.title);
+  }
+  stage.addEventListener('click', () => {
+    window.__stageMode.set(other());
+    window.__toast(L('已切换到', '') + stageName(window.__stageMode.value) + L('', 'に切り替えました'));
+  });
+  window.addEventListener('stagechange', paintStage);
+  window.addEventListener('langchange', paintStage);
+  paintStage();
+
+  // ---- Automatic calls ----------------------------------------------------
+  const auto = $('autoBeat'), beat = window.__autoBeat;
+  function paintAuto() {
+    auto.setAttribute('aria-pressed', String(beat.on));
+    auto.title = beat.on ? L('动作点一次开始，再点一次停止', '一度押すと開始、もう一度押すと停止') : L('让需要连点的动作自动跟着 BPM 打', '連打の動作をBPMに合わせて自動で続ける');
+    const running = new Set(beat.running);
+    for (const button of $('pad').querySelectorAll('[data-action]')) button.classList.toggle('autoRun', running.has(button.dataset.action));
+  }
+  auto.addEventListener('click', () => {
+    beat.set(!beat.on);
+    window.__toast(beat.on ? L('自动跟拍已开启：动作点一次开始，再点一次停止', '自動モード：一度押すと開始、もう一度押すと停止') : L('自动跟拍已关闭', '自動モードを終了しました'));
+  });
+  for (const event of ['autobeatchange', 'langchange', 'mygo:techniquesloaded']) window.addEventListener(event, paintAuto);
+  paintAuto();
+
+  // ---- Action dock on narrow screens: one row, or everything --------------
+  const pad = $('pad'), more = $('chipsMore'), KEY = 'imas.dock.v1';
+  function expand(on, save) {
+    pad.classList.toggle('expanded', on);
+    more.setAttribute('aria-expanded', String(on));
+    if (save) try { localStorage.setItem(KEY, on ? '1' : '0'); } catch {}
+  }
+  let saved = false;
+  try { saved = localStorage.getItem(KEY) === '1'; } catch {}
+  expand(saved);
+  more.addEventListener('click', () => expand(!pad.classList.contains('expanded'), true));
+})();

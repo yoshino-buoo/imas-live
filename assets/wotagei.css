@@ -55,13 +55,6 @@
   border-color: var(--hot);
 }
 
-#wotageiBeats {
-  color: var(--mute);
-  font-size: 12px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
 #wotageiTempo, #wotageiStatus {
   color: var(--cy);
   font-variant-numeric: tabular-nums;

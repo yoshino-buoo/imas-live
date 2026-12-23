@@ -1,9 +1,13 @@
 // The original rigs still solve contacts, equipment and gameplay.
 // Each visible person gets a row of joint matrices, shared by all their mesh parts.
-window.createAudienceAvatars = function (T, cast) {
+// options.members names the cast as [Japanese name, colour, Chinese name].
+// With options.personal only players who chose a model wear it, everyone else and
+// the crowd keep the simple figures, and actors arrive later through add().
+window.createAudienceAvatars = function (T, cast, options) {
   'use strict';
   const V = (...args) => new T.Vector3(...args), Q = () => new T.Quaternion();
-  const members = {
+  const personal = !!options?.personal;
+  const members = options?.members || {
     Tomori: ['高松燈', '#77bbdd'], Anon: ['千早愛音', '#ff8899'],
     Soyo: ['長崎そよ', '#ffdd88'], Raana: ['要楽奈', '#77dd77'], Taki: ['椎名立希', '#9999cc']
   };
@@ -20,8 +24,8 @@ window.createAudienceAvatars = function (T, cast) {
   // Keep the player's costume independent of the performer they are cheering for.
   let shown;
   function labelChoice() {
-    const name=window.__T(members[shown][0]);
-    const ja=window.__I18N?.lang==='ja';
+    const ja=window.__I18N?.lang==='ja', member=members[shown];
+    const name=!member ? ja ? 'シンプル' : '简易人物' : !ja && member[2] || window.__T(member[0]);
     button.textContent=name;
     button.title=window.__T('切换角色');
     button.setAttribute('aria-label',ja?'キャラクターを切り替える（現在は'+name+'）':'切换角色，当前'+name);
@@ -29,23 +33,24 @@ window.createAudienceAvatars = function (T, cast) {
   function showChoice(id) {
     if (shown===id) return;
     shown=id;
-    button.style.setProperty('--member-color',members[id][1]);
+    button.style.setProperty('--member-color',id ? members[id][1] : '#94abc4');
     labelChoice();
   }
-  showChoice(byKey.get(me.avatar) || ids[0]);
+  showChoice(byKey.get(me.avatar) || (personal ? null : ids[0]));
   window.addEventListener('langchange',labelChoice);
-  button.onclick = () => {
-    const next = ids[(ids.indexOf(shown)+1)%ids.length];
-    me.avatar=next.toLowerCase();
-    showChoice(next);
-    try { localStorage.setItem(storageKey,me.avatar); } catch {}
+  button.onclick = options?.open || (() => select(ids[(ids.indexOf(shown)+1)%ids.length]));
+  function select(id) {
+    me.avatar=id?.toLowerCase();
+    showChoice(id ?? null);
+    try { localStorage.setItem(storageKey,me.avatar || 'none'); } catch {}
     const url = new URL(location.href);
     if (url.searchParams.has('avatar')) {
-      url.searchParams.set('avatar',me.avatar);
+      if (me.avatar) url.searchParams.set('avatar',me.avatar);
+      else url.searchParams.delete('avatar');
       history.replaceState(history.state,'',url);
     }
     window.__syncPres?.();
-  };
+  }
   button.hidden=false;
   // A fast room join can finish before the local concert pack decodes.
   if (me.avatar && window.__inRoom?.()) window.__syncPres?.();
@@ -350,16 +355,30 @@ window.createAudienceAvatars = function (T, cast) {
       root.add(mesh);
       return mesh;
     });
-    return {rest, info, meshes, count:0};
+    // Pivot of the neck in bind space. The original five share one height.
+    return {rest, info, meshes, count:0, neck:c.neck || V(0,1.259,-.012), scale:c.scale || 1};
   }
-  const batches = Object.fromEntries(ids.map(id => [id,batch(id)]));
+  const batches = Object.fromEntries(ids.filter(id => cast[id]).map(id => [id,batch(id)]));
+  function add(id, actor) {
+    cast[id]=actor;
+    batches[id]=batch(id);
+  }
+  function remove(id) {
+    for (const mesh of batches[id]?.meshes || []) {
+      root.remove(mesh);
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    delete batches[id];
+    delete cast[id];
+  }
   const up = V(0,1,0), right = V(1,0,0), front = V(0,0,1);
   const pose = Object.fromEntries(joints.map(name => [name,new T.Matrix4()]));
   const scale = V(), offset = V(), axis = V(), basis = V(), diff = V();
   const swing = Q(), rot = Q(), yaw = Q(), torso = Q(), head = Q(), wrist = Q();
   const neck = V(), headPos = V(), origin = V(), shoulder = V(), ankle = V(), palm = V(), elbow = V();
   const tip = V(), dir = V(), bend = V(), world = new T.Matrix4();
-  let rest, size, used = 0;
+  let rest, neckRest, size, used = 0;
 
   // All native vertices are in the same bind coordinates. Position each joint at
   // its target, then rotate and stretch only along the length of the segment.
@@ -411,8 +430,8 @@ window.createAudienceAvatars = function (T, cast) {
     const center = diff.copy(rest.LArm).lerp(rest.RArm,.5);
     origin.addScaledVector(center.applyQuaternion(torso),-size);
     const spine = pose.Spine2.compose(origin,torso,scale.setScalar(size));
-    neck.set(0,1.259,-.012).applyMatrix4(spine);
-    place('Head',headPos.copy(rest.Head).sub(diff.set(0,1.259,-.012))
+    neck.copy(neckRest).applyMatrix4(spine);
+    place('Head',headPos.copy(rest.Head).sub(neckRest)
       .multiplyScalar(size).applyQuaternion(head).add(neck),head);
     place('Hips',hip,rot.copy(yaw).slerp(torso,.33));
   }
@@ -545,8 +564,25 @@ window.createAudienceAvatars = function (T, cast) {
     }
   }
 
+  function release(rig) {
+    for (const part of hiddenRigs.get(rig) || []) part.traverse(m => m.layers.enable(0));
+    hiddenRigs.delete(rig);
+    avatars.delete(rig);
+  }
   function player(rig, facing, pid) {
     if (!enabled) return;
+    const chosen = byKey.get(rig.avatar);
+    if (personal && !batches[chosen]) {
+      if (chosen) options.request(chosen);
+      if (rig===me) showChoice(chosen ?? null);
+      // Keep wearing the previous model until the next one has arrived.
+      const worn = chosen && avatars.get(rig);
+      if (worn && batches[worn.id]) {
+        worn.facing = facing || 0;
+        tracked.add(worn);
+      } else if (hiddenRigs.has(rig)) release(rig);
+      return;
+    }
     if (!avatars.has(rig)) {
       const bodyParts = [rig.torso,rig.hairM,rig.headM,...rig.penGlows];
       for (const l of rig.limbs) bodyParts.push(l.upper,l.fore,l.hand,l.gripG,l.finger,l.thigh,l.shin,l.foot);
@@ -579,7 +615,8 @@ window.createAudienceAvatars = function (T, cast) {
     const batch = batches[id];
     beginLight();
     rest = batch.rest;
-    size = 1.335;
+    neckRest = batch.neck;
+    size = 1.335*batch.scale;
     look.subVectors(rig.headM.position,rig.chest).normalize();
     body(rig.hip,rig.chest,look,facing,.051*Math.sin(clock*1.2+seed),-.067+.023*Math.sin(clock*2.3));
     for (const [i,l] of rig.limbs.entries()) {
@@ -623,8 +660,9 @@ window.createAudienceAvatars = function (T, cast) {
     sphere.center.set(x,jump+o.h*.91,z);
     if (!view.intersectsSphere(sphere)) return;
     const member = o.front ? frontRow[seats[i]] : null;
-    const batch = batches[member || ids[(i*3+Math.floor(i/7)+1)%5]];
+    const batch = batches[member || ids[(i*3+Math.floor(i/7)+1)%ids.length]];
     rest = batch.rest;
+    neckRest = batch.neck;
     size = o.h;
     beginLight();
     const phase = clock*(1.65+.53*o.ph) + 6.28*o.ph;
@@ -676,7 +714,7 @@ window.createAudienceAvatars = function (T, cast) {
     lastAudience = audience;
     if (!enabled) return;
     if (!root.parent) scene.add(root);
-    const crowd = audience.userData.avatars;
+    const crowd = personal ? null : audience.userData.avatars;
     if (crowd) {
       if (!crowd.lit) {
         crowd.rail.color.setHex(0x3b526d);
@@ -696,7 +734,7 @@ window.createAudienceAvatars = function (T, cast) {
     used=halos.instanceCount=0;
     const {house,front,rim,side,phase} = cues;
     const ambientOnly=window.__biliOn&&window.__hideLights;
-    haze.visible=floor.visible=!ambientOnly;
+    haze.visible=floor.visible=!ambientOnly&&!personal;
     if (ambientOnly) wash.set(.94,.82,.72,0);
     else wash.set(.88+.30*house,.86+.24*front,.82+.32*rim+.22*side,phase);
     for (const batch of Object.values(batches)) batch.count=0;
@@ -718,5 +756,5 @@ window.createAudienceAvatars = function (T, cast) {
     glow.visible=halos.instanceCount>0;
     palette.needsUpdate = true;
   }
-  return {player,draw,setEnabled};
+  return {player,draw,setEnabled,add,remove,select};
 };

@@ -76,43 +76,41 @@ try {
   assert(await evaluate('!!window.__scene && !!window.mygoWotagei'), 'Expected a working WebGL scene and wotagei controls');
   const state = () => evaluate(`(() => {
     const s = document.querySelector('#wotageiStatus');
-    const b = document.querySelector('#wotageiBeats');
     const extras = document.querySelectorAll('#wotageiExtras [data-technique]').length;
-    return {status: s.textContent, beats: b.value || b.textContent, extras, techniques: document.querySelectorAll('#wotageiActions [data-technique]').length};
+    return {status: s.textContent, extras, techniques: document.querySelectorAll('#wotageiActions [data-technique]').length};
   })()`);
 
-  const check = async (label, status, beats) => {
+  const check = async (label, status) => {
     const actual = await state();
     console.log(label, actual);
     assert.equal(actual.status, status);
-    assert.equal(actual.beats, beats);
   };
   await evaluate(`document.querySelector('#wotageiToggle').click()`);
   await sleep(300);
-  await check('menu open:', '', '— 拍');
+  await check('menu open:', '');
 
   await evaluate(`document.querySelector('[data-technique="raisnake"]').click()`);
   await sleep(400);
-  await check('click 雷蛇:', '正在打 雷蛇', '32 拍');
+  await check('click 雷蛇:', '正在打 雷蛇');
 
   await evaluate(`(() => { const b = document.querySelector('[data-technique="longmao"]'); b.click(); b.click(); })()`);
   await sleep(250);
-  await check('double click 龙茅:', '正在打 龙茅', '32 拍');
+  await check('double click 龙茅:', '正在打 龙茅');
 
   await evaluate(`document.querySelector('[data-technique="muramasa"]').click()`);
   await sleep(200);
-  await check('single click 村正 while playing:', '接 村正', '32 拍');
+  await check('single click 村正 while playing:', '接 村正');
 
   await evaluate(`(() => { const b = document.querySelector('[data-technique="romance"]'); b.click(); b.click(); })()`);
   await sleep(250);
-  await check('double click 罗曼斯 while queued:', '正在打 罗曼斯', '28 拍');
+  await check('double click 罗曼斯 while queued:', '正在打 罗曼斯');
 
   await evaluate(`document.querySelector('[data-technique="extra-村正式诸刃"]').click()`);
   await sleep(200);
-  await check('single click extra (queued):', '接 村正式诸刃', '28 拍');
+  await check('single click extra (queued):', '接 村正式诸刃');
   await evaluate(`(() => { const b = document.querySelector('[data-technique="extra-诸刃之剑"]'); b.click(); b.click(); })()`);
   await sleep(250);
-  await check('double click extra:', '正在打 诸刃之剑', '32 拍');
+  await check('double click extra:', '正在打 诸刃之剑');
 
   errors.push(...await evaluate(`window.__errs || []`));
   console.log('page errors:', errors);

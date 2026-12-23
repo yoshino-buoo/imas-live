@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-root=${MYGO_LIVE_ROOT:-/opt/mygo-live}
-account=${MYGO_LIVE_USER:-mygo-live}
+root=${MYGO_LIVE_ROOT:-/opt/imas-live}
+account=${MYGO_LIVE_USER:-imas-live}
 python=${MYGO_LIVE_PYTHON:-/usr/bin/python3}
-service=${MYGO_LIVE_SERVICE:-mygo-live.service}
+service=${MYGO_LIVE_SERVICE:-imas-live.service}
 live_port=${MYGO_LIVE_PORT:-18743}
 stage_port=${MYGO_LIVE_STAGE_PORT:-18744}
 dashboard_url=${MYGO_LIVE_DASHBOARD_CHECK_URL:-}
@@ -12,13 +12,16 @@ dashboard_connect_to=${MYGO_LIVE_DASHBOARD_CONNECT_TO:-}
 request_file=${MYGO_LIVE_DEPLOY_REQUEST_FILE:-}
 wss_route=${MYGO_LIVE_WSS_ROUTE:-inherit}
 health_seconds=${MYGO_LIVE_HEALTH_TIMEOUT:-45}
-upstream=Ames575/MygoLivePractice
+# The GitHub repository to publish from, as owner/name.
+upstream=${MYGO_LIVE_REPOSITORY:-}
 
 die() {
-    printf 'mygo-live: %s\n' "$*" >&2
+    printf 'imas-live: %s\n' "$*" >&2
     exit 1
 }
 
+[[ "$upstream" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] ||
+    die 'Set MYGO_LIVE_REPOSITORY to the owner/name of the repository to publish from'
 [[ "$root" == /* ]] || die 'MYGO_LIVE_ROOT must be an absolute directory other than /'
 root=$(realpath -m -- "$root")
 [[ "$root" != / ]] || die 'MYGO_LIVE_ROOT must be an absolute directory other than /'
@@ -35,7 +38,7 @@ fi
 id "$account" >/dev/null || die 'The service account does not exist'
 account_uid=$(id -u "$account")
 (( account_uid != 0 )) || die 'The service account must be unprivileged'
-[[ -z "$request_file" || "$request_file" == /var/lib/mygo-live/deployment.request ]] ||
+[[ -z "$request_file" || "$request_file" == /var/lib/imas-live/deployment.request ]] ||
     die 'Invalid deployment request path'
 group=$(id -gn "$account")
 
@@ -102,7 +105,7 @@ class DirectWssMeta(HTMLParser):
             return
         values = [value for name, value in attrs if name == "content"]
         if len(names) != 1 or len(values) != 1 or values[0] is None:
-            raise SystemExit("mygo-live: invalid direct WSS meta tag")
+            raise SystemExit("imas-live: invalid direct WSS meta tag")
         self.entries.append((self.get_starttag_text(), values[0]))
 
 
@@ -111,7 +114,7 @@ def read_meta(document):
     parser.feed(document)
     parser.close()
     if len(parser.entries) > 1:
-        raise SystemExit("mygo-live: duplicate direct WSS meta tags")
+        raise SystemExit("imas-live: duplicate direct WSS meta tags")
     return parser.entries[0] if parser.entries else (None, "")
 
 
@@ -124,19 +127,19 @@ def check_wss(value):
             return
     except ValueError:
         pass
-    raise SystemExit("mygo-live: invalid direct WSS address")
+    raise SystemExit("imas-live: invalid direct WSS address")
 
 
 previous, candidate, route = sys.argv[1:]
 candidate = Path(candidate)
 if candidate.is_symlink() or not candidate.is_file():
-    raise SystemExit("mygo-live: expected regular release index files")
+    raise SystemExit("imas-live: expected regular release index files")
 document = candidate.read_text(encoding="utf-8")
 tag, upstream_url = read_meta(document)
 if route == "inherit":
     previous = Path(previous)
     if previous.is_symlink() or not previous.is_file():
-        raise SystemExit("mygo-live: expected a regular previous index")
+        raise SystemExit("imas-live: expected a regular previous index")
     _, deployed_url = read_meta(previous.read_text(encoding="utf-8"))
     if upstream_url.strip():
         check_wss(upstream_url)
@@ -150,7 +153,7 @@ if deployed_url:
 if upstream_url == deployed_url:
     sys.exit(0)
 if tag is None or document.count(tag) != 1:
-    raise SystemExit("mygo-live: candidate cannot inherit configured direct WSS")
+    raise SystemExit("imas-live: candidate cannot inherit configured direct WSS")
 
 # Match entire attributes so quoted content in another attribute is skipped.
 attributes = r"""\s+([^\s"'/=<>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?"""
@@ -160,7 +163,7 @@ for match in re.finditer(attributes, tag):
         if start >= 0:
             break
 else:
-    raise SystemExit("mygo-live: candidate direct WSS content must be quoted")
+    raise SystemExit("imas-live: candidate direct WSS content must be quoted")
 replacement = tag[:start] + escape(deployed_url, quote=True) + tag[end:]
 index_info = candidate.stat()
 with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=candidate.parent, delete=False) as updated:
@@ -231,7 +234,7 @@ print(sum(counts))
 '
     ) || die 'Unable to verify active room occupancy'
     if [[ "$players" != 0 ]]; then
-        printf 'mygo-live: deferring %s while %s players are online\n' "$revision" "$players"
+        printf 'imas-live: deferring %s while %s players are online\n' "$revision" "$players"
         exit 0
     fi
 }
@@ -275,7 +278,7 @@ prune_old_releases() {
         [[ "${path##*/}" =~ ^[0-9a-f]{40}$ ]] || continue
         [[ "$path" != "$release" && "$path" != "$previous" && -d "$path" && ! -L "$path" ]] || continue
         [[ -f "$path/.ready" && -O "$path/.ready" && ! -L "$path/.ready" ]] || continue
-        rm -rf --one-file-system -- "$path" || printf 'mygo-live: could not prune %s\n' "${path##*/}" >&2
+        rm -rf --one-file-system -- "$path" || printf 'imas-live: could not prune %s\n' "${path##*/}" >&2
     done
 }
 
@@ -313,7 +316,7 @@ try:
         if not valid_file(info):
             if not stat.S_ISDIR(info.st_mode):
                 os.unlink(name, dir_fd=directory_fd)
-            sys.exit("mygo-live: ignoring an invalid deployment request file")
+            sys.exit("imas-live: ignoring an invalid deployment request file")
         os.replace(name, inflight, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
     except FileNotFoundError:
         sys.exit(0)
@@ -321,10 +324,10 @@ try:
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     with os.fdopen(os.open(inflight, flags, dir_fd=directory_fd), "rb", buffering=0) as request:
         if not valid_file(os.fstat(request.fileno())):
-            sys.exit("mygo-live: ignoring an invalid deployment request file")
+            sys.exit("imas-live: ignoring an invalid deployment request file")
         contents = request.read(42)
     if re.fullmatch(rb"[0-9a-f]{40}\n", contents) is None:
-        sys.exit("mygo-live: ignoring a malformed deployment request SHA")
+        sys.exit("imas-live: ignoring a malformed deployment request SHA")
     print(contents[:-1].decode("ascii"))
 finally:
     os.close(directory_fd)
@@ -342,9 +345,9 @@ cleanup() {
     fi
     if (( rollback )); then
         if [[ -n "$previous" ]]; then
-            printf 'mygo-live: restoring %s\n' "${previous##*/}" >&2
+            printf 'imas-live: restoring %s\n' "${previous##*/}" >&2
             if ! switch_release "$previous" || ! systemctl restart "$service" || ! wait_for_health "$live_port"; then
-                printf 'mygo-live: rollback health check failed\n' >&2
+                printf 'imas-live: rollback health check failed\n' >&2
             fi
         else
             systemctl stop "$service"
@@ -357,7 +360,7 @@ cleanup() {
     if [[ -n "$incomplete" ]]; then
         rm -rf -- "$incomplete"
     fi
-    deploy_request clear || printf 'mygo-live: could not clear the deployment request\n' >&2
+    deploy_request clear || printf 'imas-live: could not clear the deployment request\n' >&2
     exit "$status"
 }
 
@@ -418,7 +421,7 @@ if [[ ! -d "$release" || -L "$release" || ! -f "$release/.ready" || ! -O "$relea
 
     if [[ ! -f "$release/server/app.py" || ! -f "$release/requirements.txt" ]]; then
         printf '%s\n' "$revision" >"$skipped"
-        printf 'mygo-live: upstream main %s has no deployable server, keeping current release\n' "$revision"
+        printf 'imas-live: upstream main %s has no deployable server, keeping current release\n' "$revision"
         exit 0
     fi
 
@@ -456,13 +459,13 @@ if [[ -n "$incomplete" ]]; then
 fi
 
 if [[ -n "$requested_revision" && "$requested_revision" == "$approved_revision" ]]; then
-    printf 'mygo-live: processing dashboard deployment request for %s\n' "$revision"
+    printf 'imas-live: processing dashboard deployment request for %s\n' "$revision"
 fi
 
 if [[ -n "$approved_revision" ]]; then
     latest=$(github_main_revision) || die 'Unable to recheck the upstream main ref'
     if [[ "$latest" != "$approved_revision" ]]; then
-        printf 'mygo-live: main moved after validating %s, waiting for the new workflow\n' "$approved_revision"
+        printf 'imas-live: main moved after validating %s, waiting for the new workflow\n' "$approved_revision"
         exit 0
     fi
 fi
@@ -480,4 +483,4 @@ rollback=0
 if [[ "$(readlink -f -- "$current")" == "$release" ]]; then
     prune_old_releases
 fi
-printf 'mygo-live: deployed upstream main %s\n' "$revision"
+printf 'imas-live: deployed upstream main %s\n' "$revision"

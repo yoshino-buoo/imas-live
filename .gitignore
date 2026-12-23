@@ -18,3 +18,11 @@ __pycache__/
 /performances/**/*.mp3
 /performances/**/*.wav
 /performances/**/*.mp4
+
+# Audience avatars imported on this machine
+/assets/local-models/
+
+# Release archives, and site builds made by other tools
+/dist/
+/.sites-livemas/
+/.sites-livemas.tar

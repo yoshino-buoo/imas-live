@@ -6,7 +6,7 @@
 .roomVoiceStrip {
   flex: none;
   padding: 5px 8px;
-  border-bottom: 1px solid rgba(119, 187, 221, .16);
+  border-bottom: 1px solid rgba(243, 79, 109, .16);
   background: rgba(8, 19, 35, .56);
 }
 
@@ -157,7 +157,7 @@
   width: 7px;
   height: 7px;
   border-radius: 100%;
-  background: #77bbdd;
+  background: #f34f6d;
 }
 
 .roomVoiceName small {

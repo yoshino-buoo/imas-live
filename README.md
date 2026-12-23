@@ -1,6 +1,79 @@
-# MyGO!!!!! Live Practice (3D 打 Call 模拟器)
+# THE IDOLM@STER Live Practice（偶像大师打 Call 模拟器）
 
-基于 **Three.js** 构建的浏览器端 **MyGO!!!!!** 3D Live House 前排打 Call 模拟器，支持桌面键盘、手机触控、游戏手柄、地下艺骨架回放与开圈、多人联机房间、实时聊天、B 站背景巨幕与标签页高清投屏以及内置 BGM 播放。
+在浏览器里用 Live 视频做背景，站在最前排打 Call。支持 B 站、YouTube、直播和标签页捕获，棒色收录偶像大师各企划的应援色，可以多人联机、聊天和同步视频。
+
+本项目是非官方同人作品，改自 [Ames575/MygoLivePractice](https://github.com/Ames575/MygoLivePractice)。
+
+## 与原项目的区别
+
+| 功能 | 说明 |
+| --- | --- |
+| 背景视频 | 首次打开直接贴链接播放，之后打开网页会自动展开视频面板 |
+| 棒色 | 企划 → 属性或组合 → 偶像，可搜索中文、日文、假名和罗马音，支持收藏、最近使用和左右手分别设色 |
+| 周围观众 | 棒色可跟随自己，或按同组、同企划、全企划混色 |
+| 自动跟拍 | 打开顶部的「自动跟拍」后，需要连点的动作点一次开始、再点一次停止，并按 BPM 落在拍点上。跟着歌点几下 BPM 可以对准速度和拍点 |
+| B 站清晰度 | B 站点播默认以 720P 播放，不用登录，由浏览器直接从 B 站 CDN 加载。没有 720P 时改用 360P，直链不可用时改用 B 站官方播放器。可在「设置 → 相机」改为 360P 省流量 |
+| 自动识别 BPM | 打开 BPM 旁的声波按钮后，页面会听 B 站视频、BGM 或共享了声音的标签页，约 10 秒后显示识别出的 BPM 并持续校准拍点，换歌后自动跟上。声音只在浏览器里分析。YouTube、直播和 B 站官方播放器不允许读取声音，请改用标签页捕获 |
+| 舞台深度 | 右上角随时切换，不影响视频和联机，各玩家分别选择。「近屏舞台」约 1 米深，大屏立在台口。「原舞台」保留原来的 6 米 |
+| 大屏 | 按窗口自动取最大且不裁切的尺寸，隐藏界面时再放大 |
+| 舞台站人 | 默认关闭。选推、「推的视角」和成员设置一并隐藏，指推固定指向屏幕 |
+| 原 MyGO 演出 | 默认关闭，代码和加载接口保留 |
+
+打 Call 动作、地下艺、UO、联机、手柄等功能与原项目相同。
+
+### 站点开关
+
+编辑 [assets/site-config.js](assets/site-config.js)：
+
+- `stage`：首次打开时的舞台深度，`'near'` 或 `'deep'`。之后以玩家在右上角的选择为准。
+- `performers`：舞台上是否站人，以及选推、「推的视角」和成员设置。
+- `concertPack`：是否加载 `performances/` 里的精细模型和演出。这套接口也负责观众造型，在背景视频模式下同样可用。以后接入偶像大师模型时，替换资源并打开它。
+
+下文关于《迷星叫》《焚音打》、精细模型和成员视角的说明，以及依赖它们的浏览器检查脚本，只在 `concertPack` 和 `performers` 都打开时适用。
+
+### 界面结构
+
+- `assets/ui.css`：视觉样式和响应式布局，最后加载。左右手颜色 `--pen-l`、`--pen-r` 来自当前棒色。
+- `assets/panels.js`：所有面板共用的标题栏、关闭方式和互斥规则。新增面板时登记到其中的 `toggles` 和 `titles`。
+- 宽屏和手机横屏时，动作按钮分列人物两侧。竖屏默认只显示一行，点「全部动作」展开。按钮顺序和快捷键在「自定义」中修改。
+
+### 导入自己的观众造型
+
+`scripts/import-fan-model.py` 把已导出的人形模型（Unity 人形骨骼命名、T 姿势）转成自己的观众造型，用法见脚本开头。需要在虚拟环境里另装 `numpy`。每次导入会生成头像并更新人物选单。
+
+点工具栏上的人物名打开选单，点头像切换，也可以用 `?avatar=<id>` 直接打开。模型在有人穿上时才下载，最多保留最近的 4 个，其余会释放。
+
+造型只用于玩家，周围观众仍是简易人物。联机时，连接同一台服务器的玩家能看到彼此的造型。头发和衣服没有物理摆动，表情只有眨眼和张嘴。
+
+输出在 `assets/local-models/`，已被 Git 忽略。服务器会公开 `assets/` 下的所有文件，对外部署前请确认模型允许分发。
+
+### 在另一台电脑上使用角色模型
+
+Git 仓库不含角色模型。在已有模型的电脑上打包，默认写入 `dist/imas-models.zip`：
+
+```sh
+python3 scripts/models-pack.py pack
+```
+
+把压缩包拷到另一台电脑，在仓库目录导入，刷新页面就能选。已有的其他模型会保留，编号相同的会替换。
+
+```sh
+python3 scripts/models-pack.py import imas-models.zip
+```
+
+### 更新应援色
+
+应援色存放在 `assets/imas-colors.js`，网页运行时不联网查询。有新偶像时运行：
+
+```sh
+python3 -B scripts/update-imas-colors.py
+```
+
+数据来自社区维护的 [im@sparql](https://github.com/imas/imasparql)（MIT 许可），不是官方色表。库里没有颜色的偶像会标为「暂无应援色」。确认过来源的颜色可以写进脚本的 `OVERRIDES`。
+
+---
+
+# 原项目文档
 
 右上角点「日本語」切换日语，点「中文」切回简体中文。浏览器会记住手动选择。链接带有 `?lang=ja` 或 `?lang=zh` 时优先使用指定语言，也可以组合为 `?song=tanebi&lang=ja`。切换时会保留播放进度、机位和房间连接。昵称、聊天、公告及自选曲名按原文显示。
 
@@ -214,7 +287,7 @@ node scripts/check-circle-relay.mjs <页面地址> --solo  # 单机死墙回归
 
 在「联机」里登录游戏管理员后进入任意房间，可以直接使用「背景视频」设置 B 站点播、B 站直播或斗鱼直播，也可以在曲目面板选歌、播放、暂停和拖动进度。房主保留全部控制权，其他在线管理员也能操作。管理员以成员身份加入时先跟随当前播放，主动操作后才会改变全房间的内容。普通成员只能跟随播放，仍可自行选择视角和收听音量。
 
-使用仓库提供的 `systemd` 单元时，固定房间的编号与名称保存在 `/var/lib/mygo-live/fixed-rooms.json`，随服务重启恢复。固定房间当前的 B 站或斗鱼直播源保存在与聊天记录共用的 SQLite 数据库，服务重启后会用平台房间链接重新接入。停止直播或切换为点播后，重启时会保留空的直播状态。其他媒体播放状态、在线成员和管理限制随联机进程重建。安装或更新该服务单元后，在 `/etc/mygo-live/admin.env` 设置 `MYGO_ADMIN_KEY`，将文件权限设为 `0600` 并由 root 持有。用 `openssl rand -hex 32` 生成随机密钥，在联机面板输入同一密钥。服务重启后管理员需要重新登录。
+使用仓库提供的 `systemd` 单元时，固定房间的编号与名称保存在 `/var/lib/imas-live/fixed-rooms.json`，随服务重启恢复。固定房间当前的 B 站或斗鱼直播源保存在与聊天记录共用的 SQLite 数据库，服务重启后会用平台房间链接重新接入。停止直播或切换为点播后，重启时会保留空的直播状态。其他媒体播放状态、在线成员和管理限制随联机进程重建。安装或更新该服务单元后，在 `/etc/imas-live/admin.env` 设置 `MYGO_ADMIN_KEY`，将文件权限设为 `0600` 并由 root 持有。用 `openssl rand -hex 32` 生成随机密钥，在联机面板输入同一密钥。服务重启后管理员需要重新登录。
 
 其他自托管方式需要把 `MYGO_FIXED_ROOMS_FILE` 指向一个服务可写且跨版本保留的目录下的文件。管理员通过网页同源的 `/realtime` 接入，网页应使用 HTTPS。用于房间直连和回退的代理须继续指向同一个房间进程。
 
@@ -222,7 +295,7 @@ node scripts/check-circle-relay.mjs <页面地址> --solo  # 单机死墙回归
 
 服务器面板通过独立端口读取当前进程中的在线房间和成员。它使用单独的管理员密码，显示负载、CPU、内存、磁盘、进程内存和连接数。Linux 提供全部指标。房间和联机连接数在登录时读取，定时轮询只更新服务器指标。仅配置游戏网站的固定房间密钥时，面板保持关闭。「直播记录」可查看固定房间设置、停止和替换直播的时间、操作人和来源。关闭过的固定房间也保留历史记录。
 
-在 `/etc/mygo-live/dashboard.env` 中配置以下项目，文件由 root 持有，权限设为 `0600`。用 `openssl rand -hex 24` 生成面板密码，然后填入配置。密码长度为 32–128 个不含空格的可打印 ASCII 字符。
+在 `/etc/imas-live/dashboard.env` 中配置以下项目，文件由 root 持有，权限设为 `0600`。用 `openssl rand -hex 24` 生成面板密码，然后填入配置。密码长度为 32–128 个不含空格的可打印 ASCII 字符。
 
 ```dotenv
 MYGO_DASHBOARD_IP=203.0.113.10
@@ -232,11 +305,11 @@ MYGO_DASHBOARD_TLS_CERT=/path/to/ip-fullchain.pem
 MYGO_DASHBOARD_TLS_KEY=/path/to/ip-privkey.pem
 ```
 
-把示例地址换为访客输入的服务器 IP，并使用包含该 IP 的 HTTPS 证书。证书与私钥必须能由运行服务的用户读取。续期后可原子替换证书文件，面板会在后续 TLS 连接中加载新证书。服务按地址族监听本机网卡，可用 `MYGO_DASHBOARD_BIND` 指定内网监听地址。现有 Lightsail 安装可在 `mygo-live.service` 的 systemd drop-in 中加入 `EnvironmentFile=/etc/mygo-live/dashboard.env`。开放所配置的端口并重启服务后，使用 `https://服务器IP:8444/` 登录。IPv6 地址使用方括号。
+把示例地址换为访客输入的服务器 IP，并使用包含该 IP 的 HTTPS 证书。证书与私钥必须能由运行服务的用户读取。续期后可原子替换证书文件，面板会在后续 TLS 连接中加载新证书。服务按地址族监听本机网卡，可用 `MYGO_DASHBOARD_BIND` 指定内网监听地址。现有 Lightsail 安装可在 `imas-live.service` 的 systemd drop-in 中加入 `EnvironmentFile=/etc/imas-live/dashboard.env`。开放所配置的端口并重启服务后，使用 `https://服务器IP:8444/` 登录。IPv6 地址使用方括号。
 
 本机开发或经 SSH 转发访问时，可设置 `MYGO_DASHBOARD_IP=127.0.0.1` 和面板密码，省略证书。HTTP 监听只在环回地址启用。
 
-游戏内管理员与服务器面板可以额外共用一把密钥。在 root 持有、权限为 `0600` 的 `/etc/mygo-live/shared-admin.env` 设置 `MYGO_SHARED_ADMIN_KEY`，在服务的 systemd drop-in 中加入 `EnvironmentFile=/etc/mygo-live/shared-admin.env` 后重启。用 `openssl rand -hex 32` 生成共用密钥。两个入口仍各自需要原有的启用配置，并继续接受各自的原密钥或密码。
+游戏内管理员与服务器面板可以额外共用一把密钥。在 root 持有、权限为 `0600` 的 `/etc/imas-live/shared-admin.env` 设置 `MYGO_SHARED_ADMIN_KEY`，在服务的 systemd drop-in 中加入 `EnvironmentFile=/etc/imas-live/shared-admin.env` 后重启。用 `openssl rand -hex 32` 生成共用密钥。两个入口仍各自需要原有的启用配置，并继续接受各自的原密钥或密码。
 
 后台按页读取房间文字聊天。配置持久化房间文件时，聊天数据库默认是同目录下的 `room-chat.sqlite3`。也可以用 `MYGO_CHAT_DB` 指定其他服务可写的持久路径。固定房间重启后继续使用原历史，已关闭的房间记录会保留在数据库中。
 
@@ -256,32 +329,69 @@ MYGO_DASHBOARD_TLS_KEY=/path/to/ip-privkey.pem
 
 更新器默认继承上一版的直连地址。需要停用直连时，给更新服务设置 `MYGO_LIVE_WSS_ROUTE=same-origin`。详见[演出预检与更新器安装说明](deploy/README.md)。
 
-### Lightsail 自动发布
+### 公开上线
+
+需要一台 Linux 服务器（Python 3.12+、`venv`、`curl`、`systemd`，例如 Ubuntu 24.04）和一个指向它的域名。
+
+1. 在自己的电脑上打包，文件写入 `dist/`。只包含运行需要的文件，角色模型默认不放进去，需要时加 `--with-models`。
+
+   ```sh
+   .venv/bin/python scripts/build-release.py --site-url https://live.example.com
+   ```
+
+2. 把 `imas-live-<版本>.tar.gz`、同名的 `.sha256` 和 `deploy/install-release.sh` 传到服务器，然后安装。更新时重复这两步，同一天再次发布用 `--version` 换一个版本号。
+
+   ```sh
+   sudo bash install-release.sh imas-live-<版本>.tar.gz
+   ```
+
+   新版先在备用端口试启动，失败时不影响正在运行的版本。切换后检查失败会自动恢复上一版。更新会断开正在联机的房间。
+
+3. 安装 [Caddy](https://caddyserver.com/docs/install)，把 [deploy/Caddyfile](deploy/Caddyfile) 里的域名换成自己的后启用。麦克风和标签页捕获只在 HTTPS 下可用，证书由 Caddy 自动申请和续期。
+
+需要管理员和固定房间时，在 `/etc/imas-live/admin.env`（root 持有，权限 `0600`）里设置 `MYGO_ADMIN_KEY`，再重启 `imas-live.service`。文字聊天保存在 `/var/lib/imas-live/room-chat.sqlite3`，备份时一并复制同目录的 `fixed-rooms.json`。
+
+服务器只查询视频地址，视频由访客直接从 B 站加载。为避免服务器被 B 站限制，每位访客每分钟最多查询 60 次。纯静态托管也能打开页面，但没有联机、B 站 720P 直连和 B 站视频的 BPM 自动识别。
+
+### 放在 Mac 上（未实机验证）
+
+Apple 芯片的 Mac 可以用自带 Python 的安装包，由 `launchd` 开机启动，以系统的 `_www` 账号运行。这套脚本还没有在真正的服务器 Mac 上装过。
+
+```sh
+.venv/bin/python scripts/build-release.py --macos
+sudo bash deploy/macos/install.sh dist/imas-live-<版本>-macos-arm64.tar.gz
+```
+
+服务只在本机 `127.0.0.1:18743` 监听。没有域名时可用 [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) 提供 HTTPS 网址：`tailscale funnel --bg 18743`。设置写在 `/usr/local/imas-live/settings.env`，房间和聊天在 `/usr/local/imas-live/data`。卸载用 `sudo bash deploy/macos/install.sh --uninstall`。
+
+### 从 GitHub 自动发布（可选）
+
+下面的更新器会自动部署指定仓库的 `main`。先在 `/etc/default/imas-live` 设置 `MYGO_LIVE_REPOSITORY=owner/name`，没有设置时更新器会拒绝运行。它和上面的手动安装共用同一个目录，选其中一种即可。
 
 在使用 `systemd` 的 Linux 服务器上安装以下服务。运行环境需要 Python 3.12+、`venv`、`curl`、`tar` 和 `flock`。在仓库根目录执行一次：
 
 ```sh
-sudo useradd --system --user-group --home-dir /opt/mygo-live --shell /usr/sbin/nologin mygo-live
-sudo install -d -m 0755 /opt/mygo-live
-sudo install -m 0755 deploy/update.sh /opt/mygo-live/update.sh
-sudo install -m 0644 deploy/systemd/mygo-live.service \
-  deploy/systemd/mygo-live-update.service deploy/systemd/mygo-live-update.timer \
-  deploy/systemd/mygo-live-update.path /etc/systemd/system/
+sudo useradd --system --user-group --home-dir /opt/imas-live --shell /usr/sbin/nologin imas-live
+sudo install -d -m 0755 /opt/imas-live
+sudo install -m 0755 deploy/update.sh /opt/imas-live/update.sh
+sudo install -m 0644 deploy/systemd/imas-live.service \
+  deploy/systemd/imas-live-update.service deploy/systemd/imas-live-update.timer \
+  deploy/systemd/imas-live-update.path /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl start mygo-live-update.service
-sudo systemctl enable mygo-live.service
-sudo systemctl enable --now mygo-live-update.timer
+sudo systemctl start imas-live-update.service
+sudo systemctl enable imas-live.service
+sudo systemctl enable --now imas-live-update.timer
 ```
 
-每次推送到 `main`（包括合并 PR）都会运行 GitHub Actions 中的 `Validate production release`。服务器的定时器约每 75 秒查询工作流。只有最近一次推送的工作流通过，且它的提交仍是上游 `main` 的最新提交时，服务器才按提交 SHA 下载源码。连续合并时会部署最新通过验证的提交。
+每次推送到 `main`（包括合并 PR）都会运行 GitHub Actions 中的 `Validate production release`。服务器的定时器约每 75 秒查询工作流。只有最近一次推送的工作流通过，且它的提交仍是该仓库 `main` 的最新提交时，服务器才按提交 SHA 下载源码。连续合并时会部署最新通过验证的提交。
 
 服务器以独立账号安装依赖、运行测试，并在 `127.0.0.1:18744` 进行健康检查。切换前再次确认 `main`，然后原子切换 `current` 并重启服务。正式端口或已配置的面板检查失败时，更新器恢复上一个版本。
 
 可在更新服务的 systemd drop-in 中设置 `MYGO_LIVE_DEFER_ACTIVE_ROOMS=1`，在准备候选前及切换前检查在线人数，有玩家时暂缓自动发布。用 `MYGO_LIVE_DASHBOARD_CHECK_URL` 配置生产 IP 后台的 HTTPS 地址，可在切换时同时检查面板和匿名访问拦截。使用 `MYGO_LIVE_DASHBOARD_CONNECT_TO` 可将该检查连接到本机监听端口，并继续校验面板证书。候选页面未填直连地址时，更新器会沿用上一版的直连地址。
 
-启用后台面板的手动部署时，在 `mygo-live.service` 和 `mygo-live-update.service` 的 systemd drop-in 中设置 `MYGO_LIVE_DEPLOY_REQUEST_FILE=/var/lib/mygo-live/deployment.request`，然后执行 `sudo systemctl daemon-reload` 和 `sudo systemctl enable --now mygo-live-update.path`。游戏服务重启后会读取新配置。手动请求只允许部署已通过 GitHub Actions 验证的当前 `main`，并允许为这次部署重启联机。定时器仍会重试常规自动部署。
+启用后台面板的手动部署时，在 `imas-live.service` 和 `imas-live-update.service` 的 systemd drop-in 中设置 `MYGO_LIVE_DEPLOY_REQUEST_FILE=/var/lib/imas-live/deployment.request`，然后执行 `sudo systemctl daemon-reload` 和 `sudo systemctl enable --now imas-live-update.path`。游戏服务重启后会读取新配置。手动请求只允许部署已通过 GitHub Actions 验证的当前 `main`，并允许为这次部署重启联机。定时器仍会重试常规自动部署。
 
-Cloudflare Tunnel 可以直接指向 `http://127.0.0.1:18743`。在服务器上可用 `curl -fsS http://127.0.0.1:18743/healthz` 检查服务，或用 `journalctl -u mygo-live-update.service -n 30` 查看最近发布结果。
+Cloudflare Tunnel 可以直接指向 `http://127.0.0.1:18743`。在服务器上可用 `curl -fsS http://127.0.0.1:18743/healthz` 检查服务，或用 `journalctl -u imas-live-update.service -n 30` 查看最近发布结果。
 
 ---
 

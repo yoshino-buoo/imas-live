@@ -140,6 +140,7 @@ class BilibiliVodResolverTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.bvids = []
         self.playback_requests = []
+        self.playback_by_quality = {}
         self.video_url = f"https://node.bilivideo.com/video.mp4?token=test%2Bsignature&deadline={int(time.time()) + 600}"
         self.playback = {"code": 0, "data": {"format": "mp4", "durl": [{"url": self.video_url}]}}
         self.room_video = {"type": "vod", "bv": "BV1B7411m7LV", "p": 2}
@@ -156,7 +157,7 @@ class BilibiliVodResolverTests(unittest.IsolatedAsyncioTestCase):
             self.playback_requests.append(dict(request.query))
             self.assertNotIn("Cookie", request.headers)
             self.assertNotIn("Referer", request.headers)
-            return web.json_response(self.playback)
+            return web.json_response(self.playback_by_quality.get(request.query["qn"], self.playback))
 
         provider = web.Application()
         provider.router.add_get("/x/player/pagelist", pagelist)
@@ -184,8 +185,45 @@ class BilibiliVodResolverTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.headers.get("Cache-Control"), "no-store")
             self.assertEqual(await response.json(), {"src": self.video_url, "duration": 62})
         self.assertEqual(self.playback_requests, [{
-            "bvid": "BV1B7411m7LV", "cid": "200", "qn": "16", "fnval": "1", "platform": "html5",
+            "bvid": "BV1B7411m7LV", "cid": "200", "qn": "64", "fnval": "1", "platform": "html5",
         }])
+
+    async def test_source_accepts_720p_and_can_ask_for_360p(self):
+        high = self.video_url.replace("video.mp4", "high.mp4")
+        self.playback_by_quality["64"] = {"code": 0, "data": {"format": "mp4720", "durl": [{"url": high}]}}
+        for query, want in (("", high), ("&q=720", high), ("&q=360", self.video_url)):
+            with self.subTest(query=query):
+                async with self.client.get("/bilibili/vod/BV1B7411m7LV/2/source?room=room01" + query) as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual((await response.json())["src"], want)
+        self.assertEqual([entry["qn"] for entry in self.playback_requests], ["64", "16"])
+        async with self.client.get("/bilibili/vod/BV1B7411m7LV/2/source?room=room01&q=9999") as response:
+            self.assertEqual(response.status, 404)
+
+    async def test_source_falls_back_to_360p(self):
+        for refused in ({"code": -403}, {"code": 0, "data": {"format": "flv720", "durl": []}}):
+            with self.subTest(refused=refused):
+                self.playback_requests.clear()
+                self.playback_by_quality["64"] = refused
+                self.room_video["p"] = 1 if refused["code"] else 2
+                async with self.client.get(
+                    f"/bilibili/vod/BV1B7411m7LV/{self.room_video['p']}/source?room=room01"
+                ) as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual((await response.json())["src"], self.video_url)
+                self.assertEqual([entry["qn"] for entry in self.playback_requests], ["64", "16"])
+
+    async def test_solo_source_needs_no_room_but_refuses_other_sites(self):
+        path = "/bilibili/vod/BV1B7411m7LV/2/solo"
+        async with self.client.get(path, headers={"Sec-Fetch-Site": "cross-site"}) as response:
+            self.assertEqual(response.status, 403)
+        self.assertEqual(self.bvids, [])
+        for headers in ({"Sec-Fetch-Site": "same-origin"}, {}):
+            async with self.client.get(path, headers=headers) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(await response.json(), {"src": self.video_url, "duration": 62})
+        async with self.client.get("/bilibili/vod/bad/2/solo") as response:
+            self.assertEqual(response.status, 404)
 
     async def test_source_rejects_incompatible_formats_and_untrusted_urls(self):
         for playback in (

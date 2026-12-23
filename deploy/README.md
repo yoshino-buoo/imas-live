@@ -1,14 +1,14 @@
 # 候选发布与演出预检
 
-更新器由主机单独安装。合并代码后，现有主机仍运行 `/opt/mygo-live/update.sh`。维护时保留旧脚本，核对新脚本和提交 SHA，再按 [安装说明](../README.md#lightsail-自动发布) 更新主机脚本。`check_concerts.py` 随候选代码下载，由服务用户在候选虚拟环境中运行。启用演出预检前，确认目标提交包含该文件。
+更新器由主机单独安装。合并代码后，现有主机仍运行 `/opt/imas-live/update.sh`。维护时保留旧脚本，核对新脚本和提交 SHA，再按 [安装说明](../README.md#从-github-自动发布可选) 更新主机脚本。`check_concerts.py` 随候选代码下载，由服务用户在候选虚拟环境中运行。启用演出预检前，确认目标提交包含该文件。
 
 ## 配置
 
 通过 systemd drop-in 给游戏服务和更新服务引用同一份只读演出路径文件。以发版时核准的版本替换示例占位符，每个版本号由脚本和 MP3 各自 SHA-256 的前 12 位拼成。
 
 ```ini
-MYGO_MAYOIUTA_DIR=/opt/mygo-live/performances/mayoiuta/<version>
-MYGO_TANEBI_DIR=/opt/mygo-live/performances/tanebi/<version>
+MYGO_MAYOIUTA_DIR=/opt/imas-live/performances/mayoiuta/<version>
+MYGO_TANEBI_DIR=/opt/imas-live/performances/tanebi/<version>
 ```
 
 只装《迷星叫》时省略第二行。未配置演出目录时，候选仍只测进程存活。若目录名符合版本号格式，程序自动比对文件哈希。其他目录名可另给更新器提供 `MYGO_LIVE_MAYOIUTA_VERSION`、`MYGO_LIVE_TANEBI_VERSION` 固定预期版本。目录与文件应允许服务用户读取，由维护者在独立版本目录安装，避免在用文件被原位修改。

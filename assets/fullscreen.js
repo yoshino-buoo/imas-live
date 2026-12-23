@@ -11,7 +11,7 @@
     btn.classList.toggle("on", on);
     btn.setAttribute("aria-pressed", on ? "true" : "false");
     const ja = window.__I18N?.lang === "ja";
-    btn.textContent = on ? (ja ? "✕ 全画面終了" : "✕ 退出全屏") : (ja ? "⛶ 全画面" : "⛶ 全屏");
+    btn.textContent = on ? (ja ? "全画面終了" : "退出全屏") : (ja ? "全画面" : "全屏");
   }
   function onFsChange() {
     updFs();

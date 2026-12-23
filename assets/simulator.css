@@ -1,11 +1,11 @@
 :root {
   --ink: #050a14;
   --panel: rgba(8, 15, 28, 0.82);
-  --line: rgba(155, 205, 235, 0.2);
+  --line: rgba(255, 190, 205, 0.2);
   --text: #eef6ff;
   --mute: #94abc4;
-  --hot: #ff7890;
-  --cy: #77bbdd;
+  --hot: #f34f6d;
+  --cy: #ff9fb6;
   --ok: #77dd77;
   --disp: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   --body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
@@ -623,7 +623,7 @@ html:lang(ja) #memMap:after { content: "客席"; }
   pointer-events: none;
   background: rgba(10, 16, 30, 0.92);
   color: #f2f8ff;
-  border: 1px solid rgba(119, 187, 221, 0.6);
+  border: 1px solid rgba(243, 79, 109, 0.6);
   border-radius: 12px;
   padding: 4px 9px;
   font-size: 11.5px;
@@ -848,11 +848,6 @@ html:lang(ja) #memMap:after { content: "客席"; }
   max-height: calc(100% - 20px);
   overflow: auto;
 }
-.heroBadge {
-  font-size: 40px;
-  line-height: 1;
-  margin: 0 auto;
-}
 .heroTitle {
   font-family: var(--disp);
   font-weight: 400;
@@ -887,28 +882,6 @@ html:lang(ja) #memMap:after { content: "客席"; }
   border-radius: 12px;
   background: #ffffff0a;
   border: 1px solid var(--line);
-}
-.heroSteps li:before {
-  content: counter(hs);
-  font-family: var(--disp);
-  font-weight: 400;
-  font-size: 14px;
-  color: var(--mute);
-  width: 18px;
-  flex-shrink: 0;
-  text-align: center;
-}
-.heroSteps .heroIc {
-  font-size: 22px;
-  line-height: 1;
-  flex-shrink: 0;
-}
-.heroSteps .heroTxt {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  flex: 1;
 }
 .heroSteps b {
   color: var(--text);
@@ -1152,7 +1125,7 @@ html:lang(ja) #memMap:after { content: "客席"; }
   border: 1px solid #fff;
 }
 #penColDot {
-  background: #77bbdd;
+  background: #f34f6d;
   box-shadow: 0 0 6px rgba(255, 255, 255, 0.45);
 }
 #penColPop {
@@ -1163,7 +1136,7 @@ html:lang(ja) #memMap:after { content: "客席"; }
   z-index: 48;
   width: min(340px, calc(100vw - 24px));
   background: rgba(12, 16, 28, 0.94);
-  border: 1px solid rgba(119, 187, 221, 0.35);
+  border: 1px solid rgba(243, 79, 109, 0.35);
   border-radius: 14px;
   padding: 10px 12px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
@@ -1213,8 +1186,8 @@ body.hud2 #penColPop {
   cursor: pointer;
 }
 #penColPop .pcModes button.on {
-  background: rgba(119, 187, 221, 0.28);
-  border-color: #77bbdd;
+  background: rgba(243, 79, 109, 0.28);
+  border-color: #f34f6d;
   color: #fff;
   font-weight: 700;
 }
@@ -1241,7 +1214,7 @@ body.hud2 #penColPop {
 #penColPop .pcSw.on {
   border-color: #fff;
   box-shadow:
-    0 0 0 2px rgba(119, 187, 221, 0.75),
+    0 0 0 2px rgba(243, 79, 109, 0.75),
     0 0 10px currentColor;
   transform: scale(1.1);
 }
@@ -1577,8 +1550,8 @@ body.hud2 #pad button.off {
   line-height: 1;
   color: #eef8ff;
   text-shadow:
-    0 0 24px #77bbdd,
-    0 0 56px #77bbddaa;
+    0 0 24px #f34f6d,
+    0 0 56px #f34f6daa;
   font-variant-numeric: tabular-nums;
 }
 #bgmCdNum.pop {
@@ -1653,6 +1626,9 @@ body.hud2 #bgmPanel {
   object-fit: contain;
   pointer-events: none;
 }
+#biliScreen video[controls] {
+  pointer-events: auto;
+}
 #biliScreen video.cover {
   object-fit: cover;
 }
@@ -1663,7 +1639,7 @@ body.hud2 #bgmPanel {
 #vidBtn.playing {
   border-color: var(--cy);
   color: var(--cy);
-  box-shadow: 0 0 10px rgba(119, 187, 221, 0.3);
+  box-shadow: 0 0 10px rgba(243, 79, 109, 0.3);
 }
 #vidPanel {
   max-width: 430px;
@@ -1726,7 +1702,7 @@ body.hud2 #bgmPanel {
   display: none;
   flex-direction: column;
   background: rgba(8, 13, 25, 0.84);
-  border: 1px solid rgba(119, 187, 221, 0.34);
+  border: 1px solid rgba(243, 79, 109, 0.34);
   border-radius: 14px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
   color: #eef5ff;
@@ -1827,15 +1803,15 @@ body.hud2 #chatBox {
   flex: none;
   padding: 3px 7px;
   border-radius: 999px;
-  border: 1px solid rgba(119, 187, 221, 0.3);
-  background: rgba(119, 187, 221, 0.12);
+  border: 1px solid rgba(243, 79, 109, 0.3);
+  background: rgba(243, 79, 109, 0.12);
   color: #d7efff;
   font-size: 11px;
   cursor: pointer;
   white-space: nowrap;
 }
 #chatQuick button:hover {
-  background: rgba(119, 187, 221, 0.26);
+  background: rgba(243, 79, 109, 0.26);
   border-color: var(--cy);
 }
 #chatFoot {
@@ -1863,15 +1839,15 @@ body.hud2 #chatBox {
   flex: none;
   padding: 5px 11px;
   border-radius: 8px;
-  border: 1px solid rgba(119, 187, 221, 0.45);
-  background: rgba(119, 187, 221, 0.22);
+  border: 1px solid rgba(243, 79, 109, 0.45);
+  background: rgba(243, 79, 109, 0.22);
   color: #fff;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
 #chatSend:hover {
-  background: rgba(119, 187, 221, 0.38);
+  background: rgba(243, 79, 109, 0.38);
 }
 #roomJoinRow {
   display: flex;
@@ -1888,8 +1864,8 @@ body.hud2 #chatBox {
 #roomStat {
   font-size: 11.5px;
   color: #9cd6ff;
-  background: rgba(119, 187, 221, 0.12);
-  border: 1px solid rgba(119, 187, 221, 0.28);
+  background: rgba(243, 79, 109, 0.12);
+  border: 1px solid rgba(243, 79, 109, 0.28);
   border-radius: 8px;
   padding: 5px 8px;
   display: flex;
@@ -1902,12 +1878,12 @@ body.hud2 #chatBox {
   text-align: center;
   padding: 10px 14px;
   font-size: 13px;
-  border-color: rgba(119, 187, 221, 0.45);
-  background: rgba(119, 187, 221, 0.14);
+  border-color: rgba(243, 79, 109, 0.45);
+  background: rgba(243, 79, 109, 0.14);
   color: #dff3ff;
 }
 #capBtn:hover {
-  background: rgba(119, 187, 221, 0.25);
+  background: rgba(243, 79, 109, 0.25);
   border-color: var(--cy);
 }
 #syncTimeIn {

@@ -12,15 +12,13 @@ from pathlib import Path
 from aiohttp import ClientError, ClientSession, ClientTimeout
 
 
-_REPOSITORY = "Ames575/MygoLivePractice"
-_API = f"https://api.github.com/repos/{_REPOSITORY}"
-_WEB = f"https://github.com/{_REPOSITORY}"
 _RUNS = "/actions/workflows/deploy-production.yml/runs"
 _RUN_FILTER = {"branch": "main", "event": "push"}
 _RELEASE = Path(__file__).resolve().parents[1]
 _CACHE_SECONDS = 15 * 60
 _MANUAL_REFRESH_SECONDS = 120
 _SHA = re.compile(r"[0-9a-f]{40}")
+_REPOSITORY = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 _RUN_STATE = re.compile(r"[a-z_]{1,32}")
 
 
@@ -56,11 +54,11 @@ class _WorkflowRun:
     def successful(self):
         return self.status == "completed" and self.conclusion == "success"
 
-    def payload(self):
+    def payload(self, repository):
         return {
             "status": self.status,
             "conclusion": self.conclusion,
-            "url": f"{_WEB}/actions/runs/{self.run_id}",
+            "url": f"https://github.com/{repository}/actions/runs/{self.run_id}",
         }
 
     @classmethod
@@ -80,7 +78,13 @@ _GITHUB_ERRORS = (ClientError, OSError, TimeoutError, ValueError, KeyError, Type
 
 
 class DeploymentStatus:
-    def __init__(self, request_file: str | Path | None = None, *, release_dir: Path = _RELEASE):
+    def __init__(
+        self, request_file: str | Path | None = None, *, release_dir: Path = _RELEASE, repository: str | None = None,
+    ):
+        if repository and not _REPOSITORY.fullmatch(repository):
+            raise ValueError("MYGO_LIVE_REPOSITORY must look like owner/name")
+        # Without a repository there are no releases to look up or publish.
+        self._repository = repository or None
         self._release_dir = release_dir
         self._request_file = Path(request_file) if request_file else None
         self._inflight_file = self._request_file.with_suffix(".inflight") if self._request_file else None
@@ -94,7 +98,7 @@ class DeploymentStatus:
         self._pulls: dict[str, tuple[float, dict | None]] = {}
 
     async def _github(self, session, route, **params):
-        async with session.get(_API + route, params=params, allow_redirects=False) as response:
+        async with session.get(f"https://api.github.com/repos/{self._repository}{route}", params=params, allow_redirects=False) as response:
             if response.status != 200:
                 raise ValueError("GitHub did not return metadata")
             return await response.json()
@@ -112,7 +116,7 @@ class DeploymentStatus:
                 base = pull["base"]
                 if (
                     not pull["merged_at"] or pull["state"] != "closed" or base["ref"] != "main"
-                    or base["repo"]["full_name"].lower() != _REPOSITORY.lower()
+                    or base["repo"]["full_name"].lower() != self._repository.lower()
                     or type(pull["number"]) is not int or pull["number"] <= 0
                     or not isinstance(pull["title"], str)
                 ):
@@ -125,7 +129,7 @@ class DeploymentStatus:
         association = None
         if choice:
             number = choice["number"]
-            association = {"number": number, "url": f"{_WEB}/pull/{number}", "title": choice["title"][:300]}
+            association = {"number": number, "url": f"https://github.com/{self._repository}/pull/{number}", "title": choice["title"][:300]}
         if len(self._pulls) >= 32 and sha not in self._pulls:
             self._pulls.pop(next(iter(self._pulls)))
         expiry = float("inf") if association else time.monotonic() + 2 * _CACHE_SECONDS
@@ -142,14 +146,14 @@ class DeploymentStatus:
         return time.monotonic() >= threshold
 
     async def _refresh(self, current, manual):
-        if not self._refresh_due(manual):
+        if self._repository is None or not self._refresh_due(manual):
             return
         async with self._refresh_lock:
             if not self._refresh_due(manual):
                 return
             async with ClientSession(
                 timeout=ClientTimeout(total=5),
-                headers={"Accept": "application/vnd.github+json", "User-Agent": "mygo-live-deployment-status"},
+                headers={"Accept": "application/vnd.github+json", "User-Agent": "imas-live-deployment-status"},
             ) as session:
                 try:
                     ref, runs = await asyncio.gather(
@@ -207,10 +211,11 @@ class DeploymentStatus:
         current = _read_marker(self._release_dir / ".ready")[1]
         await self._refresh(current, refresh)
         return {
+            "repository": self._repository,
             "current": self._commit(current),
             "latest": self._commit(self._latest),
             "validated": self._commit(self._validated),
-            "workflow": self._workflow.payload() if self._workflow else None,
+            "workflow": self._workflow.payload(self._repository) if self._workflow else None,
             "can_publish": self._publish_error(self._latest, current) is None,
             "pending_sha": self._pending()[1],
             "updated_at": self._updated_at,
