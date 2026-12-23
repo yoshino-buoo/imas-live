@@ -57,7 +57,8 @@
 <link rel="stylesheet" href="./assets/wotagei.css?v=imas-1">
 <link rel="stylesheet" href="./assets/mayoiuta.css?v=imas-2">
 <link rel="stylesheet" href="./assets/action-slots.css?v=a7928748b876">
-<link rel="stylesheet" href="./assets/ui.css?v=ui-16">
+<link rel="stylesheet" href="./assets/ui.css?v=ui-17">
+<link rel="stylesheet" href="./assets/dock.css?v=12">
 </head>
 <body>
 
@@ -90,6 +91,7 @@
 <div id="bar" data-nosnippet>
   <div class="grp">
     <button class="b" id="vidBtn" type="button" aria-expanded="false" aria-controls="vidPanel">背景视频</button>
+    <button class="b" id="videoReload" type="button" hidden>刷新视频</button>
     <a class="b" id="douyuWatch" target="_blank" rel="noopener noreferrer" hidden>斗鱼 ↗</a>
     <button class="b" id="bgmBtn" type="button" aria-expanded="false" aria-controls="bgmPanel">BGM</button>
     <i class="sep" aria-hidden="true"></i>
@@ -163,6 +165,7 @@
       <input id="syncTimeIn" type="text" placeholder="00:00（留空从头，支持 1:30）" autocomplete="off" spellcheck="false">
     </div>
     <div class="row" id="roomVideoSeekRow" hidden>
+      <button id="roomVideoPause" type="button" aria-label="暂停（全房间）"></button>
       <output id="roomVideoSeekTime" for="roomVideoSeek">00:00</output>
       <input id="roomVideoSeek" type="range" min="0" max="0" value="0" step="1" aria-label="房间播放进度" disabled>
       <span id="roomVideoSeekEnd">…</span>
@@ -190,7 +193,7 @@
       </div>
     </div>
     <div class="row" id="syncCatchRow" hidden>
-      <button id="syncCatchBtn" class="ghostBtn" type="button">同步当前进度</button>
+      <button id="syncCatchBtn" class="ghostBtn" type="button">刷新并回到当前进度</button>
       <a id="biliExternal" class="ghostBtn" target="_blank" rel="noopener noreferrer" hidden>在 B 站打开</a>
     </div>
     <div class="btns" id="biliActRow" hidden>
@@ -353,6 +356,8 @@
   </div>
 
   <div class="tabp" data-tab="cam" role="tabpanel" data-nosnippet>
+    <div class="row"><label for="controlsLayout">底部按钮</label>
+      <select id="controlsLayout"><option value="dock" selected>新底栏</option><option value="classic">旧布局（可自定义）</option></select></div>
     <div class="row"><label for="renderScale">渲染清晰度</label>
       <select id="renderScale"><option value="auto" selected>自动（推荐）</option><option value="0.5">0.5 倍（最流畅）</option><option value="0.75">0.75 倍</option><option value="1">1 倍（流畅）</option><option value="1.5">1.5 倍</option><option value="2">2 倍（清晰）</option><option value="3">3 倍（最清晰）</option></select></div>
     <p class="hint" id="renderInfo"></p>
@@ -467,6 +472,14 @@
       <li><b>孔雀（🦚 孔雀按钮 / 9，仅右手）</b> 仅通过「🦚 孔雀」动作按钮调出，右手以 135° 高举化棒同色 12 管高频强光爆闪孔雀棒（强光会使周围观众产生眩目模糊效果；连续开启满 5 秒会被工作人员强制请出场并收到退场通知书！可在「设置 → 🔥 UO」调节亮度）</li>
     </ul></details>
 
+    <details class="help"><summary>新底栏</summary><ul>
+      <li><b>位置</b> 左边是左手，右边是右手，中间是跳和身体动作。最外侧切换手里的应援棒</li>
+      <li><b>点和长按</b> 点一下打一次。长按会跟着 BPM 自动打，按钮常亮，再点一下停止</li>
+      <li><b>更多</b> 其余动作分成动作、地下艺、圈和其他三页，手里拿什么也可以直接选</li>
+      <li><b>自定义</b> 在「更多 → 圈和其他」里点「自定义中间按钮」，可以把 JUMP 两边的 4 格换成任意动作</li>
+      <li><b>快捷键</b> 电脑上标在按钮上，接入手柄后换成手柄按键，触屏不显示。旧布局可在「设置 → 相机」里换回</li>
+    </ul></details>
+
     <details class="help"><summary>自动跟拍</summary><ul>
       <li><b>开启后</b> 拍手、挥棒、举挥、UO转圈、扇形挥棒、下压手臂、甩头和搭肩摇，点一次开始，再点一次停止</li>
       <li><b>节奏</b> 按当前 BPM 打。跟着歌曲点几下顶部的 BPM，就能对上速度和拍点</li>
@@ -504,6 +517,7 @@
 
     <details class="help"><summary>房间（好友同屏联机）</summary><ul>
       <li><b>邀请</b> 创建房间后，复制链接发给好友</li>
+      <li><b>视频</b> 房主和管理员可以在「背景视频」里暂停、继续和拖动进度，全房间同步。卡住或黑屏时点「刷新视频」，只重新加载自己这边，并回到当前进度</li>
       <li><b>站位</b> 在房间列表里点击「交换位置」</li>
     </ul></details>
 
@@ -674,7 +688,7 @@
 <div id="layoutPark" hidden></div>
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-6"></script>
+<script src="./assets/language-static.js?v=ui-11"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/mayoiuta-crowd.js?v=3"></script>
 <script src="./assets/concert-catalog.js?v=imas-1"></script>
@@ -684,7 +698,7 @@
 <script src="./assets/room-chat.js?v=ui-1"></script>
 <script src="./assets/room-media.js?v=ui-1"></script>
 <script src="./assets/room-directory.js?v=ui-1"></script>
-<script src="./assets/simulator.js?v=ui-11"></script>
+<script src="./assets/simulator.js?v=ui-18"></script>
 <script src="./assets/imas-colors.js?v=2026-12-23"></script>
 <script src="./assets/pen-menu.js?v=ui-1"></script>
 
@@ -698,7 +712,7 @@
 <script defer data-stage-export="createMayoViews" src="./assets/mayoiuta-views.js?v=i18n-1"></script>
 <script defer data-stage-export="requestConcertStage" src="./assets/mayoiuta.js?v=ui-3" onerror="window.__stageLoadFailed?.()"></script>
 <script src="./assets/music-player.js?v=ui-1"></script>
-<script src="./assets/background-video.js?v=ui-5"></script>
+<script src="./assets/background-video.js?v=ui-6"></script>
 <script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=1"></script>
 <script src="./assets/auto-tempo.js?v=2"></script>
 <script src="./assets/start-guide.js?v=ui-1"></script>
@@ -707,7 +721,8 @@
 <script src="./assets/fullscreen.js?v=ui-1"></script>
 
 <script src="./assets/crowd-moves.js?v=18"></script>
-<script src="./assets/wotagei.js?v=ui-4"></script>
+<script src="./assets/wotagei.js?v=ui-6"></script>
 <script type="module" src="./assets/action-slots.js?v=ui-3"></script>
+<script type="module" src="./assets/dock.js?v=14"></script>
 </body>
 </html>

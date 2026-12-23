@@ -4,6 +4,12 @@
   window.__I18N?.register?.({
     "正在打开视频": "動画を開いています",
     "当前视频：": "再生中の動画：",
+    "刷新视频": "動画を再読み込み",
+    "刷新并回到当前进度": "再読み込み（進行位置を維持）",
+    "暂停（全房间）": "一時停止（ルーム全体）",
+    "继续播放（全房间）": "再生（ルーム全体）",
+    "房间视频已暂停": "ルームの動画が一時停止されました",
+    "房间视频继续播放": "ルームの動画が再開されました",
     "正在解析直播…": "配信を確認中…",
     "▶ 重播": "▶ もう一度再生",
     "▶ 房间播放": "▶ ルームで再生",
@@ -35,7 +41,7 @@
         loadBtn = $("biliLoad"), capBtn = $("capBtn"), capAudioChk = $("capAudio"), capCoverChk = $("capCover"),
         capVolRow = $("capVolRow"), capVolEl = $("capVol"), capVolV = $("capVolV"),
         syncTimeIn = $("syncTimeIn"), timeRow = $("biliTimeRow"), loadRow = $("biliLoadRow"),
-        seekRow = $("roomVideoSeekRow"), seekBar = $("roomVideoSeek"),
+        seekRow = $("roomVideoSeekRow"), seekBar = $("roomVideoSeek"), pauseBtn = $("roomVideoPause"), reloadBtn = $("videoReload"),
         seekTime = $("roomVideoSeekTime"), seekEnd = $("roomVideoSeekEnd"),
         syncCatchRow = $("syncCatchRow"),
         syncCatchBtn = $("syncCatchBtn"), captureControls = $("biliCaptureControls"),
@@ -68,6 +74,7 @@
   let liveNotice = "";
   let roomVideoKey; // undefined before the first snapshot, null when the screen is off
   let roomVideoTimer = 0;
+  let roomVideoWas = null;
   let seekSource = "";
   let seekDuration = 0;
   let seekLookup = null;
@@ -95,6 +102,7 @@
   let youtubeIsLive = false;
   let youtubeTitle = "";
   let youtubeDuration = 0;
+  let youtubeTime = 0;
   let youtubeListenTimer = 0;
   let youtubeAutoSeekAt = 0;
   let youtubePlayRetryAt = 0;
@@ -107,6 +115,7 @@
     youtubeIsLive = false;
     youtubeTitle = "";
     youtubeDuration = 0;
+    youtubeTime = 0;
     youtubeAutoSeekAt = 0;
     youtubePlayRetryAt = 0;
   }
@@ -326,9 +335,13 @@
     const youtube=currentMedia?.provider==="youtube";
     const effectiveLive=currentMedia?.type==="live"||(youtube&&youtubeIsLive);
     const needsSound=liveNotice==="muted"||liveNotice==="blocked";
-    syncCatchRow.hidden=!canSet||!currentMedia||(!state.joined&&!effectiveLive&&!needsSound);
+    syncCatchRow.hidden=!canSet||!currentMedia;
+    // Members without the video panel reload from the toolbar.
+    reloadBtn.hidden=canSet||!state.video;
+    reloadBtn.textContent=T("刷新视频");
+    reloadBtn.title=T(state.video?.type==="live"?"重新连接直播":"刷新并回到当前进度");
     syncCatchBtn.textContent=needsSound ? T("启用本机声音") :
-      effectiveLive ? T("重新连接直播") : T("同步当前进度");
+      effectiveLive ? T("重新连接直播") : T("刷新并回到当前进度");
     external.hidden=!currentMedia;
     if(currentMedia)external.href=sourceUrl(currentMedia);
     external.textContent=T(douyu?"在斗鱼打开":youtube?"在 YouTube 打开":"在 B 站打开");
@@ -484,7 +497,8 @@
     return h > 0 ? (h + ":" + mm + ":" + s2) : (mm + ":" + s2);
   }
   function roomPosition(media) {
-    return Math.min(36000,media.sec+Math.max(0,(room.now()-media.at)/1000));
+    // A paused video stays where it was stopped.
+    return Math.min(36000,media.paused?media.sec:media.sec+Math.max(0,(room.now()-media.at)/1000));
   }
 
   function nativeKey(media) {
@@ -547,7 +561,7 @@
         const {video,now}=state;
         if(!nativeKey(video))return;
         entry.media=video;
-        entry.sec=Math.max(0,video.sec+Math.max(0,now-video.at)/1000);
+        entry.sec=Math.max(0,video.sec+(video.paused?0:Math.max(0,now-video.at)/1000));
         entry.received=performance.now();
         entry.source=await resolveNativeSource(video,false,code);
       } finally {
@@ -603,7 +617,7 @@
   function primeNativeRoom(code) {
     cancelNativePending();
     const entry=preparedRooms.get(code);
-    if(!entry?.source?.src||performance.now()-entry.started>25000||nativeSourceExpired(entry.source))return;
+    if(!entry?.source?.src||entry.media.paused||performance.now()-entry.started>25000||nativeSourceExpired(entry.source))return;
     const position=entry.sec+(performance.now()-entry.received)/1000;
     if(position>=entry.source.duration)return;
     const holder=newNativeVideo(entry.media,entry.source);
@@ -652,7 +666,9 @@
       if(holder.observing!==attempt)return;
       holder.playback=null;
       holder.observing=null;
-      if(nativeStage!==holder||!error||error.name==="AbortError")return;
+      if(nativeStage!==holder)return;
+      if(nativeMedia(holder)?.paused){video.pause();return}
+      if(!error||error.name==="AbortError")return;
       if(error.name==="NotAllowedError"&&!video.muted){
         video.muted=true;
         resumeNativeVideo(holder);
@@ -668,6 +684,11 @@
     const video=holder.video;
     const duration=video.duration>0&&Number.isFinite(video.duration)?video.duration:holder.source.duration;
     const position=Math.min(duration,roomPosition(media));
+    if(media.paused){
+      video.pause();
+      if(Math.abs(video.currentTime-position)>.05)video.currentTime=Math.min(position,Math.max(0,duration-.1));
+      return;
+    }
     if(position>=duration){
       if(!video.paused)video.pause();
       if(!video.ended)video.currentTime=duration;
@@ -678,7 +699,8 @@
     if(needsPlayback)resumeNativeVideo(holder);
   }
 
-  async function refreshNativeVideo(holder,quality=holder.source.quality) {
+  // `again` reloads even if the server still gives the same address.
+  async function refreshNativeVideo(holder,quality=holder.source.quality,again=false) {
     if(holder.refreshing){holder.wanted=quality;return}
     holder.refreshing=true;
     const source=await resolveNativeSource(nativeMedia(holder),true,holder.solo?"":room.code,quality);
@@ -688,6 +710,10 @@
     const wanted=holder.wanted;
     holder.wanted=null;
     if(wanted&&wanted!==quality){refreshNativeVideo(holder,wanted);return}
+    if(again&&(!source?.src||source.src===holder.source.src)&&!nativeSourceExpired(holder.source)){
+      playNativeSource(holder,media);
+      return;
+    }
     // Changing quality must not take away a picture that is playing well.
     if(!source&&!holder.video.error&&!nativeSourceExpired(holder.source))return;
     if(!source?.src||source.src===holder.source.src){
@@ -821,6 +847,10 @@
     seekBar.disabled=seekDuration<=1;
     seekBar.max=String(Math.max(0,seekDuration-1));
     seekBar.setAttribute("aria-label",T("房间播放进度"));
+    const paused=!!room.state.video?.paused;
+    pauseBtn.classList.toggle("paused",paused);
+    pauseBtn.title=T(paused?"继续播放（全房间）":"暂停（全房间）");
+    pauseBtn.setAttribute("aria-label",pauseBtn.title);
     seekEnd.textContent=seekDuration?fmtSec(seekDuration):seekLookup?"…":T("时长不可用");
     updateSeekProgress();
   }
@@ -894,11 +924,20 @@
       const {ready,canControl,video}=room.state;
       if(ready&&canControl&&video?.type==="vod"&&key===roomVideoKey){
         const next=video.provider==="youtube"
-          ? {type:"vod",provider:"youtube",id:video.id,sec}
+          ? {type:"vod",provider:"youtube",id:video.id,sec,paused:!!video.paused}
           : {...video,sec,dm:false};
         room.set("video",next);
       }
     },150);
+  });
+  // The position goes along, so everyone stops at and resumes from the same moment.
+  pauseBtn.addEventListener("click",()=>{
+    const {ready,canControl,video}=room.state;
+    if(!ready||!canControl||video?.type!=="vod"||youtubeIsLive)return;
+    const sec=roomPosition(video);
+    room.set("video",video.provider==="youtube"
+      ? {type:"vod",provider:"youtube",id:video.id,sec,paused:!video.paused}
+      : {...video,sec,dm:false,paused:!video.paused});
   });
   for(const event of ["pointercancel","blur"]){
     seekBar.addEventListener(event,()=>{
@@ -930,7 +969,7 @@
       if(shared && !live && !youtubeIsLive && youtubeReady){
         youtubeAutoSeekAt=Date.now();
         sendYoutubeCommand(currentFrame,"seekTo",[Math.max(0,roomPosition(media)),true]);
-        sendYoutubeCommand(currentFrame,"playVideo");
+        sendYoutubeCommand(currentFrame,media.paused?"pauseVideo":"playVideo");
       }
       openingPlayer=false;
       updUI();
@@ -958,7 +997,7 @@
     if(youtube){
       const startSec=!live?Math.floor(shared?roomPosition(media):(media.sec||0)):0;
       const params={
-        autoplay:live||shared?1:0,
+        autoplay:live||shared&&!media.paused?1:0,
         controls:shared?0:1,
         rel:0,
         playsinline:1,
@@ -975,7 +1014,7 @@
     }else if(!douyu){
       const params=live ? {cid:media.room_id,enableCtrlUI:shared?0:1,enableAutoPlayTips:shared&&!room.state.canControl?0:1,danmaku:0,entrance:0,recommend:0} :
         {isOutside:"true",bvid:media.bv,p:media.p,t:Math.floor(shared?roomPosition(media):media.sec),high_quality:1,
-         danmaku:0,autoplay:mobileVod?"true":shared?1:0,muted:0};
+         danmaku:0,autoplay:media.paused?0:mobileVod?"true":shared?1:0,muted:0};
       // This player treats the presence of muted, including muted=0, as a mute request.
       if(legacyMobileVod)delete params.muted;
       src.search=new URLSearchParams(params);
@@ -1212,6 +1251,7 @@
       wasInRoom=false;
       soloVideo=null;
       roomVideoKey=undefined;
+      roomVideoWas=null;
       inp.value=soloDraft;
       syncTimeIn.value="";
       clearTimeout(roomVideoTimer);
@@ -1231,6 +1271,9 @@
         if(media)inp.value=sourceUrl(media);
         else if(!state.host||roomVideoKey!==undefined)inp.value="";
         syncTimeIn.value="";
+        if(media&&roomVideoWas&&!state.canControl&&nativeKey(media)===nativeKey(roomVideoWas)&&media.id===roomVideoWas.id&&
+           !!media.paused!==!!roomVideoWas.paused)showToast(media.paused?"房间视频已暂停":"房间视频继续播放");
+        roomVideoWas=media;
         roomVideoKey=key;
         clearTimeout(roomVideoTimer);
         if(!media){
@@ -1259,7 +1302,7 @@
       youtubeAutoSeekAt = Date.now();
       sendYoutubeCommand(currentFrame, "seekTo", [Math.max(0, roomPosition(media)), true]);
     }
-    sendYoutubeCommand(currentFrame, "playVideo");
+    sendYoutubeCommand(currentFrame, room.state.joined && media.paused ? "pauseVideo" : "playVideo");
     liveNotice = "";
     updUI();
     return true;
@@ -1275,6 +1318,25 @@
       }
     }, { passive: true });
   }
+
+  // Loads the player again on this device only, at the room's position or, alone,
+  // at the present one. It also retries direct playback after a fallback.
+  function reloadVideo() {
+    const joined=room.state.joined, media=joined?room.state.video:currentMedia;
+    if(!media||(joined&&media.at>room.now()))return;
+    const part=nativeKey(media);
+    if(part)for(const quality of ["720","360"])nativeSources.delete(part+"@"+quality);
+    if(nativeStage&&nativeMedia(nativeStage)){
+      // A press may start sound that the browser refused before.
+      if(!ejectVideoMuted)nativeStage.video.muted=false;
+      refreshNativeVideo(nativeStage,qualityEl.value,true);
+      return;
+    }
+    if(media.provider==="youtube"&&currentFrame)currentFrame.dataset.youtubeId="";
+    if(joined)loadRoomVideo(media);
+    else loadSoloVideo(media.type==="vod"&&youtubeTime>0?{...media,sec:Math.floor(youtubeTime)}:media);
+  }
+  reloadBtn.addEventListener("click",reloadVideo);
 
   syncCatchBtn.addEventListener("click", () => {
     if(room.state.joined&&!room.state.canControl)return;
@@ -1292,12 +1354,7 @@
         return;
       }
     }
-    if(room.state.joined&&media.at>room.now())return;
-    if(media.provider==="youtube"&&(media.type==="live"||youtubeIsLive)&&currentFrame){
-      currentFrame.dataset.youtubeId="";
-    }
-    if(room.state.joined)loadRoomVideo(media);
-    else loadVideo(media,false);
+    reloadVideo();
   });
 
   window.addEventListener("roommediachange",event=>syncVideo(event.detail));
@@ -1348,12 +1405,16 @@
         if(!youtubeIsLive&&Number.isFinite(info.duration)&&info.duration>1){
           youtubeDuration=Math.min(Math.floor(info.duration),36000);
         }
+        if(Number.isFinite(info.currentTime))youtubeTime=info.currentTime;
         if(Number.isFinite(info.volume)&&!ejectVideoMuted&&info.volume>0){
           liveVolume=Math.max(0,Math.min(100,Math.round(info.volume)));
         }
         if(info.muted===true&&liveNotice!=="embed_blocked")liveNotice="muted";
         else if(info.muted===false&&liveNotice==="muted")liveNotice="";
-        if(currentFrame.dataset.roomVideo){
+        if(currentFrame.dataset.roomVideo&&currentMedia.paused){
+          openingPlayer=false;
+          if(info.playerState===1)sendYoutubeCommand(currentFrame,"pauseVideo");
+        }else if(currentFrame.dataset.roomVideo){
           if(info.playerState===1){
             openingPlayer=false;
             if(liveNotice==="blocked")liveNotice=info.muted?"muted":"";

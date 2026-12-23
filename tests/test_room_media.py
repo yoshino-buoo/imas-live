@@ -354,6 +354,23 @@ class RoomMediaTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(state["video"])
         self.assertEqual(state["revision"], 0)
 
+    async def test_pause_is_shared_and_late_members_see_it(self):
+        host = await self.join("host", youtube=True)
+        guest = await self.join("guest", youtube=True)
+        await self.read(guest, "room_media_state")
+        for video in (VOD, YOUTUBE_VOD):
+            await self.set_media(host, "video", {**video, "paused": True})
+            state = await self.read(guest, "room_media_state")
+            self.assertEqual(state["video"], {**video, "paused": True, "at": state["video"]["at"]})
+            await self.set_media(host, "video", {**video, "paused": False})
+            state = await self.read(guest, "room_media_state")
+            self.assertNotIn("paused", state["video"])
+        await self.set_media(host, "video", {**VOD, "paused": True})
+        late = await self.join("late", youtube=True)
+        self.assertTrue((await self.read(late, "room_media_state"))["video"]["paused"])
+        await self.set_media(host, "video", {**VOD, "paused": 1}, "invalid_media")
+        await self.set_media(guest, "video", {**VOD, "paused": True}, "host_only")
+
     async def test_youtube_live_and_vod_sync_and_hide_from_older_clients(self):
         host = await self.join("host", youtube=True)
         guest = await self.join("guest", youtube=True)

@@ -491,10 +491,11 @@ function pose(now, x, elevation, z) {
   return active ? techniquePose(active, elapsedBeats, x, elevation, z) : null;
 }
 
-function pressTechnique(id) {
+// `late` is how many milliseconds ago the call should have begun.
+function pressTechnique(id, late = 0) {
   if (!Object.hasOwn(CALL_POSES, id) || (active?.id === id && active.releasedAfter == null)) return false;
   const now = performance.now();
-  active = { id, ...CALL_POSES[id], pressedAt: now, bpm };
+  active = { id, ...CALL_POSES[id], pressedAt: now - late, bpm };
   requested = undefined;
   queued = undefined;
   elapsedBeats = 0;
@@ -502,6 +503,20 @@ function pressTechnique(id) {
   lastTechniqueTap = { id: null, at: 0 };
   publishMotion(now);
   updateActions();
+  return true;
+}
+
+// Automatic calling keeps a held call on the song: `beats` is how far into its
+// repeats it should be now. The strike lands reachBeat after each repeat starts.
+const callReach = id => CALL_POSES[id].reachBeat;
+function followCall(id, beats, beatMs) {
+  if (active?.category !== 'call' || active.id !== id || active.releasedAfter != null) return false;
+  const now = performance.now();
+  active.bpm = 60_000 / beatMs;
+  active.pressedAt = now - beats * beatMs;
+  // Friends replay it from its start and tempo. Tell them once that is visibly off.
+  const theirs = (Date.now() - localMotion.start) * localMotion.bpm / 60_000;
+  if (Math.abs(theirs - beats) > .08 && Date.now() - localMotion.at > 1500) publishMotion(now);
   return true;
 }
 
@@ -2078,7 +2093,7 @@ window.__circle = circle;
 window.__session = session;
 window.mygoWotagei = {
   playerDeathwall, wallParticipating,
-  catalog, triggerTechnique, pressTechnique, releaseTechnique, tapBeat: acceptTap, stopTechnique, pose, peerPose, peerAct,
+  catalog, triggerTechnique, pressTechnique, releaseTechnique, callReach, followCall, tapBeat: acceptTap, stopTechnique, pose, peerPose, peerAct,
   circleSeat, circleCenter, circleCameraOn, toggleCircleCamera, activateCircleButton, arriveCircle,
   crowdPlace, circleSway, toggleCircleSway, refreshCircleLayout: layoutCircle,
   beforeRender, roomRoster, roomPresence, roomDisconnected, leaveRoom, useServerCircle,

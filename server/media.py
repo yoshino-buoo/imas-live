@@ -32,6 +32,14 @@ def _song(media: dict, song_files: frozenset[str]) -> dict:
     return {"file": file, "position": _number(media.get("position"), 36000), "playing": playing, "loop": loop}
 
 
+def _paused(media: dict) -> dict:
+    """Only a paused video says so, which leaves playing ones as older clients know them."""
+    paused = media.get("paused", False)
+    if type(paused) is not bool:
+        raise ValueError("invalid paused state")
+    return {"paused": True} if paused else {}
+
+
 def _video(media: dict) -> dict:
     mode = media.get("type")
     if mode == "live":
@@ -50,7 +58,7 @@ def _video(media: dict) -> dict:
         video_id = media.get("id")
         if not isinstance(video_id, str) or not YOUTUBE_ID.fullmatch(video_id):
             raise ValueError("invalid YouTube video")
-        return {"type": "vod", "provider": "youtube", "id": video_id, "sec": _number(media.get("sec"), 36000)}
+        return {"type": "vod", "provider": "youtube", "id": video_id, "sec": _number(media.get("sec"), 36000), **_paused(media)}
 
     bv = media.get("bv")
     page = media.get("p")
@@ -65,7 +73,7 @@ def _video(media: dict) -> dict:
         or type(danmaku) is not bool
     ):
         raise ValueError("invalid Bilibili video")
-    return {"type": "vod", "bv": bv, "p": page, "sec": _number(media.get("sec"), 36000), "dm": danmaku}
+    return {"type": "vod", "bv": bv, "p": page, "sec": _number(media.get("sec"), 36000), "dm": danmaku, **_paused(media)}
 
 
 @dataclass(slots=True)

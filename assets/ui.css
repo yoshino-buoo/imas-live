@@ -48,7 +48,7 @@
 :is(#bar,#topR) .b:active{background:var(--fill-2)}
 :is(#bar,#topR) .b:is([aria-expanded=true],.on){background:var(--fill-2)}
 :is(#bar,#topR) .b kbd{margin:0}
-:is(#vidBtn,#bgmBtn,#cam,#roomBtn,#chatBtn,#autoTempo,#autoBeat,#stageBtn,#setBtn,#fsBtn,#hudBtn,.chipTool)::before,.ic{
+:is(#vidBtn,#videoReload,#bgmBtn,#cam,#roomBtn,#chatBtn,#autoTempo,#autoBeat,#stageBtn,#setBtn,#fsBtn,#hudBtn,.chipTool)::before,.ic{
   content:"";flex:none;width:18px;height:18px;background:currentColor;
   -webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat
 }
@@ -131,6 +131,13 @@ body .sheet.open{top:calc(var(--controls-bottom,56px) + 8px);max-height:calc(100
 .sheet .tutBtn:hover:not(:disabled){filter:brightness(1.08)}
 .sheet .ghostBtn,#capBtn{border:1px solid transparent;background:var(--fill);color:var(--text)}
 .sheet .ghostBtn:hover,#capBtn:hover{background:var(--fill-2);border-color:transparent;color:var(--text)}
+#videoReload{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11.500a8 8 0 1 0-1.500 5.500M20 5v6.500h-6.500'/%3E%3C/svg%3E")}
+#roomVideoPause{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:var(--hot);color:#fff}
+#roomVideoPause::before{
+  content:"";width:20px;height:20px;background:currentColor;--p:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5v14M16 5v14'/%3E%3C/svg%3E");
+  -webkit-mask:var(--p) center/contain no-repeat;mask:var(--p) center/contain no-repeat
+}
+#roomVideoPause.paused::before{--p:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5l11 7-11 7z'/%3E%3C/svg%3E")}
 #biliLoadRow button,#biliCaptureControls #capBtn{width:100%;text-align:center;justify-content:center}
 #vidPanel .vidSep{margin:0 0 14px}
 #biliCaptureControls{display:flex;flex-direction:column;gap:12px}
