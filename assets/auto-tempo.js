@@ -126,7 +126,7 @@
   }
   setInterval(check, 500);
   // A routed player is silent while its context is suspended.
-  for (const event of ['pointerdown', 'keydown', 'visibilitychange']) {
+  for (const event of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown', 'visibilitychange']) {
     document.addEventListener(event, () => { if (context && context.state !== 'running' && (on || anyRouted)) context.resume().catch(() => {}); }, true);
   }
 

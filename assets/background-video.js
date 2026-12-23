@@ -5,6 +5,8 @@
     "正在打开视频": "動画を開いています",
     "当前视频：": "再生中の動画：",
     "刷新视频": "動画を再読み込み",
+    "开启声音": "音声をオン",
+    "浏览器拦住了声音，点一下屏幕即可恢复": "ブラウザが音声を止めました。画面を一度タップすると戻ります",
     "刷新并回到当前进度": "再読み込み（進行位置を維持）",
     "暂停（全房间）": "一時停止（ルーム全体）",
     "继续播放（全房间）": "再生（ルーム全体）",
@@ -334,11 +336,12 @@
     const douyu=currentMedia?.provider==="douyu";
     const youtube=currentMedia?.provider==="youtube";
     const effectiveLive=currentMedia?.type==="live"||(youtube&&youtubeIsLive);
-    const needsSound=liveNotice==="muted"||liveNotice==="blocked";
+    const needsSound=liveNotice==="muted"||liveNotice==="blocked"||!!nativeStage?.silenced;
     syncCatchRow.hidden=!canSet||!currentMedia;
     // Members without the video panel reload from the toolbar.
     reloadBtn.hidden=canSet||!state.video;
-    reloadBtn.textContent=T("刷新视频");
+    reloadBtn.textContent=T(nativeStage?.silenced?"开启声音":"刷新视频");
+    reloadBtn.classList.toggle("on",!!nativeStage?.silenced);
     reloadBtn.title=T(state.video?.type==="live"?"重新连接直播":"刷新并回到当前进度");
     syncCatchBtn.textContent=needsSound ? T("启用本机声音") :
       effectiveLive ? T("重新连接直播") : T("刷新并回到当前进度");
@@ -670,8 +673,13 @@
       if(nativeMedia(holder)?.paused){video.pause();return}
       if(!error||error.name==="AbortError")return;
       if(error.name==="NotAllowedError"&&!video.muted){
+        // Browsers want a press before they play sound. Keep the picture in step
+        // meanwhile; restoreNativeSound brings the sound back on the next press.
         video.muted=true;
+        if(!holder.silenced)showToast("浏览器拦住了声音，点一下屏幕即可恢复");
+        holder.silenced=true;
         resumeNativeVideo(holder);
+        updUI();
       }else if(nativeSourceExpired(holder.source)){
         refreshNativeVideo(holder);
       }else{
@@ -679,6 +687,33 @@
       }
     });
   }
+
+  function restoreNativeSound() {
+    const holder=nativeStage;
+    if(!holder?.silenced||ejectVideoMuted)return;
+    const video=holder.video;
+    // One touch sends several events and not all of them may start sound, so
+    // each one tries and only the last answer counts.
+    const attempt=holder.unmuting={};
+    const settled=refused=>{
+      if(holder.unmuting!==attempt||nativeStage!==holder)return;
+      holder.unmuting=null;
+      if(refused){
+        video.muted=true;
+        resumeNativeVideo(holder);
+      }else{
+        holder.silenced=false;
+        const media=nativeMedia(holder);
+        if(media)syncNativePlayback(holder,media);
+      }
+      updUI();
+    };
+    video.muted=false;
+    // Playing it from a press also allows it to resume by itself later, so this
+    // is done even while the room is paused.
+    video.play().then(()=>settled(false),error=>settled(error.name==="NotAllowedError"));
+  }
+  for(const press of ["touchend","click","keydown"])window.addEventListener(press,restoreNativeSound,{capture:true,passive:true});
 
   function syncNativePlayback(holder,media) {
     const video=holder.video;
@@ -1328,7 +1363,7 @@
     if(part)for(const quality of ["720","360"])nativeSources.delete(part+"@"+quality);
     if(nativeStage&&nativeMedia(nativeStage)){
       // A press may start sound that the browser refused before.
-      if(!ejectVideoMuted)nativeStage.video.muted=false;
+      if(!ejectVideoMuted){nativeStage.video.muted=false;nativeStage.silenced=false}
       refreshNativeVideo(nativeStage,qualityEl.value,true);
       return;
     }
@@ -1336,10 +1371,18 @@
     if(joined)loadRoomVideo(media);
     else loadSoloVideo(media.type==="vod"&&youtubeTime>0?{...media,sec:Math.floor(youtubeTime)}:media);
   }
-  reloadBtn.addEventListener("click",reloadVideo);
+  // The press that brought sound back should not also reload the video.
+  let soundPress=0;
+  reloadBtn.addEventListener("pointerdown",()=>{if(nativeStage?.silenced)soundPress=performance.now()});
+  reloadBtn.addEventListener("click",()=>{
+    if(performance.now()-soundPress>1000)reloadVideo();
+    soundPress=0;
+  });
 
+  syncCatchBtn.addEventListener("pointerdown",()=>{if(nativeStage?.silenced)soundPress=performance.now()});
   syncCatchBtn.addEventListener("click", () => {
     if(room.state.joined&&!room.state.canControl)return;
+    if(performance.now()-soundPress<1000){soundPress=0;return}
     const media=room.state.joined?room.state.video:currentMedia;
     if(!media)return;
     if(liveNotice==="muted"||liveNotice==="blocked"){
