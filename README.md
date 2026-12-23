@@ -2,7 +2,15 @@
 
 在浏览器里用 Live 视频做背景，站在最前排打 Call。支持 B 站、YouTube、直播和标签页捕获，棒色收录偶像大师各企划的应援色，可以多人联机、聊天和同步视频。
 
-本项目是非官方同人作品，改自 [Ames575/MygoLivePractice](https://github.com/Ames575/MygoLivePractice)。
+> **继承关系**
+>
+> 本仓库是 [Ames575/MygoLivePractice](https://github.com/Ames575/MygoLivePractice)（MyGO!!!!! Live 模拟器）的偶像大师改版，从它的提交 [`d5d8f0d`](https://github.com/Ames575/MygoLivePractice/commit/d5d8f0da9f4983efaa0a977f1838a0aa1f9fea37)（2026-12-23）开始修改，并保留了此前的全部提交记录。原项目的创意和基础场景来自 [Let's Masai](https://letsmasai.omanchos.com/)。
+>
+> 3D 场景、打 Call 动作、地下艺、多人联机等核心功能由原项目的作者和贡献者完成，名单见[贡献者与致谢](#贡献者与致谢)。本仓库的改动见[与原项目的区别](#与原项目的区别)。
+>
+> 原项目没有附带开源许可证，相关权利归原作者所有。本仓库也不另外授予许可，使用或再分发原项目的代码前请先联系原作者。原作者如有异议，请提 Issue，会及时处理。
+
+本项目是非官方同人作品，与万代南梦宫娱乐及偶像大师系列的权利方无关。「THE IDOLM@STER」等名称和角色归各自权利方所有。仓库不含游戏模型、音乐或视频。
 
 ## 与原项目的区别
 
@@ -477,11 +485,12 @@ Cloudflare Tunnel 可以直接指向 `http://127.0.0.1:18743`。在服务器上�
 
 感谢以下贡献者与开源项目的支持：
 
-### 贡献者名单
+### 原项目贡献者名单
 - **[@Ames575](https://github.com/Ames575)**：项目发起与核心开发（MyGO!!!!! 3D 舞台定制、全套打 Call 动作物理与手感设计、UO 对敲/亮度衰减/精致模型与物理光效系统、FPP 光学防抖、自定义棒色、B 站巨幕与标签页投屏、内置 BGM 播放器、多人聊天与视频同步）。
 - **[@JoeyZhuoer](https://github.com/JoeyZhuoer)**（Joe）：贡献自托管 `aiohttp` 多人实时房间后端（`server/`）、异步单元测试（`tests/`）、Lightsail `systemd` 自动化灰度发布与回滚脚本（`deploy/`）及界面文案精简优化（[#1](https://github.com/Ames575/MygoLivePractice/pull/1)）。
 - **[@zhanima](https://github.com/zhanima)**（大RUI）：贡献地下艺21 套动作骨架回放、BPM 打拍联动与服务端仲裁开圈系统（[#7](https://github.com/Ames575/MygoLivePractice/pull/7)）。
 
 ### 特别致谢
 - 感谢 **[Let's Masai](https://letsmasai.omanchos.com/)**（[@otkrickey](https://x.com/otkrickey)）提供的 3D Live 前排打 Call 模拟器原始创意与基础场景框架。
+- 应援色数据来自 **[im@sparql](https://github.com/imas/imasparql)**（MIT 许可，全文见 [imas-colors.LICENSE.txt](assets/imas-colors.LICENSE.txt)）。
 - 感谢 **[Three.js](https://threejs.org/)** 与 **[aiohttp](https://docs.aiohttp.org/)** 等优秀开源项目。
