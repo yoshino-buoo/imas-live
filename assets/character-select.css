@@ -1,0 +1,138 @@
+/* The character page. It covers the stage, and the light on the left takes the
+   image colour of whoever stands there. --own is that colour, --ink is what
+   can be read on it. */
+body #avatarPanel.open{
+  position:fixed;inset:0;z-index:46;box-sizing:border-box;display:grid;width:auto;max-width:none;max-height:none;
+  grid-template:"view head" auto "view main" minmax(0,1fr) / clamp(270px,34vw,470px) minmax(0,1fr);
+  padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);overflow:hidden;border:0;border-radius:0;box-shadow:none;
+  background:#101119;animation:cs-in .18s ease-out
+}
+#avatarPanel .shHead{grid-area:head;padding:18px 18px 8px 28px}
+#avatarPanel .shHead h2{font-size:22px;letter-spacing:.02em}
+#avatarPanel .shClose{width:44px;height:44px;background:var(--fill)}
+#avatarPanel button{font-family:inherit;cursor:pointer}
+#avatarPanel :is(button,input):focus-visible{outline:2px solid #fff;outline-offset:2px}
+
+/* ---- Whoever you are looking at ---------------------------------------- */
+.csView{
+  grid-area:view;position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;gap:10px;min-height:0;
+  padding:0 28px calc(26px + var(--safe-b));overflow:hidden;isolation:isolate;
+  background:
+    radial-gradient(60% 9% at 50% 75%,color-mix(in srgb,var(--own) 55%,transparent),transparent 72%),
+    linear-gradient(180deg,color-mix(in srgb,var(--own) 34%,#14151f),color-mix(in srgb,var(--own) 9%,#101119) 78%);
+  transition:background .25s
+}
+.csGiant{
+  position:absolute;z-index:-1;left:6px;top:20px;writing-mode:vertical-rl;color:var(--own);opacity:.3;
+  font-size:clamp(76px,15vh,150px);font-weight:900;line-height:.82;letter-spacing:-.03em;white-space:nowrap
+}
+.csFigure{
+  position:absolute;z-index:-1;left:0;right:0;top:2%;width:100%;height:74%;object-fit:contain;object-position:50% 100%;
+  opacity:0;transform:translateX(14px);filter:drop-shadow(0 14px 18px rgba(0,0,0,.35))
+}
+.csFigure.in{opacity:1;transform:none;transition:opacity .2s ease-out,transform .28s cubic-bezier(.2,.8,.3,1)}
+.csFigure.face{object-fit:none;object-position:50% 60%}
+.csView::after{content:"";position:absolute;z-index:-1;inset:62% 0 0;background:linear-gradient(transparent,rgba(16,17,25,.82) 42%)}
+.csAbout{display:grid;gap:3px}
+.csSeries{margin:0;color:var(--mute);font-size:12px;font-weight:600;letter-spacing:.04em}
+.csName{font-size:30px;font-weight:800;line-height:1.2}
+.csReading{min-height:1.4em;color:var(--mute);font-size:13px}
+.csWear{min-height:50px;border:0;border-radius:var(--r-m);background:var(--own);color:var(--ink);font-size:16px;font-weight:700;transition:filter .15s}
+.csWear:hover{filter:brightness(1.1)}
+.csSimple{align-self:center;min-height:36px;padding:0 12px;border:0;background:none;color:var(--mute);font-size:13px}
+.csSimple:hover{color:var(--text)}
+.csSimple[hidden]{display:none}
+
+/* ---- Everybody ---------------------------------------------------------- */
+.csMain{grid-area:main;display:flex;flex-direction:column;min-height:0;min-width:0}
+.csTools{display:flex;align-items:center;gap:14px;flex:none;padding:4px 28px 12px;border-bottom:1px solid var(--line)}
+.csTabs{display:flex;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.csTabs[hidden]{display:none}
+.csTab{
+  flex:none;display:flex;align-items:baseline;gap:6px;min-height:40px;padding:0 14px;align-items:center;border:0;border-radius:999px;
+  background:none;color:var(--mute);font-size:15px;font-weight:700
+}
+.csTab small{font-size:12px;font-weight:500;opacity:.75}
+.csTab:hover{background:var(--fill)}
+.csTab.on{background:var(--fill-2);color:var(--text)}
+#avatarPanel .csSearch{
+  flex:0 1 230px;min-width:0;min-height:40px;margin-left:auto;padding:0 16px;box-sizing:border-box;border:1px solid var(--line);border-radius:999px;
+  background:rgba(0,0,0,.28);color:var(--text);font:14px var(--body)
+}
+.csList{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 28px calc(32px + var(--safe-b))}
+.csGroup[hidden],.csBlock[hidden],.csCard[hidden],.csNone[hidden]{display:none}
+.csGroup h3{display:flex;align-items:baseline;gap:12px;margin:0;padding:24px 0 10px;font-size:20px;font-weight:800}
+.csGroup h3 small{color:var(--mute);font-size:12px;font-weight:600;letter-spacing:.06em}
+.csGroup h4{display:flex;align-items:center;gap:8px;margin:14px 0 8px;color:var(--mute);font-size:13px;font-weight:700}
+.csGroup h4::before{content:"";width:18px;height:4px;border-radius:2px;background:var(--type)}
+.csGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+.csBlock+.csBlock:not(:has(h4)){margin-top:14px}
+.csCard{
+  position:relative;display:flex;flex-direction:column;min-width:0;padding:0;overflow:hidden;border:0;border-radius:var(--r-m);
+  background:color-mix(in srgb,var(--own) 15%,#1b1d29);color:var(--text);text-align:center;transition:background .15s
+}
+.csCard img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;object-position:50% 100%;transition:transform .18s ease-out;transform-origin:50% 100%}
+.csCard span{
+  padding:7px 4px 8px;overflow:hidden;border-top:3px solid var(--own);background:rgba(16,17,25,.72);
+  font-size:13px;font-weight:600;line-height:1.25;text-overflow:ellipsis;white-space:nowrap
+}
+@media(hover:hover){.csCard:hover{background:color-mix(in srgb,var(--own) 34%,#1b1d29)}.csCard:hover img{transform:scale(1.05)}}
+.csCard.on{background:color-mix(in srgb,var(--own) 62%,#1b1d29);box-shadow:0 0 0 3px #fff}
+.csCard.worn::after{
+  content:"✓";position:absolute;top:6px;right:6px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;
+  background:#fff;color:#15161f;font-size:13px;font-weight:800
+}
+.csCard.loading img{animation:av-wait 1s ease-in-out infinite alternate}
+.csNone{margin:48px 0;color:var(--mute);text-align:center}
+@keyframes cs-in{from{opacity:0}}
+
+/* ---- Low windows and phones on their side ------------------------------- */
+@media(max-height:560px) and (min-width:700px){
+  body #avatarPanel.open{grid-template-columns:minmax(220px,30vw) minmax(0,1fr)}
+  #avatarPanel .shHead{padding:8px 12px 2px 20px}
+  #avatarPanel .shHead h2{font-size:17px}
+  .csTools{padding:0 20px 8px}
+  .csList{padding-inline:20px}
+  .csGrid{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
+  .csGroup h3{padding-top:14px}
+  .csView{gap:6px;padding:0 18px calc(12px + var(--safe-b))}
+  .csFigure{top:4%;height:230%;object-position:50% 0}
+  .csName{font-size:21px}
+  .csReading{display:none}
+  .csWear{min-height:42px}
+  .csSimple{min-height:28px}
+}
+/* ---- Phones: the figure looks over a bar at the bottom ------------------ */
+@media(max-width:699px){
+  body #avatarPanel.open{
+    grid-template:"head" auto "main" minmax(0,1fr) "view" auto / minmax(0,1fr);padding:env(safe-area-inset-top,0px) 0 0;border-radius:0
+  }
+  #avatarPanel .shHead{padding:8px 8px 4px 18px}
+  #avatarPanel .shHead h2{font-size:19px}
+  .csTools{flex-direction:column;align-items:stretch;gap:8px;padding:0 14px 10px}
+  .csTabs{order:1}
+  .csTab{flex:1 0 auto;justify-content:center;padding:0 10px}
+  #avatarPanel .csSearch{flex:none;width:100%;margin:0;font-size:16px}
+  .csList{padding:0 14px 20px}
+  .csGroup h3{padding:18px 0 8px;font-size:18px}
+  .csGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .csCard span{padding:6px 2px 7px;font-size:12px}
+  .csView{
+    display:grid;grid-template:"about wear" 1fr "about simple" auto / minmax(0,1fr) auto;align-items:center;gap:0 12px;
+    z-index:1;min-height:104px;padding:10px 16px calc(10px + var(--safe-b)) 122px;overflow:visible;
+    background:linear-gradient(90deg,color-mix(in srgb,var(--own) 46%,#14151f),color-mix(in srgb,var(--own) 14%,#14151f) 70%)
+  }
+  .csGiant,.csReading,.csView::after{display:none}
+  .csFigure{inset:auto auto 0 4px;width:116px;height:132px;object-fit:cover;object-position:50% 0}
+  .csFigure.face{object-fit:cover}
+  .csAbout{grid-area:about;min-width:0}
+  .csSeries{font-size:11px;color:rgba(255,255,255,.75)}
+  .csName{font-size:20px;overflow:hidden;text-overflow:ellipsis}
+  .csWear{grid-area:wear;max-width:128px;min-height:46px;padding:0 20px;font-size:15px;line-height:1.25}
+  .csSimple{grid-area:simple;min-height:32px;padding:0;font-size:12px;color:rgba(255,255,255,.75)}
+}
+@media(prefers-reduced-motion:reduce){
+  body #avatarPanel.open{animation:none}
+  .csFigure,.csFigure.in,.csCard,.csCard img{transform:none;transition:none}
+  .csCard.loading img{animation:none;opacity:.6}
+}

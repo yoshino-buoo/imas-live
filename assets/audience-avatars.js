@@ -356,7 +356,7 @@ window.createAudienceAvatars = function (T, cast, options) {
       return mesh;
     });
     // Pivot of the neck in bind space. The original five share one height.
-    return {rest, info, meshes, count:0, neck:c.neck || V(0,1.259,-.012), scale:c.scale || 1};
+    return {rest, info, meshes, count:0, neck:c.neck || V(0,1.259,-.012), scale:c.scale || 1, grip:c.grip};
   }
   const batches = Object.fromEntries(ids.filter(id => cast[id]).map(id => [id,batch(id)]));
   function add(id, actor) {
@@ -378,7 +378,7 @@ window.createAudienceAvatars = function (T, cast, options) {
   const swing = Q(), rot = Q(), yaw = Q(), torso = Q(), head = Q(), wrist = Q();
   const neck = V(), headPos = V(), origin = V(), shoulder = V(), ankle = V(), palm = V(), elbow = V();
   const tip = V(), dir = V(), bend = V(), world = new T.Matrix4();
-  let rest, neckRest, size, used = 0;
+  let rest, neckRest, size, hold, used = 0;
 
   // All native vertices are in the same bind coordinates. Position each joint at
   // its target, then rotate and stretch only along the length of the segment.
@@ -400,7 +400,7 @@ window.createAudienceAvatars = function (T, cast, options) {
   }
   const curl = new T.Matrix4(), pivot = new T.Matrix4();
   const thumbFist = [0,.60,-.28,-.08], thumbGrip = [0,.56,-.12,-.11];
-  function fingers(side, s, grip, pointing, fist, rail) {
+  function fingers(side, s, grip, pointing, fist, rail, fitted) {
     for (const digit of digits) {
       let parent = pose[side+'Hand'];
       const thumb = digit==='Thumb';
@@ -408,9 +408,10 @@ window.createAudienceAvatars = function (T, cast, options) {
       for (let i=1; i<=3; i++) {
         const name = side+digit+i, p = rest[name];
         if (thumb) {
-          curl.makeRotationZ(s*(grip ? (fist?thumbFist:thumbGrip)[i] : .08));
+          curl.makeRotationZ(s*(fitted ? fitted.Thumb[i-1] : grip ? (fist?thumbFist:thumbGrip)[i] : .08));
           curl.multiply(pivot.makeRotationY(-s*(grip ? (i===1?.40:.72) : .14)));
-        } else if (rail) curl.makeRotationZ(s*[0,.54,.72,.62][i]);
+        } else if (fitted) curl.makeRotationZ(s*fitted[digit][i-1]);
+        else if (rail) curl.makeRotationZ(s*[0,.54,.72,.62][i]);
         else curl.makeRotationZ(s*angle*(i===1?.81:i===2?1.24:.91));
         pose[name].copy(parent).multiply(pivot.makeTranslation(p.x,p.y,p.z))
           .multiply(curl).multiply(pivot.makeTranslation(-p.x,-p.y,-p.z));
@@ -515,17 +516,19 @@ window.createAudienceAvatars = function (T, cast, options) {
       wrist.slerp(rot.setFromAxisAngle(up, -s*Math.PI/2),rail);
       dir.lerp(basis.set(0,0,-1),rail).normalize();
     }
-    palm.copy(end).addScaledVector(dir,-size*(grip?gripOffset:.049));
+    // Imported hands say where a stick crosses their palm. See scripts/fan_grip.py.
+    const fitted = rod && hold;
+    palm.copy(end).addScaledVector(dir,-size*(fitted?fitted.at[0]:grip?gripOffset:.049));
     if (rail) {
       palm.y+=.048*rail;
       palm.z-=.026*rail;
     }
-    if (rod) palm.addScaledVector(handY,.019*size);
+    if (rod) palm.addScaledVector(handY,(fitted?-fitted.at[1]:.019)*size);
     const frame = !rod ? armFrame : upright ? armFrame.multiplyQuaternions(torso, gripFrames[s>0?1:0]) : torso;
     segment(side+'Arm',side+'ForeArm',shoulder,elbow,frame,true);
     segment(side+'ForeArm',side+'Hand',elbow,palm,frame,true);
     place(side+'Hand',palm,wrist);
-    fingers(side,s,grip,pointing,grip&&!rod,rail>.55);
+    fingers(side,s,grip,pointing,grip&&!rod,rail>.55,fitted&&fitted.bend);
   }
 
   function emit(batch, brightness, showHead, parent, clock, phase, cheer) {
@@ -616,6 +619,7 @@ window.createAudienceAvatars = function (T, cast, options) {
     beginLight();
     rest = batch.rest;
     neckRest = batch.neck;
+    hold = batch.grip;
     size = 1.335*batch.scale;
     look.subVectors(rig.headM.position,rig.chest).normalize();
     body(rig.hip,rig.chest,look,facing,.051*Math.sin(clock*1.2+seed),-.067+.023*Math.sin(clock*2.3));
@@ -663,6 +667,7 @@ window.createAudienceAvatars = function (T, cast, options) {
     const batch = batches[member || ids[(i*3+Math.floor(i/7)+1)%ids.length]];
     rest = batch.rest;
     neckRest = batch.neck;
+    hold = batch.grip;
     size = o.h;
     beginLight();
     const phase = clock*(1.65+.53*o.ph) + 6.28*o.ph;

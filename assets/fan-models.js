@@ -1,11 +1,11 @@
 // Audience avatars imported on this machine by scripts/import-fan-model.py,
-// with a menu to choose between them. They stand in the crowd area, so they
+// and chosen on the page in character-select.js. They stand in the crowd area, so they
 // work with a background video. A model is only downloaded once somebody in
 // view wears it, and the least recently worn ones are released again.
 (async () => {
   'use strict';
   const T = window.THREE, $ = id => document.getElementById(id);
-  if (!T || !window.createAudienceAvatars || window.SITE_CONFIG?.concertPack) return;
+  if (!T || !window.createAudienceAvatars || !window.createCharacterSelect || window.SITE_CONFIG?.concertPack) return;
   // Only the project's own server lists imported models. Static hosts have none.
   await window.__mygoBackendProbe?.catch?.(() => {});
   if (!window.__mygoBackend) return;
@@ -14,7 +14,6 @@
   const models = new Map(list.filter(m => /^[a-z0-9]{1,32}$/.test(m?.id)).map(m => [m.id, m]));
   if (!models.size) return;
   const L = (zh, ja) => window.__I18N?.lang === 'ja' ? ja : zh;
-  const nameOf = model => L(model.zh, model.name);
   const PLAIN = '#94abc4';
 
   async function load(id) {
@@ -77,7 +76,7 @@
     // The gameplay skeleton has one height. Scale each idol to it as a whole,
     // so tall and short figures keep their own proportions.
     return {mesh:new T.Object3D(), byName, skins, faces, neck:new T.Vector3().fromArray(model.neck),
-      scale:1.256 / model.neck[1], release() { for (const map of maps) map.dispose(); }};
+      scale:1.256 / model.neck[1], grip:model.grip, release() { for (const map of maps) map.dispose(); }};
   }
 
   const loaded = new Map(), pending = new Set(), failed = new Set(), used = new Map();
@@ -93,6 +92,7 @@
       evict();
     }).catch(error => {
       failed.add(id);
+      if (id === wanted()) window.__toast?.(L('模型加载失败，再选一次可以重试', 'モデルを読み込めませんでした。もう一度選ぶと再試行します'));
       console.warn('Audience avatar unavailable: ' + id, error.message);
     }).finally(() => { pending.delete(id); mark(); });
   }
@@ -109,7 +109,7 @@
   }
 
   const fans = window.createAudienceAvatars(T, {}, {
-    personal:true, request, open:() => toggle(),
+    personal:true, request, open:() => page.toggle(),
     members:Object.fromEntries([...models.values()].map(m => [m.id, [m.name, m.color || PLAIN, m.zh]]))
   });
   const cues = {house:.5, front:.7, rim:.45, side:.3, phase:0};
@@ -124,70 +124,17 @@
     }
   };
 
-  // ---- Menu --------------------------------------------------------------
-  const button = $('audienceAvatar'), panel = document.createElement('div');
-  panel.id = 'avatarPanel';
-  panel.className = 'sheet';
-  panel.dataset.nosnippet = '';
-  panel.setAttribute('role', 'dialog');
-  $('vidPanel').after(panel);
-  window.panels?.decorate(panel);
-  button.setAttribute('aria-haspopup', 'dialog');
-  button.setAttribute('aria-controls', panel.id);
-  button.setAttribute('aria-expanded', 'false');
-  const cards = [];
-  function card(id) {
-    const node = document.createElement('button'), face = document.createElement('i'), label = document.createElement('span');
-    node.type = 'button';
-    node.className = 'avCard';
-    if (id) {
-      const image = new Image(96, 96);
-      image.alt = '';
-      image.loading = 'lazy';
-      image.decoding = 'async';
-      image.src = ROOT + id + '/portrait.webp';
-      face.append(image);
-    } else face.textContent = '👤';
-    node.style.setProperty('--ring', id && models.get(id).color || PLAIN);
-    node.append(face, label);
-    node.addEventListener('click', () => {
+  const page = window.createCharacterSelect([...models.values()], {
+    root:ROOT, current:wanted,
+    state:id => pending.has(id) ? 'loading' : failed.has(id) ? 'failed' : '',
+    wear(id) {
       failed.delete(id);
       fans.select(id);
       if (id) request(id);
       mark();
-    });
-    cards.push({id, node, label});
-    return node;
-  }
-  const grid = document.createElement('div');
-  grid.className = 'avGrid';
-  grid.append(card(undefined), ...[...models.keys()].map(card));
-  panel.append(grid);
-  function mark() {
-    const current = wanted();
-    button.style.setProperty('--face', current ? `url("${new URL(ROOT + current + '/portrait.webp', document.baseURI)}")` : 'none');
-    panel.setAttribute('aria-label', L('选择人物', 'キャラクターを選択'));
-    for (const {id, node, label} of cards) {
-      const name = id ? nameOf(models.get(id)) : L('简易人物', 'シンプル');
-      label.textContent = failed.has(id) ? L('加载失败，点此重试', '読み込み失敗・再試行') : name;
-      node.title = name;
-      node.classList.toggle('on', id === current);
-      node.classList.toggle('loading', pending.has(id));
-      node.setAttribute('aria-pressed', String(id === current));
     }
-    button.classList.toggle('loading', pending.has(current));
-  }
-  function toggle(open = !panel.classList.contains('open')) {
-    // Their buttons also close this panel, so clear the others before opening.
-    if (open) window.panels?.closeOthers(panel.id);
-    panel.classList.toggle('open', open);
-    button.setAttribute('aria-expanded', String(open));
-    if (open) mark();
-  }
-  for (const id of ['setBtn', 'vidBtn', 'bgmBtn', 'roomBtn', 'hudBtn', 'cPenCol']) $(id)?.addEventListener('click', () => toggle(false));
-  // Space and Enter press cards instead of jumping. Escape is left to panels.js.
-  panel.addEventListener('keydown', event => { if (event.key !== 'Escape') event.stopPropagation(); });
-  window.addEventListener('langchange', mark);
+  });
+  function mark() { page?.paint(); }
   if (wanted()) request(wanted());
   mark();
 })();

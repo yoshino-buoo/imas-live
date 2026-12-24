@@ -9,7 +9,7 @@ humanoid names (Hips, Spine2, LeftArm, LeftHandIndex1 ...) in a T pose.
         --name 藤田ことね --name-zh 藤田琴音 --color '#fad356'
 
 SOURCE holds one *_body, one *_hair and one *_face folder. Each run also draws
-a portrait and refreshes index.json, which fills the character menu. Needs
+its pictures and refreshes index.json, which fills the character page. Needs
 numpy and Pillow. Output goes to assets/local-models/, which Git ignores: only
 publish models you may share.
 """
@@ -20,6 +20,9 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+
+import fan_figure
+import fan_grip
 
 ROOT = Path(__file__).resolve().parents[1]
 MIRROR = np.array([-1.0, 1.0, 1.0])  # Unity is left-handed, WebGL is right-handed.
@@ -117,48 +120,6 @@ def merge(joints, weights, count, blend=None):
     return np.where(kept > 0, top, 0), kept, lost.max()
 
 
-def portrait(layers, bottom, path, size=160, scale=3, span=.40):
-    """Draw head and shoulders from the front with a small z-buffer."""
-    side = size * scale
-    colour, depth = np.zeros((side, side, 4)), np.full((side, side), -np.inf)
-    for points, normals, uv, faces, image, cutout in layers:
-        texture = np.asarray(image.convert("RGBA")) / 255.0
-        h, w = texture.shape[:2]
-        x = (points[:, 0] / span + .5) * side
-        y = (1 - (points[:, 1] - bottom) / span) * side
-        light = .86 + .14 * np.clip(normals @ np.array([-.3, .5, .81]), 0, 1)
-        a, b, c = faces.T
-        area = (x[b] - x[a]) * (y[c] - y[a]) - (x[c] - x[a]) * (y[b] - y[a])
-        inside = (np.maximum.reduce([y[a], y[b], y[c]]) > 0) & (np.minimum.reduce([y[a], y[b], y[c]]) < side)
-        for (i, j, k), twice in zip(faces[(area < 0) & inside], area[(area < 0) & inside]):
-            tx, ty = x[[i, j, k]], y[[i, j, k]]
-            x0, x1 = max(int(tx.min()), 0), min(int(tx.max()) + 2, side)
-            y0, y1 = max(int(ty.min()), 0), min(int(ty.max()) + 2, side)
-            if x0 >= x1 or y0 >= y1:
-                continue
-            gx, gy = np.meshgrid(np.arange(x0, x1) + .5, np.arange(y0, y1) + .5)
-            v = ((gx - tx[0]) * (ty[2] - ty[0]) - (tx[2] - tx[0]) * (gy - ty[0])) / twice
-            t = ((tx[1] - tx[0]) * (gy - ty[0]) - (gx - tx[0]) * (ty[1] - ty[0])) / twice
-            u = 1 - v - t
-            z = u * points[i, 2] + v * points[j, 2] + t * points[k, 2]
-            hit = (u >= -1e-6) & (v >= -1e-6) & (t >= -1e-6) & (z > depth[y0:y1, x0:x1])
-            if not hit.any():
-                continue
-            s = (u * uv[i, 0] + v * uv[j, 0] + t * uv[k, 0])[hit] % 1
-            r = (u * uv[i, 1] + v * uv[j, 1] + t * uv[k, 1])[hit] % 1
-            texel = texture[((1 - r) * (h - 1)).astype(int), (s * (w - 1)).astype(int)].copy()
-            rows, columns = np.nonzero(hit)
-            if cutout:
-                keep = texel[:, 3] > .5
-                rows, columns, texel = rows[keep], columns[keep], texel[keep]
-            texel[:, :3] *= (light[i] + light[j] + light[k]) / 3
-            texel[:, 3] = 1
-            colour[y0 + rows, x0 + columns] = texel
-            depth[y0 + rows, x0 + columns] = z[rows, columns]
-    image = Image.fromarray((colour * 255).clip(0, 255).astype("u1"), "RGBA")
-    image.resize((size, size), Image.LANCZOS).save(path, quality=88)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("source", type=Path)
@@ -172,16 +133,34 @@ def main():
     parser.add_argument("--blink", default="b_eye.eye_001", help="blend shape that closes both eyes")
     parser.add_argument("--cheer", default="b_mouth.mouth_001", help="blend shape that opens the mouth")
     parser.add_argument("--texture-size", type=int, default=1024)
+    parser.add_argument("--group", help="section of the character page: 765, million, 961 or gakuen")
+    parser.add_argument("--type", help="Princess, Fairy or Angel")
     args = parser.parse_args()
+    build(args, parser.error)
+    refresh_index()
+
+
+def refresh_index():
+    """List the models for the character page."""
+    folder = ROOT / "assets/local-models"
+    models = [json.loads(path.read_text(encoding="utf-8")) for path in folder.glob("*/model.json")]
+    models.sort(key=lambda model: (model.get("order", 100), model["id"]))
+    keys = ("id", "name", "zh", "color", "group", "type")
+    (folder / "index.json").write_text(json.dumps(
+        [{key: model[key] for key in keys if key in ("id", "name", "zh", "color") or model.get(key)} for model in models],
+        ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def build(args, fail):
     if not args.id.isascii() or not args.id.isalnum() or args.id != args.id.lower():
-        parser.error("id must be lowercase letters and digits")
+        fail("id must be lowercase letters and digits")
 
     def folder(part):
         if getattr(args, part):
             return args.source / getattr(args, part)
         found = sorted(args.source.glob(f"*_{part}/model.json"))
         if len(found) != 1:
-            parser.error(f"found {len(found)} *_{part} folders in {args.source}; choose one with --{part}")
+            fail(f"found {len(found)} *_{part} folders in {args.source}; choose one with --{part}")
         return found[0].parent
 
     folders = {"b": folder("body"), "h": folder("hair"), "f": folder("face")}
@@ -194,7 +173,7 @@ def main():
     for old in out.iterdir():
         if old.suffix in (".webp", ".json", ".bin"):
             old.unlink()
-    blob, meshes, saved, layers = bytearray(), [], set(), []
+    blob, meshes, saved = bytearray(), [], set()
 
     def store(array):
         while len(blob) % 4:
@@ -282,21 +261,18 @@ def main():
                     if np.abs(move[used]).max() > 1e-6:
                         entry[key] = store(move[used].astype("<f4"))
                 meshes.append(entry)
-                layers.append((points[used], normals[used], uv, flat.reshape(-1, 3), Image.open(out / entry["map"]), mode == "cutout"))
                 print(f"{entry['name']}: {len(used)} vertices, {len(flat.ravel()) // 3} triangles, "
                       f"{mode}, dropped weight {lost:.1%}")
 
     (out / "geometry.bin").write_bytes(blob)
-    portrait(layers, rig.position("Neck")[1] - .075, out / "portrait.webp")
-    about = {"id": args.id, "name": args.name, "zh": args.name_zh or args.name, "color": args.color, "order": args.order}
+    about = {"id": args.id, "name": args.name, "zh": args.name_zh or args.name, "color": args.color, "order": args.order,
+             "group": args.group, "type": args.type}
     (out / "model.json").write_text(json.dumps({
         **about, "neck": rig.position("Neck"),
         "joints": {name: rig.position(source) for source, name in JOINTS.items()}, "meshes": meshes,
     }, ensure_ascii=False, indent=1), encoding="utf-8")
-    models = [json.loads(path.read_text(encoding="utf-8")) for path in out.parent.glob("*/model.json")]
-    models.sort(key=lambda model: (model.get("order", 100), model["id"]))
-    (out.parent / "index.json").write_text(json.dumps(
-        [{key: model.get(key) for key in about if key != "order"} for model in models], ensure_ascii=False, indent=1), encoding="utf-8")
+    fan_grip.update(out)
+    fan_figure.update(out)
     size = sum(path.stat().st_size for path in out.iterdir())
     print(f"Wrote {out.relative_to(ROOT)}: {len(joints)} joints, {size / 1e6:.1f} MB. Open the page with ?avatar={args.id}")
 

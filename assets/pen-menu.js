@@ -22,7 +22,7 @@
     '白菊ほたる':'白菊萤', '前川みく':'前川未来', '三村かな子':'三村加奈子', '宮本フレデリカ':'宫本芙蕾德莉卡', '村松さくら':'村松樱',
     '遊佐こずえ':'游佐梢', 'アナスタシア':'阿纳斯塔西娅 安娜斯塔西娅', '橘ありす':'橘爱丽丝', '赤城みりあ':'赤城米莉亚',
     '城ヶ崎美嘉':'城崎美嘉', '城ヶ崎莉嘉':'城崎莉嘉', 'ナターリア':'娜塔莉亚', '諸星きらり':'诸星琪拉莉', '夢見りあむ':'梦见莉亚梦',
-    'エミリー':'艾米莉', '徳川まつり':'德川茉莉', 'ロコ':'伴田路子', 'ジュリア':'茱莉亚', '木下ひなた':'木下雏田', '島原エレナ':'岛原艾蕾娜',
+    'エミリー':'艾米莉', '徳川まつり':'德川茉莉', 'ロコ':'伴田路子', 'ジュリア':'茱莉亚', '木下ひなた':'木下雏田 木下日向', '島原エレナ':'岛原艾蕾娜 岛原埃琳娜', '福田のり子':'福田法子',
     '馬場このみ':'马场木实', '天ヶ瀬冬馬':'天濑冬马', 'ピエール':'皮埃尔', '古論クリス':'古论克里斯', '大河タケル':'大河武',
     '八宮めぐる':'八宫巡', '芹沢あさひ':'芹泽朝日', '七草にちか':'七草日花', '斑鳩ルカ':'斑鸠路加', '郁田はるき':'郁田阳希',
     '葛城リーリヤ':'葛城莉莉娅', '藤田ことね':'藤田琴音'
@@ -47,6 +47,14 @@
       }
     }
   }
+  // The character page searches the same spellings.
+  const byName = new Map([...people.values()].map(idol => [idol.n, idol]));
+  window.imasNames = {
+    fold,
+    key:(name, ...more) => [byName.get(name)?.key || fold(name), ...more.map(fold)].join('\n'),
+    reading:name => { const idol = byName.get(name); return idol?.r || idol?.k || ''; }
+  };
+
   // Picks are remembered by id, with the colour they had, so a custom colour
   // chosen afterwards is never mislabelled with an idol's name.
   const item = id => {
