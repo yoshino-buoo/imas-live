@@ -442,11 +442,36 @@ window.createAudienceAvatars = function (T, cast, options) {
       }
     }
   }
-  function body(hip, chest, look, facing, lean, nod) {
+  // Turn a part so its length runs along y and its left side stays on the
+  // body's left. The shortest turn from upright has no answer upside down, so
+  // it spins there; this one follows a somersault all the way round.
+  const lateral = V(), sideX = V(), sideZ = V(), sideFrame = new T.Matrix4();
+  function facingFrame(out, y, x) {
+    sideX.copy(x).addScaledVector(y,-x.dot(y)).normalize();
+    sideZ.crossVectors(sideX,y);
+    return out.setFromRotationMatrix(sideFrame.makeBasis(sideX,y,sideZ));
+  }
+  const pelvis = Q(), pelvisUp = V(), front3 = V();
+  let tilt = 0;
+  function body(hip, chest, look, facing, lean, nod, thighs, twist = 0) {
     yaw.setFromAxisAngle(up, Math.PI-facing);
+    lateral.copy(right).applyQuaternion(yaw);
     axis.subVectors(chest,hip).normalize();
-    torso.setFromUnitVectors(up,axis).multiply(yaw);
-    head.setFromUnitVectors(up,look).multiply(yaw);
+    facingFrame(torso,axis,lateral);
+    if (twist) torso.premultiply(rot.setFromAxisAngle(axis,-twist));
+    facingFrame(head,look,lateral);
+    pelvis.copy(yaw).slerp(torso,.33);
+    tilt = up.angleTo(axis);
+    if (thighs && tilt>1.05) {
+      // Standing hips stay level under a bow. Off the feet they follow the
+      // spine instead, and bend from it only a little towards the legs.
+      front3.copy(front).applyQuaternion(torso);
+      let flex = Math.atan2(thighs.dot(front3),-thighs.dot(axis));
+      if (flex<-1.75) flex += 2*Math.PI;
+      flex = T.MathUtils.clamp(.4*flex,-.5,.6);
+      pelvisUp.copy(axis).multiplyScalar(Math.cos(flex)).addScaledVector(front3,-Math.sin(flex));
+      pelvis.slerp(facingFrame(rot,pelvisUp,lateral),T.MathUtils.smoothstep(tilt,1.05,1.75));
+    }
     head.multiply(rot.setFromAxisAngle(up,lean)).multiply(rot.setFromAxisAngle(right,nod));
     // Fit the shorter native torso between the game pelvis and shoulders.
     origin.copy(chest).addScaledVector(axis,-.048*size);
@@ -457,14 +482,115 @@ window.createAudienceAvatars = function (T, cast, options) {
     neck.copy(neckRest).applyMatrix4(spine);
     place('Head',headPos.copy(rest.Head).sub(neckRest)
       .multiplyScalar(size).applyQuaternion(head).add(neck),head);
-    place('Hips',hip,rot.copy(yaw).slerp(torso,.33));
+    place('Hips',hip,pelvis);
   }
   function leg(side, knee, foot, footQ) {
     const hip = tip.copy(rest[side+'UpLeg']).applyMatrix4(pose.Hips);
-    segment(side+'UpLeg',side+'Leg',hip,knee,yaw,false);
-    segment(side+'Leg',side+'Foot',knee,foot,yaw,false);
-    place(side+'Foot',foot,footQ);
+    knee = shareLeg(side,hip,knee,foot);
+    // The knee is a hinge: thigh and shin share its axis, which leaves the
+    // body's own sideways only as far as the knee really points outwards.
+    thighDir.subVectors(hip,knee).normalize();
+    shinDir.subVectors(knee,foot).normalize();
+    hinge.copy(right).applyQuaternion(pelvis);
+    kneeAxis.crossVectors(thighDir,shinDir);
+    const bent = kneeAxis.length();
+    if (bent>.05) {
+      kneeAxis.divideScalar(bent);
+      const along = kneeAxis.dot(hinge);
+      hinge.lerp(kneeAxis,T.MathUtils.smoothstep(bent,.05,.45)*T.MathUtils.smoothstep(along,-.4,.1)).normalize();
+    }
+    segment(side+'UpLeg',side+'Leg',hip,knee,facingFrame(legFrame,thighDir,hinge),false);
+    segment(side+'Leg',side+'Foot',knee,foot,facingFrame(legFrame,shinDir,hinge),false);
+    // A foot off the ground hangs from the shin. On it, the ankle still has a limit.
+    ankleQ.copy(legFrame).multiply(rot.setFromAxisAngle(right,.35))
+      .slerp(footQ,T.MathUtils.smoothstep(shinDir.y,.1,.55)*(1-T.MathUtils.smoothstep(tilt,1.5,1.9)));
+    const turn = legFrame.angleTo(ankleQ);
+    if (turn>1.05) ankleQ.slerp(legFrame,1-1.05/turn);
+    place(side+'Foot',foot,ankleQ);
   }
+  // The same for a leg drawn too short or too long in some pose.
+  const legLine = V(), kneeOut = V(), kneeFixed = V();
+  function shareLeg(side, hip, knee, foot) {
+    const a = rest[side+'UpLeg'].distanceTo(rest[side+'Leg'])*size, b = rest[side+'Leg'].distanceTo(rest[side+'Foot'])*size;
+    const thigh = hip.distanceTo(knee), shin = knee.distanceTo(foot);
+    const off = Math.max(Math.abs(Math.log(Math.max(.01,thigh/a))),Math.abs(Math.log(Math.max(.01,shin/b))));
+    const weight = T.MathUtils.smoothstep(off,.2,.4);
+    if (!weight) return knee;
+    legLine.subVectors(foot,hip);
+    const d = Math.max(.01,legLine.length());
+    legLine.divideScalar(d);
+    // Out to where the knee already points, or else to the front of the body.
+    kneeOut.copy(right).applyQuaternion(pelvis).cross(legLine).multiplyScalar(-.05*size);
+    kneeOut.add(knee).sub(hip);
+    kneeOut.addScaledVector(legLine,-kneeOut.dot(legLine)).normalize();
+    const total = Math.max(d*1.0005,T.MathUtils.clamp(thigh+shin,(a+b)*.96,(a+b)*1.1));
+    const upper = split(total,a/(a+b),d), lower = total-upper, along = (upper*upper-lower*lower+d*d)/(2*d);
+    kneeFixed.copy(hip).addScaledVector(legLine,along).addScaledVector(kneeOut,Math.sqrt(Math.max(0,upper*upper-along*along)));
+    return kneeFixed.lerp(knee,1-weight);
+  }
+  const thighDir = V(), shinDir = V(), hinge = V(), kneeAxis = V(), legFrame = Q(), ankleQ = Q();
+  // Share the arm's length between its two bones the way this model does, and
+  // keep the side its elbow bends to. The game's shoulders are wider.
+  const elbowLine = V(), elbowSide = V();
+  // Lengths of two bones that add up to total and still close over distance d.
+  function split(total, share, d) {
+    return total*.5+T.MathUtils.clamp(total*(share-.5),-.35*d,.35*d);
+  }
+  const reached = V(), elbowCross = V();
+  function shareArm(side, l, end, free) {
+    const a = rest[side+'Arm'].distanceTo(rest[side+'ForeArm'])*size;
+    const b = rest[side+'ForeArm'].distanceTo(rest[side+'Hand'])*size, hand = .06*size;
+    elbowLine.subVectors(end,shoulder);
+    let d = elbowLine.length();
+    if (d<.001) return end;
+    elbowLine.divideScalar(d);
+    elbowSide.subVectors(elbow,shoulder);
+    const wanted = elbowSide.length()+elbow.distanceTo(end);
+    // The hand stops short rather than pull the arm long. A drawn pose can also
+    // have an arm far too short, as if seen end on. Bend the elbow for that.
+    d = Math.min(d,(a+b)*(free?1.32:1.4)+hand);
+    end = reached.copy(shoulder).addScaledVector(elbowLine,d);
+    const total = Math.max(d*1.0005,T.MathUtils.clamp(wanted,(a+b)*.94+hand,(a+b)*1.25+hand));
+    elbowSide.addScaledVector(axis.set(-.6*l.s,-1,-.5).applyQuaternion(torso),.1*size);
+    elbowSide.addScaledVector(elbowLine,-elbowSide.dot(elbowLine));
+    if (elbowSide.lengthSq()<1e-6) return end;
+    elbowSide.normalize();
+    // Swing the elbow round to the other side of the arm instead of through it.
+    const last = l.elbowSide ||= V();
+    last.addScaledVector(elbowLine,-last.dot(elbowLine));
+    if (last.lengthSq()>.01) {
+      last.normalize();
+      const turn = Math.atan2(elbowCross.crossVectors(last,elbowSide).dot(elbowLine),last.dot(elbowSide));
+      if (Math.abs(turn)>.5) elbowSide.copy(last).applyAxisAngle(elbowLine,.5*Math.sign(turn));
+    }
+    last.copy(elbowSide);
+    const upper = split(total,(total-hand)*a/(a+b)/total,d), lower = total-upper;
+    const along = (upper*upper-lower*lower+d*d)/(2*d);
+    elbow.copy(shoulder).addScaledVector(elbowLine,along)
+      .addScaledVector(elbowSide,Math.sqrt(Math.max(0,upper*upper-along*along)));
+    return end;
+  }
+  // Turn an arm bone from its starting direction to where it points. Straight
+  // behind that start the shortest turn has no answer, so go round by the side.
+  const startDir = V(), sideDir = V(), bySide = Q(), turnQ = Q();
+  function armTurn(out, frame, s, to) {
+    startDir.copy(right).multiplyScalar(-s).applyQuaternion(frame);
+    out.setFromUnitVectors(startDir,to).multiply(frame);
+    const behind = T.MathUtils.smoothstep(-startDir.dot(to),.6,.92);
+    if (!behind) return out;
+    sideDir.copy(right).multiplyScalar(-s).applyQuaternion(torso);
+    if (Math.abs(sideDir.dot(startDir))>.8) sideDir.copy(front).applyQuaternion(torso);
+    bySide.setFromUnitVectors(startDir,sideDir).multiply(frame);
+    bySide.premultiply(turnQ.setFromUnitVectors(sideDir,to));
+    return out.slerp(bySide,behind);
+  }
+  const wrap = angle => angle-2*Math.PI*Math.round(angle/(2*Math.PI));
+  // Roll between two arm bones about their length, in radians.
+  function roll(from, to) {
+    turnQ.copy(from).conjugate().multiply(to);
+    return wrap(2*Math.atan2(turnQ.x,turnQ.w));
+  }
+  const upperQ = Q(), foreQ = Q(), boneDir = V();
   // The gameplay wrist describes the front of the fist. Solve to that
   // knuckle from the avatar's own shoulder, keeping both bone lengths.
   const gripOffset = .074, bumpEnd = V(), bumpElbow = V();
@@ -495,7 +621,7 @@ window.createAudienceAvatars = function (T, cast, options) {
   });
   const armFrame = Q(), openTurn = Q();
   const handFrame = new T.Matrix4(), handY = V(), handZ = V();
-  function arm(side, s, end, grip, pointing, pointingDir, rod, rail = 0, upright = true, clap = 0) {
+  function arm(side, s, end, grip, pointing, pointingDir, rod, rail = 0, upright = true, clap = 0, keep = null) {
     dir.subVectors(end,elbow).normalize();
     if (pointing) dir.copy(pointingDir).normalize();
     if (rod) {
@@ -547,9 +673,39 @@ window.createAudienceAvatars = function (T, cast, options) {
       palm.z-=.026*rail;
     }
     if (rod) palm.addScaledVector(handY,(fitted?-fitted.at[1]:.019)*size);
-    const frame = !rod ? armFrame : upright ? armFrame.multiplyQuaternions(torso, gripFrames[s>0?1:0]) : torso;
-    segment(side+'Arm',side+'ForeArm',shoulder,elbow,frame,true);
-    segment(side+'ForeArm',side+'Hand',elbow,palm,frame,true);
+    // A stick that swings freely starts halfway to the side, between both extremes.
+    const frame = armFrame;
+    if (rod) {
+      frame.multiplyQuaternions(torso, gripFrames[s>0?1:0]);
+      if (!upright) frame.slerp(torso,.5);
+    }
+    armTurn(upperQ,frame,s,boneDir.subVectors(elbow,shoulder).normalize());
+    if (keep) {
+      // Ease the roll of a fast upper arm, so it never spins within one frame.
+      const last = keep.armRoll ||= upperQ.clone();
+      startDir.copy(right).multiplyScalar(-s).applyQuaternion(last);
+      last.premultiply(bySide.setFromUnitVectors(startDir,boneDir));
+      const turn = roll(last,upperQ);
+      if (Math.abs(turn)>.35) upperQ.copy(last).multiply(bySide.setFromAxisAngle(right,.35*Math.sign(turn)));
+      last.copy(upperQ);
+    }
+    armTurn(foreQ,frame,s,boneDir.subVectors(palm,elbow).normalize());
+    // Split what is left between elbow and wrist, so neither wrings the skin.
+    // An empty hand gives way before it would have to turn all the way over.
+    const atElbow = roll(upperQ,foreQ);
+    let wanted = wrap(atElbow+roll(foreQ,wrist));
+    if (keep) {
+      // Half a turn is the same either way. Stay on the side it came from.
+      if (rod && Math.abs(wanted)>2.85 && wanted*keep.wristRoll<0 && Math.abs(keep.wristRoll)>2.85) wanted += 2*Math.PI*Math.sign(keep.wristRoll);
+      keep.wristRoll = wanted;
+    }
+    const whole = rod||rail ? wanted : wanted*(1-T.MathUtils.smoothstep(Math.abs(wanted),2,Math.PI));
+    let share = T.MathUtils.lerp(atElbow,whole*.5,T.MathUtils.smoothstep(Math.abs(atElbow),1,2));
+    share = T.MathUtils.clamp(T.MathUtils.clamp(share,whole-1.3,whole+1.3),-1.6,1.6);
+    foreQ.multiply(turnQ.setFromAxisAngle(right,share-atElbow));
+    if (whole!==wanted) wrist.multiply(turnQ.setFromAxisAngle(right,whole-wanted));
+    segment(side+'Arm',side+'ForeArm',shoulder,elbow,upperQ,true);
+    segment(side+'ForeArm',side+'Hand',elbow,palm,foreQ,true);
     place(side+'Hand',palm,wrist);
     fingers(side,s,grip,pointing,grip&&!rod,rail>.55,fitted&&fitted.bend);
   }
@@ -645,10 +801,14 @@ window.createAudienceAvatars = function (T, cast, options) {
     hold = batch.grip;
     size = 1.335*batch.scale;
     look.subVectors(rig.headM.position,rig.chest).normalize();
-    body(rig.hip,rig.chest,look,facing,.051*Math.sin(clock*1.2+seed),-.067+.023*Math.sin(clock*2.3));
+    step.set(0,0,0);
+    for (const l of rig.limbs) step.add(l.K).sub(l.H);
+    body(rig.hip,rig.chest,look,facing,.051*Math.sin(clock*1.2+seed),-.067+.023*Math.sin(clock*2.3),step.normalize(),rig.chestTwist);
     for (const [i,l] of rig.limbs.entries()) {
       const side = sides[i];
-      ankle.copy(l.T).addScaledVector(up,.058);
+      // The ankle sits above the sole, which faces wherever the shin points.
+      step.subVectors(l.K,l.T).normalize();
+      ankle.copy(l.T).addScaledVector(step.lerp(up,T.MathUtils.smoothstep(step.y,.1,.55)).normalize(),.058);
       leg(side,l.K,ankle,footFrame.copy(yaw).multiply(rot.setFromAxisAngle(right,l.foot.rotation.x)));
       shoulder.copy(rest[side+'Arm']).applyMatrix4(pose.Spine2);
       elbow.copy(l.E);
@@ -657,7 +817,7 @@ window.createAudienceAvatars = function (T, cast, options) {
       const axis = stick ? rod.copy(up).applyQuaternion(stick.quaternion) : null;
       if (stick) {
         const light = lights[i];
-        light.center.copy(l.W).addScaledVector(axis,.18);
+        light.center.copy(l.W).addScaledVector(axis,rig.pens[i].visible?.155:.18);
         light.axis.copy(axis);
         if (rig.pens[i].visible) {
           light.color.copy(rig.pMats[i].color);
@@ -669,8 +829,14 @@ window.createAudienceAvatars = function (T, cast, options) {
       }
       const rail = stick || l.finger.visible || l.gripG.visible ? 0 :
         1-T.MathUtils.smoothstep(Math.hypot(l.W.y-1.13,l.W.z-.22),.024,.136);
-      const goal = l.bumpWeight ? bump(l,side) : l.W;
-      arm(side,l.s,goal,!!stick||l.gripG.visible,l.finger.visible,diff.subVectors(l.tip,l.W),axis,rail,l.uprightGrip,l.clap||0);
+      const goal = l.bumpWeight ? bump(l,side) : shareArm(side,l,l.W,!stick && !l.gripG.visible);
+      if (stick && !l.bumpWeight) {
+        // What the hand holds comes along when it stops short.
+        step.subVectors(goal,l.W);
+        if (step.lengthSq()>1e-8) for (const held of [rig.pens[i],rig.penGlows[i],rig.uoRigs[i]?.g,rig.peacocks?.[i]?.g]) held?.position.add(step);
+        lights[i].center.add(step);
+      }
+      arm(side,l.s,goal,!!stick||l.gripG.visible,l.finger.visible,diff.subVectors(l.tip,l.W),axis,rail,l.uprightGrip && tilt<1.3,l.clap||0,l);
     }
     const raised = Math.max(rig.limbs[0].W.y,rig.limbs[1].W.y)-rig.chest.y;
     const cheer = .12+.31*T.MathUtils.smoothstep(raised,-.2,.26);

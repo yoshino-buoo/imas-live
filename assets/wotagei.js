@@ -279,6 +279,7 @@ async function loadPoses() {
       if (motion.category === 'call') continue;
       motion.turns = id === 'extra-印度舞';
       if (!motion.reviewed) motion.frames = cleanTracking(motion.frames, motion.turns);
+      if (motion.frames[0][0].length === 2) liftMotion(motion);
     }
     const id = requested;
     requested = undefined;
@@ -426,6 +427,157 @@ function turnAngle(frames, frame) {
   return Math.acos(Math.max(-1, Math.min(1, width / .32)));
 }
 
+// ---- Depth for flat motion -------------------------------------------------
+// Most techniques were traced from video, so a limb pointing at the camera is
+// drawn short. Bones keep their length, which tells how far each one really
+// leans towards the camera or away from it. Units are those of the frames:
+// x to the performer's left, y down, z away from the stage.
+const ARM = [.59, .575];
+const soft = (from, to, value) => smooth((value - from) / (to - from));
+const quantile = (values, q) => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) * q)];
+
+function blur(values, sigma) {
+  if (sigma < .2) return values;
+  const reach = Math.ceil(sigma * 2.5);
+  return values.map((_, i) => {
+    let sum = 0, total = 0;
+    for (let k = -reach; k <= reach; k++) {
+      const j = i + k;
+      if (j < 0 || j >= values.length) continue;
+      const weight = Math.exp(-k * k / (2 * sigma * sigma));
+      sum += values[j] * weight;
+      total += weight;
+    }
+    return sum / total;
+  });
+}
+
+// How far a bone of this length leans when it is drawn this short. Tracking is
+// a few percent off, so a bone drawn almost full length counts as flat.
+const lean = (length, drawn) =>
+  Math.sqrt(Math.max(0, length * length - drawn * drawn)) * soft(.02, .16, 1 - drawn / length);
+
+function liftMotion(motion) {
+  const count = motion.frames.length, rate = count / motion.beats;
+  const facing = motion.frames.map((_, i) => motion.turns ? Math.cos(turnAngle(motion.frames, i)) : 1);
+  // The body is heavy and moves slowly. Hands keep their accents.
+  const flat = Array.from({ length: 12 }, (_, joint) => [0, 1].map(axis => {
+    const values = motion.frames.map(frame => frame[joint][axis]);
+    return joint > 9 ? values : blur(values, rate * (joint > 1 && joint < 6 ? .1 : .22));
+  }));
+  const at = (joint, i) => [flat[joint][0][i], flat[joint][1][i]];
+  const middle = (a, b, i) => midpoint(at(a, i), at(b, i));
+  const indices = flat[0][0].map((_, i) => i);
+  const drawn = (a, b) => indices.map(i => distance(at(a, i), at(b, i)));
+
+  // Legs: feet stay on their line, the hips sink back and the knees come forward.
+  const legs = [0, 1].map(side => {
+    const thigh = drawn(6 + side, 8 + side), shin = drawn(8 + side, 10 + side);
+    return { thigh, shin };
+  });
+  const thighLength = quantile([...legs[0].thigh, ...legs[1].thigh], .92);
+  const shinLength = quantile([...legs[0].shin, ...legs[1].shin], .92);
+  const bent = legs.map(({ thigh, shin }) => ({
+    thigh: thigh.map(value => lean(thighLength, value)), shin: shin.map(value => lean(shinLength, value)),
+  }));
+  const hipZ = blur(indices.map(i => facing[i] * Math.max(-.2, Math.min(.5,
+    (bent[0].thigh[i] - bent[0].shin[i] + bent[1].thigh[i] - bent[1].shin[i]) * .5))), rate * .25);
+  const kneeZ = bent.map(({ thigh, shin }) => blur(indices.map(i =>
+    (hipZ[i] - facing[i] * (thigh[i] + shin[i])) * .5), rate * .2));
+  const ankleZ = bent.map(({ shin }, side) => blur(indices.map(i => {
+    const lifted = soft(.12, .4, flat[11 - side][1][i] - flat[10 + side][1][i]);
+    return lifted * (kneeZ[side][i] + facing[i] * shin[i]);
+  }), rate * .15));
+
+  // A short trunk is a bow. It counts as one only when clearly short.
+  const trunk = indices.map(i => distance(middle(0, 1, i), middle(6, 7, i)));
+  const trunkLength = quantile(trunk, .85);
+  const chestZ = blur(indices.map(i => hipZ[i] - facing[i] * lean(trunkLength * .97, trunk[i])), rate * .2);
+
+  // The chest turns after the hands, more so when the shoulders look narrow.
+  const width = blur(drawn(0, 1), rate * .3), fullWidth = quantile(width, .85);
+  const twist = motion.turns ? indices.map(() => 0) : blur(indices.map(i => {
+    const side = (flat[4][0][i] + flat[5][0][i]) * .5 - middle(0, 1, i)[0];
+    return -Math.max(-.7, Math.min(.7, side * .6)) * (.45 + .55 * soft(.05, .4, 1 - width[i] / fullWidth));
+  }), rate * .3);
+
+  const arms = [0, 1].map(side => {
+    const shoulderZ = indices.map(i => chestZ[i] + (side ? 1 : -1) * Math.sin(twist[i]) * .3);
+    const upper = drawn(side, 2 + side), fore = drawn(2 + side, 4 + side);
+    const upperLength = quantile(upper, .95), foreLength = quantile(fore, .95);
+    // Each bone leans one way or the other: pick the most natural path through
+    // all four combinations over the whole motion.
+    const options = indices.map(i => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => {
+      const elbow = a * lean(upperLength, upper[i]), wrist = elbow + b * lean(foreLength, fore[i]);
+      const ahead = facing[i], [x, y] = at(4 + side, i), chest = middle(0, 1, i), hips = middle(6, 7, i);
+      const beforeBody = soft(.5, .3, Math.abs(x - chest[0])) * soft(chest[1] - .3, chest[1] - .1, y) * soft(hips[1] + .3, hips[1], y);
+      const back = z => Math.max(0, z * ahead);
+      const cost = 1.2 * back(elbow) ** 2 + 2.5 * back(wrist) ** 2 + 1.5 * Math.max(0, wrist * .5 - elbow) ** 2 * (ahead > 0 ? 1 : 0)
+        + 4 * beforeBody * Math.max(0, wrist * ahead + .25) ** 2;
+      return { elbow, wrist, cost };
+    }));
+    let total = options[0].map(option => option.cost);
+    const from = [];
+    for (let i = 1; i < count; i++) {
+      const picked = [];
+      total = options[i].map(now => {
+        let best = Infinity, index = 0;
+        options[i - 1].forEach((before, k) => {
+          const cost = total[k] + 1.1 * ((now.elbow - before.elbow) ** 2 + (now.wrist - before.wrist) ** 2);
+          if (cost < best) { best = cost; index = k; }
+        });
+        picked.push(index);
+        return best + now.cost;
+      });
+      from.push(picked);
+    }
+    let state = total.indexOf(Math.min(...total));
+    const path = Array(count);
+    for (let i = count - 1; i >= 0; i--) {
+      path[i] = options[i][state];
+      if (i) state = from[i - 1][state];
+    }
+    return {
+      shoulderZ,
+      elbowZ: blur(path.map(p => p.elbow), rate * .14).map((z, i) => shoulderZ[i] + z),
+      wristZ: blur(path.map(p => p.wrist), rate * .14).map((z, i) => shoulderZ[i] + z),
+    };
+  });
+  motion.frames = indices.map(i => Array.from({ length: 12 }, (_, joint) => {
+    const side = joint % 2, row = joint >> 1;
+    const z = row === 0 ? arms[side].shoulderZ[i] : row === 1 ? arms[side].elbowZ[i] : row === 2 ? arms[side].wristZ[i]
+      : row === 3 ? hipZ[i] : row === 4 ? kneeZ[side][i] : ankleZ[side][i];
+    return [...at(joint, i), z];
+  }));
+  motion.twist = twist;
+  motion.lifted = true;
+}
+
+// Curves through the frames instead of straight lines between them.
+function curve(a, b, c, d, t) {
+  return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+}
+
+// In between two frames an arm would shrink again. Follow the direction of each
+// bone instead, and let an arm that turns right round pass in front of the body.
+function holdArms(points, keys, t) {
+  for (let side = 0; side < 2; side++) {
+    let from = points[side];
+    for (let bone = 0; bone < 2; bone++) {
+      const start = bone ? 2 + side : side, end = 2 + bone * 2 + side;
+      const turns = keys.map(frame => {
+        const step = frame[end].map((value, axis) => value - frame[start][axis]);
+        const length = Math.hypot(...step) || 1;
+        return step.map(value => value / length);
+      });
+      const step = [0, 1, 2].map(axis => curve(...turns.map(turn => turn[axis]), t));
+      step[2] -= Math.max(0, .8 - Math.hypot(...step));
+      const scale = ARM[bone] / Math.hypot(...step);
+      from = points[end] = step.map((value, axis) => from[axis] + value * scale);
+    }
+  }
+}
+
 // Resolve the anchor before the seated avatar is rotated around its circle position.
 function projectPose(points2d, x, elevation, z, root, yaw = 0) {
   const heel = Math.max(points2d[10][1], points2d[11][1]);
@@ -446,11 +598,21 @@ function techniquePose(motion, elapsed, x, elevation, z, turns = motion.turns) {
   const frame = elapsed / beats * (frames.length - 1);
   const floor = Math.floor(frame), ceil = Math.ceil(frame);
   const first = frames[floor], next = frames[ceil];
+  const before = frames[Math.max(0, floor - 1)], after = frames[Math.min(frames.length - 1, ceil + 1)];
   const weight = frame % 1;
-  const points = first.map((point, joint) =>
-    point.map((v, axis) => v + (next[joint][axis] - v) * weight));
+  // Feet go straight from step to step, so a planted foot does not drift.
+  const points = first.map((point, joint) => point.map((v, axis) => joint > 9
+    ? v + (next[joint][axis] - v) * weight
+    : curve(before[joint][axis], v, next[joint][axis], after[joint][axis], weight)));
+  if (motion.lifted) holdArms(points, [before, first, next, after], weight);
   const yaw = turns ? turnAngle(frames, frame) : 0;
-  return projectPose(points, x, elevation, z, root, yaw);
+  const result = projectPose(points, x, elevation, z, root, yaw);
+  result.stick = .72; // Sticks follow the forearm instead of standing upright.
+  if (motion.lifted) {
+    result.spatial = false;
+    result.twist = motion.twist[floor] + (motion.twist[ceil] - motion.twist[floor]) * weight;
+  }
+  return result;
 }
 
 function callPose(motion, elapsed, releasedAfter, tempo, x, elevation, z) {

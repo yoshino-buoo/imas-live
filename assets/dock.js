@@ -38,7 +38,7 @@
   const sections = [
     ['moves', 'call', ['应援','コール'], 'call'],
     ['moves', 'right', ['右手','右手'], ['fan','arm-press','point','point-wave']],
-    ['moves', 'mid', ['双手和身体','両手・からだ'], ['uo-spin','clap','headbang','shoulder','uo-break','lock','charge','sway','grip','lift','crowd-surf']],
+    ['moves', 'mid', ['双手和身体','両手・からだ'], ['uo-spin','clap','headbang','shoulder','lock','charge','sway','grip','lift','crowd-surf']],
     ['tech', 'tech', null, 'performance'],
     ['rest', 'circle', ['圈','サークル'], 'circle'],
     ['rest', 'other', ['其他','その他'], ['photo']]
@@ -79,7 +79,7 @@
     return nativeText(id) || (item ? L(item.zh, item.ja) : id);
   }
   // Some classic buttons name their present state, such as holding the rail.
-  const stateful = {'point-wave':'mHand', 'uo-break':'mUoAct', grip:'mGrip'};
+  const stateful = {'point-wave':'mHand', grip:'mGrip'};
   const stateText = id => (id === 'point-wave' ? L('手势：', '手の形：') : '') + $(stateful[id]).textContent;
 
   // Hints follow the device: the controller's own names while one is connected,
@@ -104,10 +104,20 @@
   }
 
   // ---- Pressing -----------------------------------------------------------
+  // A finger that lands on a button may be about to scroll the panel or swipe
+  // across the screen. The dock waits a moment to see whether it moves. In the
+  // panel a tap counts once the finger lifts, and a held call once it rests.
+  const SLOP = 9, SETTLE = 55, REST = 170, TAP = 130;
   function bind(button) {
-    let pressed = null;
+    let pressed = null, waiting = null, lifting = 0;
     const running = () => auto.running.includes(button.dataset.action);
+    function forget() {
+      clearTimeout(waiting?.timer);
+      waiting = null;
+    }
     function up() {
+      clearTimeout(lifting);
+      lifting = 0;
       button.classList.remove('down');
       if (pressed) ui.release(pressed, button);
       pressed = null;
@@ -121,16 +131,32 @@
       button.classList.add('down');
     }
     button.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || pressed) return;
+      if (event.button !== 0 || waiting) return;
+      if (lifting) up();
+      if (pressed) return;
       event.preventDefault();
       try { button.setPointerCapture(event.pointerId); } catch {}
-      down();
+      if (event.pointerType !== 'touch') { down(); return; }
+      const slot = button.classList.contains('dkSlot'), held = slot || items().get(button.dataset.action)?.hold;
+      waiting = {id: event.pointerId, x: event.clientX, y: event.clientY,
+        timer: held ? setTimeout(() => { waiting = null; down(); }, slot ? SETTLE : REST) : 0};
     });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, up);
+    button.addEventListener('pointermove', event => {
+      if (waiting?.id === event.pointerId && Math.hypot(event.clientX - waiting.x, event.clientY - waiting.y) > SLOP) forget();
+    });
+    button.addEventListener('pointerup', () => {
+      if (!waiting) { if (!lifting) up(); return; }
+      // Lifted before it counted as held: a quick tap.
+      forget();
+      down();
+      lifting = setTimeout(up, TAP);
+    });
+    button.addEventListener('pointercancel', () => { forget(); up(); });
+    button.addEventListener('lostpointercapture', () => { if (!waiting && !lifting) up(); });
     button.addEventListener('contextmenu', event => event.preventDefault());
     // Enter, or an assistive tool. Pointer presses were handled above.
     button.addEventListener('click', event => { if (event.detail === 0) { down(); setTimeout(up, 180); } });
-    window.addEventListener('blur', up);
+    window.addEventListener('blur', () => { forget(); up(); });
   }
   function actionButton(cls) {
     const button = make('button', cls);
@@ -177,26 +203,19 @@
   for (const button of [techButton, moreButton]) button.append(make('i'), make('b'));
   row.append(techButton, ...trays, moreButton);
 
-  // ---- Whether the UO is lit ------------------------------------------------
-  // Shown over the hand that holds one: what a press does, and what is left of
-  // the light as a percentage, bar, colour and glow. It stays a little after the hands are empty.
-  const uoButton = make('button', 'dkUo'), uoState = make('b'), uoBar = make('u'), uoKey = make('kbd');
-  uoButton.hidden = true;
-  uoBar.append(make('i'));
-  uoButton.append(uoState, uoKey, uoBar);
+  // ---- Breaking a UO --------------------------------------------------------
+  // Always in the same place over the left hand: what a press does, and a tube
+  // whose length and glow are what is left of the light.
+  const uoButton = make('button', 'dkUo'), uoState = make('b'), uoTube = make('u'), uoKey = make('kbd');
+  uoTube.append(make('i'));
+  uoButton.append(uoState, uoKey, uoTube);
   uoButton.addEventListener('pointerdown', event => event.preventDefault());
   uoButton.addEventListener('click', () => uo.press());
-  let uoLeft = 0;
+  trays[0].append(uoButton);
   function paintUo() {
     const {state, level} = uo;
-    if (uo.inUse) { clearTimeout(uoLeft); uoLeft = 0; uoButton.hidden = false; }
-    else if (!uoButton.hidden && !uoLeft) uoLeft = setTimeout(() => { uoLeft = 0; uoButton.hidden = true; }, 3000);
-    const side = uo.right && !uo.left ? 2 : 0;
-    if (uoButton.parentNode !== trays[side]) trays[side].append(uoButton);
     uoButton.dataset.state = state;
-    // Colour and glow follow the real brightness, here and on the button in the dock.
     dock.style.setProperty('--level', state === 'on' || state === 'lighting' ? level.toFixed(2) : 0);
-    uoButton.classList.toggle('dim', level < .5);
     uoState.textContent = uo.label + (state === 'on' ? ' ' + Math.round(level * 100) + '%' : '');
     uoKey.textContent = hint('uo-break');
     uoButton.title = uo.electric ? '' : L('敲亮手里的化棒，亮着时把旧的丢在地上重敲一对', '手のUOを折って点灯。点灯中なら古い2本を床に落として折り直す');

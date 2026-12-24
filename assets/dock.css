@@ -75,33 +75,28 @@ body.dock-on #pad>:not(#dock){display:none!important}
   background:color-mix(in srgb,#ffab55 calc(var(--level)*100%),#94714f);
   filter:drop-shadow(0 0 calc(var(--level)*7px) #ff8a1f) drop-shadow(0 0 calc(var(--level)*2px) #ffd9a8)
 }
-#dock .dkAct[data-action=uo-break].on,#dock .dkSlot[data-action=uo-break].on{border-color:transparent;background:#ff9a3d;color:#1a1208}
+#dock .dkSlot[data-action=uo-break].on{border-color:transparent;background:#ff9a3d;color:#1a1208}
 #dock .dkSlot[data-action=uo-break].on i{background:currentColor}
 .dkTray{position:relative}
-/* What the UO is doing, over the hand that holds it. Its colour and glow follow
-   the real brightness (--level, set in dock.js). */
+/* Breaking a UO. The button and its words keep their colours. Only the tube, the
+   edge and the glow follow the real brightness (--level, set in dock.js). */
 #dock .dkUo{
-  position:absolute;left:0;bottom:calc(100% + 10px);display:grid;grid-template-columns:auto auto;align-items:center;align-content:center;gap:5px 10px;width:auto;height:42px;padding:0 15px;
-  border:1px solid var(--line);border-radius:999px;background:var(--glass);color:var(--text);white-space:nowrap;overflow:visible;pointer-events:auto;transition:background .15s,color .15s
+  position:absolute;left:0;bottom:calc(100% + 10px);display:grid;grid-template-columns:1fr auto;align-items:center;align-content:center;gap:6px 10px;width:auto;height:44px;padding:0 15px;
+  border:1px solid color-mix(in srgb,#ff9f43 calc(var(--level,0)*80%),var(--line));border-radius:999px;color:var(--text);white-space:nowrap;overflow:visible;pointer-events:auto;
+  background:linear-gradient(rgba(255,138,31,calc(var(--level,0)*.2)),rgba(255,138,31,calc(var(--level,0)*.2))),var(--solid);
+  box-shadow:0 0 calc(var(--level,0)*26px) rgba(255,138,31,calc(var(--level,0)*.6));transition:box-shadow .3s linear
 }
-#dock .dkTray.R .dkUo{left:auto;right:0}
-#dock .dkUo b{min-width:88px;overflow:visible;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1;text-align:left}
+#dock .dkUo b{min-width:92px;overflow:visible;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1;text-align:left}
 #dock .dkUo kbd{position:static;opacity:.6}
-#dock .dkUo u{grid-column:1/-1;display:block;height:4px;border-radius:2px;background:var(--fill-2);overflow:hidden}
-#dock .dkUo u i{display:block;width:100%;height:100%;background:#ff9a3d;transform:scaleX(var(--level,0));transform-origin:left;-webkit-mask:none;mask:none}
-#dock .dkUo[data-state=lighting]{border-color:#ff9a3d;color:#ffb26b}
-#dock .dkUo[data-state=on]{
-  border-color:color-mix(in srgb,#ffd2a0 calc(var(--level)*100%),#7a5433);background:color-mix(in srgb,#ff9f43 calc(var(--level)*100%),#2e2118);color:#1a1208;
-  box-shadow:0 0 calc(var(--level)*30px) rgba(255,138,31,calc(var(--level)*.75)),inset 0 0 calc(var(--level)*14px) rgba(255,232,196,calc(var(--level)*.6))
+#dock .dkUo u{grid-column:1/-1;display:block;height:6px;border-radius:3px;background:rgba(190,120,66,.26)}
+#dock .dkUo u i{
+  display:block;width:calc(var(--level,0)*100%);height:100%;border-radius:3px;-webkit-mask:none;mask:none;
+  background:linear-gradient(#ffb04a,#fff3d8 45%,#ff9d38);box-shadow:0 0 calc(var(--level,0)*5px + 2px) #ffa84d,0 0 calc(var(--level,0)*14px) #ff7a1a;
+  opacity:calc(.55 + var(--level,0)*.45);transition:width .3s linear
 }
-#dock .dkUo[data-state=on] u{background:rgba(26,18,8,.25)}
-#dock .dkUo[data-state=on] u i{background:#1a1208}
-/* Fading: the button darkens with the stick, so its text turns light */
-#dock .dkUo.dim[data-state=on]{color:#ffd9b0}
-#dock .dkUo.dim[data-state=on] u{background:rgba(255,255,255,.16)}
-#dock .dkUo.dim[data-state=on] u i{background:#ffab55}
-/* More covers the hand on its own side */
-.dkMore.left:not([hidden])~.dkRow .L .dkUo,.dkMore:not(.left,[hidden])~.dkRow .R .dkUo{visibility:hidden}
+#dock .dkUo:is([data-state=off],[data-state=spent]) u i{box-shadow:none}
+/* The wotagei panel opens over this corner */
+.dkMore.left:not([hidden])~.dkRow .dkUo{visibility:hidden}
 /* Jump is the largest and rises out of its tray */
 .dkJump{position:relative;display:flex;align-self:flex-end;margin:-16px 6px 0}
 #dock #bJ{
@@ -202,9 +197,9 @@ body.dock-on #pad>:not(#dock){display:none!important}
   }
   .dkTray{display:contents}
   /* The dock itself anchors the UO state here. More opens at the top, clear of it. */
-  .dkUo,.dkMore.left:not([hidden])~.dkRow .L .dkUo,.dkMore:not(.left,[hidden])~.dkRow .R .dkUo{visibility:visible}
-  #dock .dkUo{bottom:calc(100% + 7px);height:38px;padding:0 13px}
-  #dock .dkUo b{min-width:80px;font-size:12px}
+  .dkMore.left:not([hidden])~.dkRow .dkUo{visibility:visible}
+  #dock .dkUo{bottom:calc(100% + 7px);height:40px;padding:0 13px}
+  #dock .dkUo b{min-width:84px;font-size:12px}
   .dkTray button:where(:not(#bJ)){width:auto;background:var(--fill)}
   .dkTray .dkItem{margin:0!important;overflow:hidden!important}
   .dkItem::before{display:none}
