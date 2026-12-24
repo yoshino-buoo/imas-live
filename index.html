@@ -498,7 +498,7 @@
 
     <details class="help"><summary>自动识别 BPM</summary><ul>
       <li><b>开启后</b> 播放视频或音乐，约 10 秒后自动填入 BPM 并对准拍点，换歌后会重新识别</li>
-      <li><b>能识别的来源</b> B 站视频、自己的 BGM，以及共享了声音的「捕获标签页」。YouTube、直播和 B 站官方播放器不允许读取声音，请改用捕获标签页</li>
+      <li><b>能识别的来源</b> B 站视频和直播、自己的 BGM，以及共享了声音的「捕获标签页」。直播只识别速度，拍点跟着音乐点一下 BPM 就能对准。YouTube 和 B 站官方播放器放的视频不允许读取声音，请改用捕获标签页</li>
       <li><b>快慢差一倍</b> 点 BPM 旁的「×2」或「÷2」纠正。自己点拍或拖动 BPM 会关闭自动识别</li>
     </ul></details>
 
@@ -667,7 +667,7 @@
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-26"></script>
+<script src="./assets/language-static.js?v=ui-27"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/mayoiuta-crowd.js?v=3"></script>
@@ -687,22 +687,23 @@
 <script defer data-stage-export="buildMayoStage" src="./assets/mayoiuta-stage.js?v=stage-4"></script>
 <script defer data-stage-export="createMayoContacts" src="./assets/mayoiuta-contact.js?v=stage-3"></script>
 <script defer data-stage-export="createMayoMotion" src="./assets/mayoiuta-idle.js?v=3"></script>
-<script defer data-stage-export="createAudienceAvatars" src="./assets/audience-avatars.js?v=imas-20"></script>
+<script defer data-stage-export="createAudienceAvatars" src="./assets/audience-avatars.js?v=imas-21"></script>
 <script defer src="./assets/character-select.js?v=1"></script>
-<script defer src="./assets/fan-models.js?v=ui-4"></script>
+<script defer src="./assets/fan-models.js?v=ui-5"></script>
 <script defer data-stage-export="createMayoViews" src="./assets/mayoiuta-views.js?v=i18n-1"></script>
 <script defer data-stage-export="requestConcertStage" src="./assets/mayoiuta.js?v=ui-3" onerror="window.__stageLoadFailed?.()"></script>
 <script src="./assets/music-player.js?v=ui-3"></script>
-<script src="./assets/background-video.js?v=ui-8"></script>
+<script src="./assets/background-video.js?v=ui-12"></script>
 <script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=1"></script>
-<script src="./assets/auto-tempo.js?v=3"></script>
+<script src="./assets/live-sound.js?v=2"></script>
+<script src="./assets/auto-tempo.js?v=5"></script>
 <script src="./assets/start-guide.js?v=ui-1"></script>
 <script src="./assets/panels.js?v=ui-14"></script>
 
 <script src="./assets/fullscreen.js?v=ui-1"></script>
 
 <script src="./assets/crowd-moves.js?v=18"></script>
-<script src="./assets/wotagei.js?v=ui-11"></script>
+<script src="./assets/wotagei.js?v=ui-13"></script>
 <script src="./assets/shortcuts.js?v=3"></script>
 <script type="module" src="./assets/dock.js?v=28"></script>
 </body>

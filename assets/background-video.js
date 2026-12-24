@@ -6,6 +6,7 @@
     "当前视频：": "再生中の動画：",
     "刷新视频": "動画を再読み込み",
     "开启声音": "音声をオン",
+    "请点直播画面上的「点击取消静音」": "ライブ映像の「点击取消静音」（ミュート解除）を押してください",
     "浏览器拦住了声音，点一下屏幕即可恢复": "ブラウザが音声を止めました。画面を一度タップすると戻ります",
     "刷新并回到当前进度": "再読み込み（進行位置を維持）",
     "暂停（全房间）": "一時停止（ルーム全体）",
@@ -65,6 +66,8 @@
     "youtu.be", "www.youtube-nocookie.com", "youtube-nocookie.com"
   ]);
   const youtubeVideoId = value => /^[A-Za-z0-9_-]{11}$/.test(value || "") ? value : null;
+  // Without sound, though somebody pressing something could change that.
+  const lacksSound = () => liveNotice === "muted" || liveNotice === "blocked" || !!nativeStage?.silenced;
   const youtubeIdOf = media => media?.provider === "youtube" ? (media.type === "live" ? media.room_id : media.id) : "";
   const liveRoomId = value => /^[1-9]\d{0,11}$/.test(value || "");
   // Bilibili redirects these Singapore Major rooms to two aliases of the same page.
@@ -99,7 +102,9 @@
   try { if (localStorage.getItem(QUALITY_KEY) === "360") qualityEl.value = "360"; } catch {}
   let ejectVideoMuted = false;
   let ejectedFallbackFrame = null;
-  let liveVolume = 80;
+  let liveVolume = 100;
+  // When the page last asked a room's Bilibili live for sound, and how often it was refused.
+  let liveSoundAt = -Infinity, liveSoundRefused = 0;
   let youtubeReady = false;
   let youtubeIsLive = false;
   let youtubeTitle = "";
@@ -315,7 +320,9 @@
     if(!canSet)hideVideoPanel();
     vidBtn.hidden=!canSet;
     panel.inert=!canSet;
-    scrEl.inert=!canSet;
+    // A browser may want the press on the player itself before it lets it sound.
+    const tapForSound=!!currentFrame?.dataset.roomVideo&&(liveNotice==="muted"||liveNotice==="blocked");
+    scrEl.inert=!canSet&&!tapForSound;
     vidBtn.textContent = openingPlayer ? T("正在打开视频") :
       active ? (mode === "capture" ? T("共有中") : T("動画再生中")) : T("背景動画");
     vidBtn.classList.toggle("playing", active);
@@ -336,12 +343,13 @@
     const douyu=currentMedia?.provider==="douyu";
     const youtube=currentMedia?.provider==="youtube";
     const effectiveLive=currentMedia?.type==="live"||(youtube&&youtubeIsLive);
-    const needsSound=liveNotice==="muted"||liveNotice==="blocked"||!!nativeStage?.silenced;
+    const needsSound=lacksSound();
     syncCatchRow.hidden=!canSet||!currentMedia;
-    // Members without the video panel reload from the toolbar.
-    reloadBtn.hidden=canSet||!state.video;
-    reloadBtn.textContent=T(nativeStage?.silenced?"开启声音":"刷新视频");
-    reloadBtn.classList.toggle("on",!!nativeStage?.silenced);
+    // Members without the video panel reload from the toolbar. Missing sound shows there
+    // for everybody.
+    reloadBtn.hidden=!state.video||(canSet&&!needsSound);
+    reloadBtn.textContent=T(needsSound?"开启声音":"刷新视频");
+    reloadBtn.classList.toggle("on",needsSound);
     reloadBtn.title=T(state.video?.type==="live"?"重新连接直播":"刷新并回到当前进度");
     syncCatchBtn.textContent=needsSound ? T("启用本机声音") :
       effectiveLive ? T("重新连接直播") : T("刷新并回到当前进度");
@@ -362,7 +370,7 @@
       );
     }
     if(currentFrame?.dataset.roomVideo){
-      const canActivateFrame=canSet&&((currentMedia?.type==="live"&&(douyu||needsSound))||(youtube&&needsSound));
+      const canActivateFrame=(canSet&&douyu)||tapForSound&&(currentMedia?.type==="live"||youtube);
       currentFrame.style.pointerEvents=canActivateFrame?"auto":"none";
     }
     liveStatus.hidden=liveNotice!=="offline"&&liveNotice!=="embed_blocked";
@@ -1047,7 +1055,7 @@
       if(/^https?:$/.test(location.protocol))params.origin=location.origin;
       src.search=new URLSearchParams(params);
     }else if(!douyu){
-      const params=live ? {cid:media.room_id,enableCtrlUI:shared?0:1,enableAutoPlayTips:shared&&!room.state.canControl?0:1,danmaku:0,entrance:0,recommend:0} :
+      const params=live ? {cid:media.room_id,enableCtrlUI:shared?0:1,enableAutoPlayTips:1,danmaku:0,entrance:0,recommend:0} :
         {isOutside:"true",bvid:media.bv,p:media.p,t:Math.floor(shared?roomPosition(media):media.sec),high_quality:1,
          danmaku:0,autoplay:media.paused?0:mobileVod?"true":shared?1:0,muted:0};
       // This player treats the presence of muted, including muted=0, as a mute request.
@@ -1077,7 +1085,9 @@
     currentMedia=media;
     currentFrame=ifr;
     ejectedFallbackFrame=null;
-    liveVolume=80;
+    liveVolume=100;
+    liveSoundAt=-Infinity;
+    liveSoundRefused=0;
     if(youtube){
       ifr.addEventListener("load",()=>{
         if(currentFrame===ifr)startYoutubeListening(ifr);
@@ -1331,7 +1341,7 @@
     sendYoutubeCommand(
       currentFrame,
       "setVolume",
-      [ejectVideoMuted ? Math.round((liveVolume || 80) * .15) : (liveVolume || 80)]
+      [ejectVideoMuted ? Math.round((liveVolume || 100) * .15) : (liveVolume || 100)]
     );
     if (room.state.joined && media.type === "vod" && !youtubeIsLive) {
       youtubeAutoSeekAt = Date.now();
@@ -1354,6 +1364,36 @@
     }, { passive: true });
   }
 
+  // The room number of a Bilibili live on the screen, for the tempo detector.
+  window.__biliLiveRoom = () => active && mode === "bili" && currentMedia?.type === "live" &&
+    currentMedia.provider !== "douyu" && currentMedia.provider !== "youtube" ? String(currentMedia.room_id) : "";
+  const roomBiliLive = () => active && mode === "bili" && !!currentFrame?.dataset.roomVideo &&
+    currentMedia?.type === "live" && currentMedia.provider !== "douyu" && currentMedia.provider !== "youtube";
+
+  // Has to run inside a press: the browser decides by that whether sound may start.
+  function activateBiliLiveSound() {
+    liveSoundAt = performance.now();
+    commandBiliLive("play", true);
+    setBilibiliLiveVolume(currentFrame, ejectVideoMuted ? Math.round(liveVolume * .15) : liveVolume);
+    liveNotice = "";
+    updUI();
+  }
+  // Any press will do, unless this browser has shown it wants one on the player.
+  for (const press of ["touchend", "click", "keydown"]) {
+    window.addEventListener(press, () => {
+      if (liveSoundRefused < 2 && !ejectVideoMuted && roomBiliLive() && lacksSound()) activateBiliLiveSound();
+    }, { capture: true, passive: true });
+  }
+
+  // A press on the player itself is only visible here as lost focus. Its own prompt takes
+  // the mute off without always saying so.
+  window.addEventListener("blur", () => setTimeout(() => {
+    if (document.activeElement !== currentFrame || !roomBiliLive() || !lacksSound() || ejectVideoMuted) return;
+    currentFrame.blur();
+    window.focus();
+    setTimeout(() => { if (roomBiliLive() && lacksSound() && !ejectVideoMuted) activateBiliLiveSound(); }, 600);
+  }, 150));
+
   // Loads the player again on this device only, at the room's position or, alone,
   // at the present one. It also retries direct playback after a fallback.
   function reloadVideo() {
@@ -1373,13 +1413,16 @@
   }
   // The press that brought sound back should not also reload the video.
   let soundPress=0;
-  reloadBtn.addEventListener("pointerdown",()=>{if(nativeStage?.silenced)soundPress=performance.now()});
+  reloadBtn.addEventListener("pointerdown",()=>{if(lacksSound())soundPress=performance.now()});
   reloadBtn.addEventListener("click",()=>{
-    if(performance.now()-soundPress>1000)reloadVideo();
+    const forSound=performance.now()-soundPress<1000||lacksSound();
     soundPress=0;
+    if(!forSound)reloadVideo();
+    else if(roomBiliLive()&&lacksSound())activateBiliLiveSound();
+    else if(lacksSound()&&currentMedia?.provider!=="youtube")reloadVideo();
   });
 
-  syncCatchBtn.addEventListener("pointerdown",()=>{if(nativeStage?.silenced)soundPress=performance.now()});
+  syncCatchBtn.addEventListener("pointerdown",()=>{if(nativeStage?.silenced||roomBiliLive()&&lacksSound())soundPress=performance.now()});
   syncCatchBtn.addEventListener("click", () => {
     if(room.state.joined&&!room.state.canControl)return;
     if(performance.now()-soundPress<1000){soundPress=0;return}
@@ -1391,9 +1434,7 @@
         return;
       }
       if(media.type==="live"){
-        for(const action of [{type:"play",value:true},{type:"changeVolume",value:{volume:80}}]){
-          currentFrame?.contentWindow?.postMessage("setPlayer-"+JSON.stringify(action),liveOrigin);
-        }
+        activateBiliLiveSound();
         return;
       }
     }
@@ -1498,10 +1539,37 @@
        typeof event.data!=="string"||!event.data.startsWith("playerOperation-"))return;
     let message;
     try{message=JSON.parse(event.data.slice("playerOperation-".length))}catch{return}
-    if(message?.type==="MutePlay")liveNotice="muted";
+    if(message?.type==="MutePlay"){
+      liveNotice="muted";
+      if(roomBiliLive()&&!liveSoundRefused)showToast("浏览器拦住了声音，点一下屏幕即可恢复");
+    }
     else if(message?.type==="NotAutoPlay")liveNotice="blocked";
     else if(message?.type==="liveStateChange"&&message.value?.status===0)liveNotice="offline";
-    else if(message?.type==="playing"&&liveNotice!=="muted")liveNotice="";
+    else if(message?.type==="paused"&&roomBiliLive()&&performance.now()-liveSoundAt<2500){
+      // The browser stopped the player instead of letting it sound. Picture first:
+      // started again, it falls back to playing silently and says so.
+      liveSoundAt=-Infinity;
+      liveSoundRefused++;
+      liveNotice="blocked";
+      commandBiliLive("play",false);
+      commandBiliLive("play",true);
+      showToast("请点直播画面上的「点击取消静音」");
+    }
+    else if(message?.type==="playing"&&liveNotice!=="muted"){
+      liveNotice="";
+      // The player remembers its volume from other visits, and being thrown out turns it
+      // down. A room hides its controls, so it always starts at full volume there. Alone,
+      // only the player's own 90 is raised, never what somebody chose.
+      const kept=message.value?.volume, frame=currentFrame;
+      if(kept&&!ejectVideoMuted&&(roomBiliLive()?kept.disabled||kept.value!==100:kept.value===90&&!kept.disabled)){
+        // Silenced by the browser looks the same at first; its notice follows shortly.
+        setTimeout(()=>{
+          if(currentFrame!==frame||lacksSound()||ejectVideoMuted)return;
+          liveSoundAt=performance.now();
+          setBilibiliLiveVolume(frame,liveVolume);
+        },600);
+      }
+    }
     else if(message?.type==="volumeChange"&&Number.isFinite(message.value?.value)&&!message.value.disabled){
       if(!ejectVideoMuted)liveVolume=Math.max(0,Math.min(100,message.value.value));
       if(message.value.value>0)liveNotice="";
@@ -1598,11 +1666,11 @@
     return "";
   };
 
+  function commandBiliLive(type, value, frame = currentFrame) {
+    frame?.contentWindow?.postMessage("setPlayer-" + JSON.stringify({ type, value }), liveOrigin);
+  }
   function setBilibiliLiveVolume(frame, volume) {
-    frame.contentWindow?.postMessage(
-      "setPlayer-" + JSON.stringify({ type: "changeVolume", value: { volume } }),
-      liveOrigin
-    );
+    commandBiliLive("changeVolume", { volume }, frame);
   }
 
   window.__setEjectMuteVideo = muted => {

@@ -7,6 +7,7 @@ from ipaddress import ip_address
 from aiohttp import web
 
 from .bilibili import (
+    resolve_bilibili_live_sound,
     resolve_bilibili_live_title,
     resolve_bilibili_room,
     resolve_bilibili_vod,
@@ -20,17 +21,20 @@ LOOKUPS_PER_MINUTE = 60
 MAX_LOOKUP_CLIENTS = 4096
 
 
-async def solo_video_source(request):
-    # For this site's own pages only. Browsers label requests from elsewhere.
-    if request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
-        raise web.HTTPForbidden()
-    return await resolve_bilibili_vod_source(request)
+def own_page(handler):
+    """For this site's own pages only. Browsers label requests from elsewhere."""
+    async def checked(request):
+        if request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+            raise web.HTTPForbidden()
+        return await handler(request)
+    return checked
 
 
 LOOKUP_ROUTES = (
     ("/bilibili/live/{id}", resolve_bilibili_room),
     ("/bilibili/vod/{bvid}/{page}", resolve_bilibili_vod),
-    ("/bilibili/vod/{bvid}/{page}/solo", solo_video_source),
+    ("/bilibili/vod/{bvid}/{page}/solo", own_page(resolve_bilibili_vod_source)),
+    ("/bilibili/live/{id}/sound", own_page(resolve_bilibili_live_sound)),
     ("/bilibili/title/vod/{bvid}", resolve_bilibili_vod_title),
     ("/bilibili/title/live/{id}", resolve_bilibili_live_title),
     ("/douyu/live/{alias}", resolve_douyu_room),

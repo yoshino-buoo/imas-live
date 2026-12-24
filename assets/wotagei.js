@@ -776,7 +776,7 @@ tempo.addEventListener('pointerup', event => {
   if (!tempoDrag || event.pointerId !== tempoDrag.id) return;
   const moved = tempoDrag.moved;
   tempoDrag = null;
-  if (moved) return;
+  if (moved || window.__autoTempo?.tap()) return;
   window.dispatchEvent(new Event('mygo:manualtempo'));
   acceptTap(performance.now());
 });

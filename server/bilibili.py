@@ -346,6 +346,50 @@ async def resolve_bilibili_room(request):
     return web.json_response({"room_id": room_id}, headers={"Cache-Control": "max-age=60"})
 
 
+def _live_playlist(data: object) -> str | None:
+    """The smallest HLS playlist of a broadcast whose segments are MP4."""
+    try:
+        streams = data["playurl_info"]["playurl"]["stream"]
+        codecs = [codec for stream in streams for form in stream["format"] if form["format_name"] == "fmp4"
+                  for codec in form["codec"]]
+        for codec in sorted(codecs, key=lambda codec: codec["current_qn"]):
+            for place in codec["url_info"]:
+                src = place["host"] + codec["base_url"] + place["extra"]
+                url = URL(src)
+                if (
+                    re.fullmatch(r"[\x21-\x7e]+", src) and "\\" not in src
+                    and url.scheme == "https" and url.port == 443 and url.user is None and not url.fragment
+                    and (url.raw_host or "").endswith((".bilivideo.com", ".bilivideo.cn")) and url.path.endswith(".m3u8")
+                ):
+                    return src
+    except (KeyError, TypeError, ValueError):
+        pass
+    return None
+
+
+async def resolve_bilibili_live_sound(request):
+    """Where the page can read a broadcast itself, to find its tempo."""
+    room_id = request.match_info["id"]
+    if not LIVE_ROOM_ID.fullmatch(room_id):
+        raise web.HTTPNotFound()
+    url = LIVE_API_ORIGIN.with_path("/xlive/web-room/v2/index/getRoomPlayInfo")
+    params = {"room_id": room_id, "protocol": "1", "format": "2", "codec": "0", "qn": "80", "platform": "html5", "ptype": "8"}
+    try:
+        async with asyncio.timeout(4):
+            async with request.app[BILIBILI_SESSION].get(
+                url, params=params, headers={"Accept": "application/json"}, allow_redirects=False
+            ) as response:
+                if response.status != 200:
+                    raise web.HTTPBadGateway()
+                payload = json.loads(await _read_limited(response, 64 * 1024))
+    except (ClientError, TimeoutError, ValueError, RecursionError):
+        raise web.HTTPBadGateway() from None
+    src = _live_playlist(payload.get("data")) if isinstance(payload, dict) and payload.get("code") == 0 else None
+    if src is None:
+        raise web.HTTPNotFound()
+    return web.json_response({"src": src}, headers={"Cache-Control": "no-store"})
+
+
 def _clean_title(value: object, limit: int = 120) -> str | None:
     if isinstance(value, str):
         cleaned = " ".join(value.split())

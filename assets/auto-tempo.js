@@ -1,6 +1,7 @@
 // "Automatic BPM": listens to whatever is on the big screen or in the music
 // player and keeps the beat clock on it. Sound is only analysed here, in the
-// page. Players embedded from other sites do not let a page hear them.
+// page. Players embedded from other sites do not let a page hear them. For a
+// Bilibili live, live-sound.js reads the broadcast a second time instead.
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -14,6 +15,52 @@
   let anyRouted = false;
   let on = false, context = null, reader = null, opening = null;
   let source = null, input = null, announced = 0, shown = 0, fresh = 0, lag = 0, warned = false;
+
+  // A live costs data, so it is only heard in turns: until the tempo is clear, then
+  // again now and then in case the song has changed.
+  const TURN = 16, LONGEST = 26, REST = 25;
+  let live = null;
+  function hearLive(room) {
+    if (live?.room === room) {
+      if (!live.sound && performance.now() > live.again) startLive();
+      return;
+    }
+    stopLive();
+    live = {room, sound: null, again: 0, tries: 0};
+    listen(live);
+    startLive();
+  }
+  function startLive() {
+    const mine = live, envelope = new TempoEnvelope(context.sampleRate);
+    let heard = 0;
+    tracker.restart();
+    const rest = seconds => {
+      mine.sound?.stop();
+      mine.sound = null;
+      mine.again = performance.now() + seconds * 1000;
+    };
+    mine.sound = window.__liveSound.follow(mine.room, context, samples => {
+      if (live !== mine || !on) return;
+      mine.tries = 0;
+      heard += samples.length / context.sampleRate;
+      const values = [];
+      envelope.push(samples, (...frame) => values.push(...frame));
+      // Second by second, as sound from a player would arrive.
+      for (let i = 0; i < values.length; i += 3 * TempoTracker.RATE) hear(values.slice(i, i + 3 * TempoTracker.RATE));
+      // Something else than the known tempo may be a new song: hear it out.
+      const doubt = !tracker.bpm || tracker.votes && Math.abs(tracker.vote / tracker.bpm - 1) > .03;
+      if (heard > (doubt ? LONGEST : TURN)) rest(tracker.bpm ? REST : 10);
+    }, () => {
+      if (live !== mine) return;
+      if (++mine.tries < 3) rest(4);
+      else { rest(60); unheard(); }
+    });
+  }
+  function stopLive() {
+    live?.sound?.stop();
+    if (live && source === live) { source = null; }
+    live = null;
+  }
 
   const embedded = () => !!screen.querySelector('iframe');
   function find() {
@@ -55,7 +102,7 @@
     if (target === source) return;
     if (input) try { input.disconnect(reader); } catch {}
     source = target;
-    input = target ? route(target) : null;
+    input = target && target !== live ? route(target) : null;
     input?.connect(reader);
     begin();
   }
@@ -71,7 +118,9 @@
     fresh = 0;
     const found = tracker.step();
     if (!found) return;
-    window.__followBeat(found.bpm, found.sure ? time + lag + (context.outputLatency || context.baseLatency || 0) - found.ago : undefined);
+    // The broadcast read here runs ahead of or behind the player by an unknown time, so it
+    // tells how fast the song is but not when a beat falls.
+    window.__followBeat(found.bpm, found.sure && time !== undefined ? time + lag + (context.outputLatency || context.baseLatency || 0) - found.ago : undefined);
     if (found.changed) announce();
     else if (Math.abs(tracker.bpm - shown) > .15) paint();
   }
@@ -84,13 +133,17 @@
     window.__toast(L('识别到 ', '検出：') + bpm + ' BPM');
   }
 
+  // The reader runs all the time and reports silence when nothing is connected to it,
+  // which must not mix with a live.
+  const read = (values, time) => { if (input) hear(values, time); };
+
   async function open() {
     const made = new (window.AudioContext || window.webkitAudioContext)();
     let node;
     if (made.audioWorklet) {
       await made.audioWorklet.addModule(CORE);
       node = new AudioWorkletNode(made, 'tempo-envelope');
-      node.port.onmessage = ({data}) => hear(data.values, data.time);
+      node.port.onmessage = ({data}) => read(data.values, data.time);
     } else {
       // Plain http pages other than localhost have no audio worklets.
       const envelope = new TempoEnvelope(made.sampleRate);
@@ -98,7 +151,7 @@
       node.onaudioprocess = event => {
         const values = [];
         envelope.push(event.inputBuffer.getChannelData(0), (...frame) => values.push(...frame));
-        hear(values, made.currentTime);
+        read(values, made.currentTime);
       };
     }
     // Silent, but a node must lead somewhere to be run.
@@ -116,13 +169,20 @@
       return;
     }
     if (context.state !== 'running') { context.resume().catch(() => {}); return; }
-    const target = find();
+    const target = find(), room = target ? '' : window.__biliLiveRoom?.() || '';
+    if (room) { hearLive(room); return; }
+    stopLive();
     listen(target);
     if (target || !embedded()) warned = false;
-    else if (!warned) {
-      warned = true;
-      window.__toast(L('这个来源的声音无法读取，请改用「捕获标签页」并共享声音', 'この動画の音声は読み取れません。「タブ・ウィンドウを共有」で音声も共有してください'));
-    }
+    else unheard();
+  }
+  function unheard() {
+    if (warned) return;
+    warned = true;
+    // Sharing a tab needs a computer and a secure page, and is not offered in rooms.
+    const share = navigator.mediaDevices?.getDisplayMedia && !window.RoomMedia?.state.joined;
+    window.__toast(share ? L('这个来源的声音无法读取，请改用「捕获标签页」并共享声音', 'この動画の音声は読み取れません。「タブ・ウィンドウを共有」で音声も共有してください')
+      : L('这个来源的声音无法读取，请跟着音乐连点 BPM 来测速', 'この動画の音声は読み取れません。音楽に合わせてBPMを連打してください'));
   }
   setInterval(check, 500);
   // A routed player is silent while its context is suspended.
@@ -150,6 +210,7 @@
     warned = false;
     if (on) check();
     else if (context) {
+      stopLive();
       listen(null);
       if (!anyRouted) context.suspend().catch(() => {});
     }
@@ -159,13 +220,21 @@
   button.addEventListener('click', () => {
     set(!on);
     if (!on) window.__toast(L('自动识别 BPM 已关闭', 'BPMの自動検出を終了しました'));
-    else if (!embedded() || find()) window.__toast(find() ? L('正在听，约 10 秒后识别出 BPM', '聞き取り中です。約10秒でBPMを検出します') : L('自动识别已开启：播放视频或音乐后开始', '自動検出オン：動画や音楽の再生後に始まります'));
+    else if (!embedded() || find() || window.__biliLiveRoom?.()) window.__toast(find() || window.__biliLiveRoom?.() ? L('正在听，约 10 秒后识别出 BPM', '聞き取り中です。約10秒でBPMを検出します') : L('自动识别已开启：播放视频或音乐后开始', '自動検出オン：動画や音楽の再生後に始まります'));
   });
   octave.addEventListener('click', () => {
     tracker.flip();
     window.__followBeat(tracker.bpm);
     announce();
   });
+  // Only the speed of a live is known. One tap on the BPM says where its beat falls,
+  // and is not a change of tempo.
+  function tap() {
+    if (!on || !live || !tracker.bpm) return false;
+    window.__resetBeat?.();
+    window.__toast(L('拍点已对准', '拍を合わせました'));
+    return true;
+  }
   // A tempo set by hand wins.
   function manual() {
     if (!on) return;
@@ -177,7 +246,7 @@
   window.addEventListener('langchange', paint);
   window.__autoTempo = {
     get label() { return !on ? undefined : !source ? L('待识别', '検出待ち') : shown ? shown.toFixed(1) + ' BPM' : L('识别中…', '検出中…'); },
-    get on() { return on; }, get bpm() { return tracker.bpm; }, get listening() { return !!source; }, set};
+    get on() { return on; }, get bpm() { return tracker.bpm; }, get listening() { return !!source; }, set, tap};
   try { on = localStorage.getItem(KEY) === '1'; } catch {}
   paint();
 })();

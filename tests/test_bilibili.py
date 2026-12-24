@@ -60,6 +60,20 @@ class BilibiliLiveResolverTests(unittest.IsolatedAsyncioTestCase):
                 return web.json_response({"code": 1, "message": "not found"})
             return web.json_response({"code": 0, "data": {"room_id": 9567001, "title": "  MyGO!!!!! 特別生放送  "}})
 
+        async def play_info(request):
+            place = {"host": "https://d1.bilivideo.com", "extra": "sign=1"}
+            other = {"host": "https://example.com", "extra": "sign=1"}
+            room = request.query.get("room_id")
+            if room == "9567002":
+                return web.json_response({"code": 0, "data": {"playurl_info": None}})
+            def form(name, quality, path, *places):
+                return {"format_name": name, "codec": [{"current_qn": quality, "base_url": path, "url_info": list(places)}]}
+            return web.json_response({"code": 0, "data": {"playurl_info": {"playurl": {"stream": [
+                {"format": [form("flv", 80, "/live.flv?", place)]},
+                {"format": [form("ts", 80, "/ts.m3u8?", place), form("fmp4", 250, "/big/index.m3u8?", place),
+                            form("fmp4", 150, "/small/index.m3u8?", other, place)]},
+            ]}}}})
+
         async def vod_view(request):
             if request.query.get("bvid") != "BV1xx411c7mD":
                 return web.json_response({"code": -404, "message": "nothing found"})
@@ -77,6 +91,7 @@ class BilibiliLiveResolverTests(unittest.IsolatedAsyncioTestCase):
         provider = web.Application()
         provider.router.add_get("/room/v1/Room/room_init", room_init)
         provider.router.add_get("/room/v1/Room/get_info", room_info)
+        provider.router.add_get("/xlive/web-room/v2/index/getRoomPlayInfo", play_info)
         provider.router.add_get("/x/web-interface/view", vod_view)
         provider.router.add_get("/{id}", serve_event)
         upstream = TestServer(provider)
@@ -135,6 +150,18 @@ class BilibiliLiveResolverTests(unittest.IsolatedAsyncioTestCase):
 
         async with self.client.get("/bilibili/title/live/9999999") as response:
             self.assertEqual(response.status, 404)
+
+    async def test_live_sound_uses_the_smallest_stream_on_a_known_host(self):
+        async with self.client.get("/bilibili/live/9567001/sound") as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            self.assertEqual(await response.json(), {"src": "https://d1.bilivideo.com/small/index.m3u8?sign=1"})
+        for room, headers, status in (
+            ("9567002", {}, 404), ("0", {}, 404), ("9567001", {"Sec-Fetch-Site": "cross-site"}, 403),
+        ):
+            with self.subTest(room=room, headers=headers):
+                async with self.client.get(f"/bilibili/live/{room}/sound", headers=headers) as response:
+                    self.assertEqual(response.status, status)
 
 class BilibiliVodResolverTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
