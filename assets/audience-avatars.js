@@ -209,7 +209,7 @@ window.createAudienceAvatars = function (T, cast, options) {
     shadows.setMatrixAt(used-1,shadow.matrix);
   }
 
-  function materialFor(src, part, morph) {
+  function materialFor(src, part, morph, outline) {
     const mat = new T.MeshBasicMaterial({
       map:src.map, side:src.side, transparent:src.transparent,
       depthWrite:src.depthWrite, alphaTest:src.alphaTest
@@ -218,14 +218,17 @@ window.createAudienceAvatars = function (T, cast, options) {
     if (morph) mat.defines = {...mat.defines, AUDIENCE_EXPRESSION:1};
     if (/^eye/i.test(part)) mat.defines = {...mat.defines, AUDIENCE_EYES:1};
     if (!/^body/i.test(part)) mat.defines = {...mat.defines, AUDIENCE_HEAD:1};
-    // Share the stage's painted shadow map and cel thresholds without
+    if (outline) {
+      mat.defines = {...mat.defines, AUDIENCE_OUTLINE:1};
+      mat.side = T.BackSide;
+    }
+    // Share the stage's painted shadow map without
     // modifying its material or creating duplicate textures for each row.
     const native = {uniforms:{},fragmentShader:''};
     src.onBeforeCompile(native);
     const tone = native.uniforms;
     mat.onBeforeCompile = program => {
       program.uniforms.inkTone = tone.inkTone || {value:src.map};
-      program.uniforms.celInfo = tone.celInfo || {value:new T.Vector4(-.3,.03,.3,.85)};
       program.uniforms.skinTint = tone.skinTint || {value:1};
       program.uniforms.house = {value:wash};
       program.uniforms.audienceBones = {value:palette};
@@ -275,14 +278,25 @@ window.createAudienceAvatars = function (T, cast, options) {
         fanNormal = n;
         fanPosition = transformed;
         fanLevel = fanInfo.y;
-        mat4 sticks = jointAt(${joints.length}.0);
-        fanSpill = stickSpill(sticks[0],sticks[1].rgb,n,transformed)
-                 + stickSpill(sticks[2],sticks[3].rgb,n,transformed);
+        #ifndef AUDIENCE_OUTLINE
+          mat4 sticks = jointAt(${joints.length}.0);
+          fanSpill = stickSpill(sticks[0],sticks[1].rgb,n,transformed)
+                   + stickSpill(sticks[2],sticks[3].rgb,n,transformed);
+        #endif
+      `);
+      // A line about one pixel wide at 800 lines, at any distance or zoom.
+      program.vertexShader = program.vertexShader.replace('#include <project_vertex>', `
+        #include <project_vertex>
+        #ifdef AUDIENCE_OUTLINE
+          vec2 out2 = (mat3(viewMatrix)*fanNormal).xy*vec2(projectionMatrix[0][0]/projectionMatrix[1][1],1.);
+          gl_Position.xy += out2*.0026*min(gl_Position.w,4.);
+          gl_Position.z += .0006*gl_Position.w;
+        #endif
       `);
       program.fragmentShader = `
         varying vec3 fanPosition, fanNormal, fanSpill;
         varying float fanLevel;
-        uniform vec4 house, celInfo;
+        uniform vec4 house;
         uniform sampler2D inkTone;
         uniform float skinTint;
       ` + program.fragmentShader.replace('#include <envmap_fragment>', `
@@ -293,26 +307,29 @@ window.createAudienceAvatars = function (T, cast, options) {
           #ifdef DOUBLE_SIDED
             if (!gl_FrontFacing) n = -n;
           #endif
-          // Keep the stage-facing key, with soft fill from the house
-          // behind the audience. Shade the actual pixel, not triangle corners.
-          vec3 view = normalize(cameraPosition-fanPosition);
-          vec3 keyDir = normalize(vec3(-.28-.075*fanPosition.x,.64,-1.));
-          float nl = dot(n,keyDir);
-          float key = smoothstep(-.35,.38,nl);
-          float shade = smoothstep(celInfo.x-.07,celInfo.y+.09,nl);
-          vec3 low = texture2D(inkTone,vUv).rgb;
-          vec3 base = mix(outgoingLight,low,(1.-shade)*.55*skinTint);
           float frontRow = 1.-smoothstep(.65,7.,fanPosition.z);
           float top = smoothstep(.07,1.8,fanPosition.y);
-          float level = (.76+.24*frontRow)*(.80+.20*top)*fanLevel;
-          vec3 fill = vec3(.46,.49,.57)*(.77+.23*house.x);
-          vec3 light = fill + vec3(.29,.30,.31)*key*house.y;
-          float wing = smoothstep(-4.,4.,fanPosition.x);
-          vec3 tint = mix(vec3(.42,.78,1.),vec3(.74,.62,1.),wing);
-          float edge = 1.-clamp(abs(dot(n,view)),0.,1.);
-          vec3 rim = tint * edge*edge * (.045+.11*max(nl,0.)+.055*max(n.y,0.))*house.z;
-          vec3 spill = fanSpill/(vec3(1.)+1.35*fanSpill);
-          outgoingLight = min(vec3(.98),(base*light+rim)*level + spill*(base*.38+.13));
+          float level = (.76+.24*frontRow)*(.86+.14*top)*fanLevel;
+          #ifdef AUDIENCE_OUTLINE
+            outgoingLight = vec3(.25,.16,.11)*level;
+          #else
+            // Drawn like the characters' own game: the light hangs beside the
+            // camera, so any side shows the painted colours, and one narrow
+            // step leads to the shade colour near the outline. Volume comes
+            // from the painting. Soft gradients or shine would look like plastic.
+            // Work in camera space: three.js leaves cameraPosition at zero here.
+            vec3 seen = mat3(viewMatrix)*n;
+            vec3 eye = -normalize((viewMatrix*vec4(fanPosition,1.)).xyz);
+            float shade = clamp((dot(seen,vec3(.268,.358,.894))-.25)*5.,0.,1.);
+            vec3 base = mix(outgoingLight,texture2D(inkTone,vUv).rgb,(1.-shade)*skinTint);
+            vec3 light = vec3(.89,.865,.88)*(.85+.15*house.x);
+            float edge = 1.-abs(dot(seen,eye));
+            float wing = smoothstep(-4.,4.,fanPosition.x);
+            vec3 tint = mix(vec3(.62,.84,1.),vec3(.88,.76,1.),wing);
+            vec3 rim = tint*edge*edge*edge*edge*clamp(dot(seen,vec3(.268,.358,.894))*2.-.2,0.,1.)*.75*house.z;
+            vec3 spill = fanSpill/(vec3(1.)+1.35*fanSpill);
+            outgoingLight = min(vec3(.98),(base*light+rim)*level + spill*(base*.42+.03));
+          #endif
         `);
     };
     return mat;
@@ -325,7 +342,7 @@ window.createAudienceAvatars = function (T, cast, options) {
     for (const name of joints) rest[name] = V().setFromMatrixPosition(c.byName[name].matrixWorld);
     const info = new T.InstancedBufferAttribute(new Float32Array(rows*4),4);
     info.setUsage(T.DynamicDrawUsage);
-    const meshes = c.skins.map(skin => {
+    const meshes = c.skins.flatMap(skin => {
       const src = skin.geometry, attr = src.attributes;
       const g = new T.InstancedBufferGeometry();
       for (const key of ['position','normal','uv']) g.setAttribute(key, attr[key]);
@@ -349,11 +366,17 @@ window.createAudienceAvatars = function (T, cast, options) {
           g.setAttribute(key,new T.BufferAttribute(delta,3));
         }
       }
-      const mesh = new T.Mesh(g, materialFor(skin.material,skin.name,!!face));
-      mesh.name = id+' · '+skin.name;
-      mesh.frustumCulled = false;
-      root.add(mesh);
-      return mesh;
+      // Solid parts are drawn once more, inside out and slightly larger, as an outline.
+      const solid = personal && !skin.material.alphaTest && !skin.material.transparent;
+      return (solid ? [false,true] : [false]).map(outline => {
+        const mesh = new T.Mesh(g, materialFor(skin.material,skin.name,!!face,outline));
+        mesh.name = id+' · '+skin.name+(outline ? ' · outline' : '');
+        mesh.frustumCulled = false;
+        // Last, so everything the body covers is skipped by the depth test.
+        if (outline) mesh.renderOrder = 1;
+        root.add(mesh);
+        return mesh;
+      });
     });
     // Pivot of the neck in bind space. The original five share one height.
     return {rest, info, meshes, count:0, neck:c.neck || V(0,1.259,-.012), scale:c.scale || 1, grip:c.grip};

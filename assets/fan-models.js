@@ -59,7 +59,6 @@
       // createAudienceAvatars reads the painted shadow map through this hook.
       material.onBeforeCompile = program => {
         program.uniforms.inkTone = {value:shade};
-        program.uniforms.celInfo = {value:new T.Vector4(-.1, .05, .3, .85)};
         program.uniforms.skinTint = {value:1};
       };
       const skin = {name:part.name, geometry, material, skeleton:{bones}};
