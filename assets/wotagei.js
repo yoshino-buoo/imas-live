@@ -36,9 +36,7 @@ const CALL_POSES = {
   },
 };
 
-const toggle = document.querySelector('#wotageiToggle');
 const actions = document.querySelector('#wotageiActions');
-const more = document.querySelector('#wotageiMore');
 const stopBtn = document.querySelector('#wotageiStop');
 const extras = document.querySelector('#wotageiExtras');
 const oad = document.querySelector('#wotageiOad');
@@ -157,12 +155,6 @@ function updateActions() {
     button.setAttribute('aria-pressed', String(active?.id === id));
     button.classList.toggle('queued', queued === id);
   }
-  toggle.textContent = ja ? 'ヲタ芸' : '地下艺';
-  actions.setAttribute('aria-label', toggle.textContent);
-  const extraLabel = ja ? 'その他のヲタ芸' : '更多地下艺';
-  more.setAttribute('aria-label', extraLabel);
-  more.title = extraLabel;
-  extras.setAttribute('aria-label', extraLabel);
   const hintText = ja ? '拍に合わせて BPM ボタンを3回以上タップするとテンポを測定できます。左右にドラッグして調整できます。' : '跟着节拍点 BPM 按钮（至少三下）测速，或按住左右滑动直接调速。';
   if (hint.textContent !== hintText) hint.textContent = hintText;
   tempo.title = ja ? 'タップで BPM 測定、左右ドラッグで調整' : '点按打拍测 BPM，按住左右滑动调速';
@@ -256,12 +248,6 @@ function addExtraButtons(motions) {
     button.textContent = name(id) || motion.label;
     extras.append(button);
   }
-  more.hidden = !extras.childElementCount;
-}
-
-function showExtras(open) {
-  extras.hidden = !open;
-  more.setAttribute('aria-expanded', String(open));
 }
 
 async function loadPoses() {
@@ -744,7 +730,6 @@ function stopTechnique() {
   updateActions();
 }
 
-more.addEventListener('click', () => showExtras(extras.hidden));
 stopBtn?.addEventListener('click', stopTechnique);
 let oadSlice = 0;
 oad?.addEventListener('click', () => {
@@ -753,12 +738,6 @@ oad?.addEventListener('click', () => {
   lastTechniqueTap = { id: null, at: 0 };
   if (active && !OAD_IDS.includes(active.id)) interruptTechnique(id);
   else selectTechnique(id);
-});
-toggle.addEventListener('click', () => {
-  actions.hidden = !actions.hidden;
-  toggle.setAttribute('aria-expanded', String(!actions.hidden));
-  if (actions.hidden) showExtras(false);
-  else ensurePoses();
 });
 // Tap the BPM label to measure by hand; press and drag sideways to adjust it.
 let tempoDrag = null;

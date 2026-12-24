@@ -69,7 +69,7 @@ try {
 
   await send('Runtime.enable');
   for (let i = 0; i < 40; i++) {
-    const ready = await evaluate(`!!window.__scene && !!window.mygoWotagei && !!document.querySelector('#wotageiToggle')`);
+    const ready = await evaluate(`!!window.__scene && !!window.mygoWotagei && !!window.__dock`);
     if (ready) break;
     await sleep(250);
   }
@@ -85,7 +85,7 @@ try {
     console.log(label, actual);
     assert.equal(actual.status, status);
   };
-  await evaluate(`document.querySelector('#wotageiToggle').click()`);
+  await evaluate(`window.__dock.openTechniques()`);
   await sleep(300);
   await check('menu open:', '');
 

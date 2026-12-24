@@ -1037,85 +1037,6 @@ html:lang(ja) #memMap:after { content: "客席"; }
   z-index: 5;
   touch-action: none;
 }
-#chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: center;
-}
-#chips button {
-  min-height: 36px;
-  padding: 6px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: #0e0a1a9e;
-  font-size: 12px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  touch-action: none;
-  white-space: nowrap;
-}
-#chips button.hold {
-  border-color: var(--hot);
-}
-#chips button.on {
-  background: var(--ok);
-  color: #10140a;
-  border-color: #fff;
-}
-#chips kbd {
-  font: inherit;
-  font-size: 10px;
-  color: var(--mute);
-}
-#chips button.on kbd {
-  color: inherit;
-}
-#cWave b,
-#cBack b,
-#cPenL b,
-#cPenR b {
-  font-weight: 700;
-  color: var(--cy);
-}
-#cWave i,
-#cBack i,
-#cPenL i,
-#cPenR i {
-  font-style: normal;
-  color: var(--mute);
-}
-#chips button.on b,
-#chips button.on i {
-  color: inherit;
-}
-#chips button.uo {
-  background: #ff6a00;
-  color: #fff;
-  border-color: #ffd27a;
-  box-shadow: 0 0 12px #ff6a0099;
-}
-#chips button.uo b,
-#chips button.uo i,
-#chips button.uo kbd {
-  color: inherit;
-}
-#chips button.pk {
-  background: linear-gradient(135deg, #ff6a00, #ffd24a);
-  color: #1a0900;
-  border-color: #fff2b2;
-  box-shadow:
-    0 0 18px #ff8800dd,
-    0 0 28px #ffcc3388;
-}
-#chips button.pk b,
-#chips button.pk i,
-#chips button.pk kbd {
-  color: inherit;
-}
-#oshiDot,
 #penColDot {
   width: 11px;
   height: 11px;
@@ -1257,65 +1178,6 @@ body.hud2 #penColPop {
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.7);
 }
-#oshiName {
-  font-weight: 700;
-  max-width: 8em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#big {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1.35fr 1fr;
-  gap: 8px;
-  align-items: stretch;
-}
-#big .sideCol {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-#big button {
-  height: 44px;
-  border-radius: 12px;
-  border: 2px solid var(--line);
-  background: #0e0a1a8c;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  touch-action: none;
-}
-#big .sideCol button {
-  flex-direction: row;
-  gap: 5px;
-  padding: 0 6px;
-}
-#big .sideCol button b {
-  font-size: 15px;
-}
-#big #bJ {
-  height: auto;
-  min-height: 94px;
-  border-radius: 16px;
-}
-#big button b {
-  font-family: var(--disp);
-  font-weight: 400;
-  font-size: 20px;
-  letter-spacing: 0.04em;
-}
-#big button span {
-  font-size: 11px;
-  color: var(--mute);
-  font-weight: 700;
-}
-#big #bJ {
-  border-color: var(--hot);
-  position: relative;
-  overflow: hidden;
-}
 #jg {
   position: absolute;
   left: 0;
@@ -1325,98 +1187,8 @@ body.hud2 #penColPop {
   background: linear-gradient(90deg, var(--cy), var(--ok));
   pointer-events: none;
 }
-#big #bJ.lock {
-  background: var(--ok);
-  color: #10140a;
-  border-color: #fff;
-}
-#big #bJ.lock span,
-#big #bJ.lock em {
-  color: inherit;
-}
-#big #bJ.lock #jg {
-  background: #10140a;
-}
 #jg.pre {
   background: var(--hot);
-}
-#ig {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 10px);
-  transform: translate(-50%);
-  width: 92px;
-  height: 300px;
-  display: none;
-  pointer-events: none;
-  z-index: 3;
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-  background: linear-gradient(to top, #fff3 80%, #ff28286b 80%);
-}
-#ig.show {
-  display: block;
-}
-#ig.q {
-  opacity: 0.6;
-}
-#igF {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to top, #3df2ff, #ff3d8b 40%, #ff8a1a 70%, #ff1a1a 86%, red);
-  clip-path: inset(100% 0 0 0);
-}
-#igLine {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 80%;
-  height: 3px;
-  background: #fff;
-}
-#big button.on {
-  background: var(--hot);
-  border-color: #fff;
-}
-#big #bL.on,
-#big #bR.on {
-  background: var(--cy);
-  color: #06121a;
-}
-#big #bUL.up,
-#big #bUR.up {
-  background: var(--ok);
-  color: #10140a;
-  border-color: #fff;
-  transform: translateY(-4px);
-}
-#big #bJ.tate {
-  background: var(--cy);
-  color: #06121a;
-  border-color: #fff;
-}
-#big #bJ.tate span,
-#big #bJ.tate em {
-  color: inherit;
-}
-#big #bL.glock,
-#big #bR.glock {
-  background: var(--hot);
-  border-color: #fff;
-  box-shadow: 0 0 0 3px #ffffff59 inset;
-}
-#big em {
-  font-style: normal;
-  font-size: 10px;
-  line-height: 1.2;
-  color: var(--mute);
-  font-weight: 700;
-  white-space: nowrap;
-}
-#big button.on span,
-#big button.up span,
-#big button.up em,
-#big button.on em {
-  color: inherit;
 }
 #pad button {
   transition: opacity 0.12s;
@@ -1439,29 +1211,6 @@ body.hud2 #pad button.off {
   #pad {
     max-width: 620px;
     margin: 0 auto;
-  }
-  #big button {
-    height: 38px;
-  }
-  #big #bJ {
-    min-height: 82px;
-  }
-  #big em {
-    display: none;
-  }
-}
-@media (pointer: coarse) {
-  #big button span,
-  #chips kbd {
-    display: none;
-  }
-}
-@media (max-height: 420px) {
-  #big button {
-    height: 32px;
-  }
-  #big #bJ {
-    min-height: 70px;
   }
 }
 #bgmBtn.playing {
@@ -1923,24 +1672,6 @@ body.hud2 #chatBox {
 body.hud2 #vidPanel {
   display: none;
 }
-#cUo {
-  position: relative;
-  overflow: hidden;
-}
-#cUo.on {
-  background: #ff6a00d9;
-  color: #fff;
-  border-color: #ffd27a;
-  box-shadow: 0 0 14px #ff6a00aa;
-}
-#cUo.on kbd {
-  color: inherit;
-}
-#cUoAct.on {
-  background: rgba(255, 112, 20, 0.26);
-  border-color: #ff9442;
-  color: #ffe6c8;
-}
 #uoMeter {
   height: 7px;
   border-radius: 999px;
@@ -1958,41 +1689,6 @@ body.hud2 #vidPanel {
   font-size: 12px;
   color: #ffd9ad;
   font-variant-numeric: tabular-nums;
-}
-#ugBar {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 3px;
-  width: 0;
-  background: linear-gradient(90deg, #ffd24a, #ff5100);
-  pointer-events: none;
-}
-#cKata {
-  position: relative;
-  overflow: hidden;
-}
-#kgBar {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 3px;
-  width: 0;
-  background: linear-gradient(90deg, var(--cy), var(--ok));
-  pointer-events: none;
-}
-#cPress {
-  position: relative;
-  overflow: hidden;
-}
-#pgBar {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 3px;
-  width: 0;
-  background: linear-gradient(90deg, var(--cy), var(--hot));
-  pointer-events: none;
 }
 
 html:lang(ja) {

@@ -256,7 +256,7 @@ async function inspect(){
   await seek(81);assert(!await raised());
   await seek(77.1);assert.equal(await fist.getAttribute('aria-pressed'),'false');
   await p.setViewportSize({width:390,height:844});await step();
-  const box=await fist.boundingBox(),chips=await p.locator('#chips').boundingBox();
+  const box=await fist.boundingBox(),chips=await p.locator('#dock').boundingBox();
   assert(box.y>0&&box.x>=0&&box.x+box.width<=390&&box.y+box.height<chips.y);
   await shot('fist-mobile');
   await p.setViewportSize({width:1320,height:790});await p.click('#liveMode');await assertMode(true);
@@ -319,8 +319,8 @@ async function inspect(){
   await p.click('#normalMode');await step();
   assert(await p.evaluate(()=>!mayo.performing&&document.body.scrollWidth<=390));
   await p.setViewportSize({width:1300,height:770});
-  await p.click('#actionConfigBtn');await p.waitForSelector('#actionConfigDialog[open]');
-  await p.keyboard.press('Escape');await p.waitForSelector('#actionConfigDialog',{state:'hidden'});
+  await p.evaluate(() => window.__shortcuts.open());await p.waitForSelector('#shortcutDialog[open]');
+  await p.keyboard.press('Escape');await p.waitForSelector('#shortcutDialog',{state:'hidden'});
   await p.click('#setBtn');await p.click('#panel .tab[data-tab="mem"]');
   await p.click('#memDec');await p.waitForFunction(()=>!mayo.active);
   assert.equal(await p.textContent('#memNV'),'4');

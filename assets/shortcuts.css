@@ -1,0 +1,39 @@
+/* Keyboard shortcut settings. Colours come from ui.css. */
+#shortcutDialog{
+  box-sizing:border-box;width:min(520px,calc(100vw - 24px));height:min(620px,calc(100dvh - 24px));max-width:none;max-height:none;padding:0;overflow:hidden;
+  border:1px solid var(--line);border-radius:var(--r-l);background:var(--solid);color:var(--text);box-shadow:0 24px 80px rgba(0,0,0,.6);user-select:none;-webkit-user-select:none
+}
+#shortcutDialog[open]{display:flex;flex-direction:column}
+#shortcutDialog [hidden]{display:none}
+#shortcutDialog::backdrop{background:rgba(3,5,14,.6)}
+#shortcutDialog :is(button,input){font:inherit;color:inherit}
+#shortcutDialog button{border:1px solid transparent;border-radius:999px;background:var(--fill);font-size:13px;font-weight:600;cursor:pointer;touch-action:manipulation}
+#shortcutDialog button:focus-visible{outline:2px solid var(--cy);outline-offset:1px}
+#shortcutDialog header{display:flex;align-items:center;gap:8px;padding:16px 18px 12px}
+#shortcutDialog h2{flex:1;margin:0;font-size:18px;white-space:nowrap}
+#shortcutDialog header button{height:34px;padding:0 14px}
+#shortcutDialog #shortcutReset{background:none;color:var(--mute)}
+#shortcutDialog #shortcutSave{background:var(--hot);color:#fff}
+#shortcutSearch{height:38px;margin:0 18px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:rgba(0,0,0,.25);outline:none}
+#shortcutSearch:focus{border-color:var(--cy)}
+#shortcutTabs{display:flex;flex:none;gap:4px;padding:10px 18px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}
+#shortcutTabs button{flex:none;height:30px;padding:0 11px;background:none;color:var(--mute)}
+#shortcutTabs button[aria-pressed=true]{background:var(--fill-2);color:var(--text)}
+#shortcutList{flex:1;min-height:0;padding:4px 18px 14px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y}
+.scRow{display:flex;align-items:center;gap:12px;min-height:44px;border-bottom:1px solid var(--line);font-size:14px}
+.scRow span{flex:1;min-width:0}
+#shortcutDialog .scKey{min-width:56px;height:30px;padding:0 12px;border-radius:9px;border-color:var(--line)}
+#shortcutDialog .scKey.unset{background:none;color:var(--mute)}
+#shortcutDialog .scKey.listening{border-color:var(--cy);color:var(--cy)}
+#shortcutStatus{position:absolute;left:50%;bottom:16px;max-width:calc(100% - 36px);padding:9px 16px;transform:translateX(-50%);border-radius:999px;background:#eef0f7;color:#161722;font-size:13px;white-space:nowrap}
+#shortcutKeys{display:flex;flex:none;flex-wrap:wrap;justify-content:center;gap:5px;max-height:40%;padding:10px 12px calc(10px + env(safe-area-inset-bottom));overflow-y:auto;border-top:1px solid var(--line)}
+#shortcutKeys button{width:36px;height:36px;border-radius:9px}
+#shortcutKeys button.wide{width:auto;padding:0 14px}
+#shortcutKeys button:disabled{opacity:.3}
+#shortcutDialog:has(#shortcutKeys:not([hidden])) #shortcutStatus{top:12px;bottom:auto}
+@media(max-width:560px){
+  #shortcutSearch{font-size:16px}
+  #shortcutDialog header{gap:6px;padding:14px 14px 10px}
+  #shortcutDialog h2{font-size:16px}
+  #shortcutDialog header button{padding:0 11px}
+}

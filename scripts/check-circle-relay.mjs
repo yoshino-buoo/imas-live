@@ -107,7 +107,6 @@ const legsFollowWall = `rig => rig.circlePose?.wall && rig.limbs.every((limb, in
   const [x, y, z] = rig.circlePose.points[10 + index];
   return Math.hypot(x - limb.T.x, y - limb.T.y, z - limb.T.z) < .001;
 })`;
-const openWotageiMenu = "document.querySelector('#wotageiToggle').click()";
 
 const state = `(() => ({
   inRoom: !!window.__inRoom?.(),
@@ -128,7 +127,7 @@ async function checkSolo() {
   const tapWall = "document.querySelector('#wotageiWall').click()";
   await page.until('!!window.mygoWotagei && !!window.__scene');
   await page.evaluate("document.querySelector('#snEnterBtn')?.click(); document.querySelector('#heroSkip')?.click(); document.querySelector('#tutSkip')?.click()");
-  await page.evaluate(`${openWotageiMenu}; ${tapCircle}`);
+  await page.evaluate(`${tapCircle}`);
   await page.until('window.__session.active');
   assert(await page.evaluate("document.querySelector('#wotageiWall').disabled"), 'one person cannot start a wall');
   const malformed = await page.evaluate(`CrowdMoves.deathwall.assign([
@@ -440,7 +439,7 @@ async function checkLegacyRelay() {
     document.querySelector('#roomMake').click();
   })()`);
   await page.until('!!window.__inRoom?.()');
-  await page.evaluate(`${openWotageiMenu}; ${tapCircle}`);
+  await page.evaluate(`${tapCircle}`);
   await page.until('!!window.legacyRound?.id && window.__session.active');
   assert(await page.evaluate("document.querySelector('#wotageiWall').hidden"),
     'an old relay can open a circle without exposing unsupported wall controls');
@@ -479,8 +478,8 @@ async function checkRoom() {
   // Both open a circle at the same moment: the relay must keep exactly one.
   await host.until("!!document.querySelector('#wotageiCircle')");
   await Promise.all([
-    host.evaluate(`${openWotageiMenu}; ${tapCircle}`),
-    guest.evaluate(`${openWotageiMenu}; ${tapCircle}`),
+    host.evaluate(`${tapCircle}`),
+    guest.evaluate(`${tapCircle}`),
   ]);
   await sleep(1500);
   const hostAfterOpen = await host.evaluate(state);

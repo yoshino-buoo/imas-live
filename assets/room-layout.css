@@ -349,11 +349,6 @@ body.hud2 #biliStage.on:not(.projected) ~ #stageRetry {
 #roomNoticeCount.warn {
   color: var(--hot);
 }
-#cPhoto.on {
-  background: #ffe169;
-  color: #171205;
-  border-color: #fff;
-}
 #pkBlurFx {
   position: fixed;
   inset: 0;

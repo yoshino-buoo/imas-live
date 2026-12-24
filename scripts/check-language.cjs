@@ -10,7 +10,7 @@ const app = process.argv.includes('--chrome') ? 'Google Chrome' : 'Microsoft Edg
 async function visit(page, suffix = '') {
   await page.goto(new URL(suffix, url).href, {waitUntil: 'domcontentloaded'});
   if (await page.isVisible('#snCloseX')) await page.click('#snCloseX');
-  await page.waitForSelector('#actionConfigBtn');
+  await page.waitForFunction(() => window.__shortcuts && window.__dock);
 }
 async function open(browser, mobile) {
   const page = await browser.newPage({
@@ -38,8 +38,7 @@ async function check(page, lang) {
   assert.equal(await page.textContent('#topR > #langBtn'), ja ? '中文' : '日本語');
   assert.equal(await page.textContent('#setBtn'), ja ? '設定' : '设置');
   assert.equal(await page.textContent('#vidBtn'), ja ? '📺 背景動画' : '📺 背景视频');
-  assert.equal(await page.textContent('#actionConfigBtn'), ja ? '操作設定' : '配置');
-  assert.equal(await page.textContent('#layoutTitle'), ja ? '操作設定' : '动作配置');
+  assert.equal(await page.textContent('#shortcutTitle'), ja ? 'キー設定' : '快捷键设置');
   assert.equal(await page.locator('#layoutSearch').getAttribute('placeholder'), ja ? '動作を検索' : '搜索动作');
   assert.equal(await page.textContent('.tab[data-tab=help]'), ja ? '📖 ヘルプ' : '📖 帮助');
   assert.deepEqual(await page.evaluate(() => mygoActionControls.items().filter(x => !x.zh || !x.ja).map(x => x.id)), []);
@@ -88,8 +87,8 @@ async function controls(browser) {
   assert.equal(updated.hash, '#keep');
   await visit(page, updated.href);
   await check(page, 'ja');
-  await page.click('#actionConfigBtn');
-  assert(await page.isVisible('#actionConfigDialog'));
+  await page.evaluate(() => window.__shortcuts.open());
+  assert(await page.isVisible('#shortcutDialog'));
   assert.match(await page.innerText('#layoutTabs'), /すべて|全て/);
   await page.close();
   console.log('Desktop toolbar, settings, editor, saved preference and deep link passed');

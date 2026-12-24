@@ -1,14 +1,12 @@
 // The one-row dock: left hand, body and jump, right hand, with the calls used
 // most. A tap calls once, or starts and stops a call while the toolbar's
 // automatic mode is on. Everything else is under More, in the same three areas.
-// It presses the same actions as the classic buttons, which stay in the page
-// and return when it is switched off.
+// It presses the hidden buttons in #actionState, which hold each action's state.
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
   const ui = window.mygoActionControls, auto = window.__autoBeat, uo = window.__uo, engine = () => window.mygoWotagei;
   const L = (zh, ja) => window.__I18N?.lang === 'ja' ? ja : zh;
-  const KEY = 'imas.controls.v1';
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
 
@@ -78,7 +76,7 @@
     if (names[id]) return L(...names[id]);
     return nativeText(id) || (item ? L(item.zh, item.ja) : id);
   }
-  // Some classic buttons name their present state, such as holding the rail.
+  // Some state buttons name their present state, such as holding the rail.
   const stateful = {'point-wave':'mHand', grip:'mGrip'};
   const stateText = id => (id === 'point-wave' ? L('手势：', '手の形：') : '') + $(stateful[id]).textContent;
 
@@ -264,24 +262,11 @@
 
   // ---- Everything else ------------------------------------------------------
   // Circle buttons change with the room and answer to long presses, so the real
-  // ones are borrowed, like the jump button with its swipes.
-  const borrowed = new Map();
-  function borrow(el, home) {
-    if (!el || el.parentNode === home) return;
-    if (!borrowed.has(el)) {
-      const mark = document.createComment('');
-      el.before(mark);
-      borrowed.set(el, mark);
-    }
-    home.append(el);
-  }
-  function giveBack() {
-    for (const [el, mark] of borrowed) mark.replaceWith(el);
-    borrowed.clear();
-  }
+  // ones are shown, like the jump button with its swipes.
   const circles = ['wotageiCircle', 'wotageiDissolve', 'wotageiWall'].map($).filter(Boolean);
   const circleBox = make('div', 'dkGrid');
-  // One press of the classic button moves on by one: nothing, penlight, UO.
+  circleBox.append(...circles);
+  // One press of the state button moves on by one: nothing, penlight, UO.
   function carry(hand, wanted) {
     const {source, id} = hand, now = source.classList.contains('uo') ? 2 : source.classList.contains('on') ? 1 : 0;
     const fan = peacock(hand);
@@ -335,8 +320,7 @@
       const box = wanted === 'circle' ? circleBox : make('div', 'dkGrid'), block = make('section', area);
       if (title) block.append(make('h3', '', L(...title)));
       if (wanted === 'circle') {
-        // Borrowed buttons stay in the page on every tab, so their shortcuts work.
-        for (const button of circles) borrow(button, circleBox);
+        // They stay in the page on every tab, so their shortcuts work.
         block.hidden = on !== page || editing >= 0 || circles.every(button => button.hidden);
         block.append(box);
         blocks.push(block);
@@ -359,10 +343,9 @@
       if (area === 'other' && editing < 0) {
         const own = make('button', '', L('自定义中间按钮', '中央のボタンを変更'));
         own.addEventListener('click', () => startEditing(0));
-        const keys = make('button', '', L('快捷键设置', 'キー設定')), classic = make('button', '', L('换回旧布局', '以前の配置'));
-        keys.addEventListener('click', () => { openMore(false); $('actionConfigBtn').click(); });
-        classic.addEventListener('click', () => choose('classic'));
-        box.append(own, keys, classic);
+        const keys = make('button', '', L('快捷键设置', 'キー設定'));
+        keys.addEventListener('click', () => { openMore(false); window.__shortcuts.open(); });
+        box.append(own, keys);
       }
       if (!box.children.length) continue;
       block.append(box);
@@ -447,40 +430,21 @@
   });
 
   // Plugging in a controller, rebinding it or picking up a mouse changes the hints.
-  window.addEventListener('gamepadlabels', () => { if (!dock.hidden) paint(); });
-  mouse.addEventListener('change', () => { if (!dock.hidden) paint(); });
+  window.addEventListener('gamepadlabels', paint);
+  mouse.addEventListener('change', paint);
 
-  // ---- Switching between the two layouts -------------------------------------
-  const select = $('controlsLayout');
-  // A layout somebody arranged for themselves is not replaced unasked.
-  let layout = read(KEY) || (read('mygo.action-layout.v2') ? 'classic' : 'dock');
-  if (layout !== 'classic') layout = 'dock';
-  function apply() {
-    const show = layout === 'dock';
-    document.body.classList.toggle('dock-on', show);
-    select.value = layout;
-    dock.hidden = !show;
-    if (show) { borrow(jump, place); paint(); } else { openMore(false); giveBack(); }
-  }
-  function choose(value) {
-    layout = value;
-    write(KEY, value);
-    apply();
-    window.__toast(value === 'dock' ? L('已换成新底栏', '新しい配置にしました')
-      : L('已换回旧布局，可在「设置 → 相机」再切换', '以前の配置に戻しました。「設定 → カメラ」で切り替えられます'));
-  }
-  select.addEventListener('change', () => choose(select.value));
-  // Saving in the shortcut dialog lays the classic buttons out again.
-  $('actionConfigDialog')?.addEventListener('close', () => setTimeout(() => { if (!dock.hidden) paint(); }));
+  // Saved shortcuts show on the buttons at once.
+  $('shortcutDialog').addEventListener('close', paint);
 
+  place.append(jump);
   dock.append(more, row);
   pad.append(dock);
-  apply();
-  for (const event of ['langchange', 'mygo:techniquesloaded']) window.addEventListener(event, () => { if (!dock.hidden) paint(); });
-  window.addEventListener('uochange', () => { if (!dock.hidden) paintUo(); });
-  for (const event of ['autobeatchange', 'mygo:motionchange']) window.addEventListener(event, () => { if (!dock.hidden) paintLit(); });
-  // Keys and friends change these too, so the classic buttons are the source.
-  const watcher = new MutationObserver(() => { if (!dock.hidden) { paintHands(); if (more.hidden) paintLit(); else refreshMore(); } });
+  paint();
+  for (const event of ['langchange', 'mygo:techniquesloaded']) window.addEventListener(event, paint);
+  window.addEventListener('uochange', paintUo);
+  for (const event of ['autobeatchange', 'mygo:motionchange']) window.addEventListener(event, paintLit);
+  // Keys and friends change these too, so the state buttons are the source.
+  const watcher = new MutationObserver(() => { paintHands(); if (more.hidden) paintLit(); else refreshMore(); });
   let queued = 0;
   function refreshMore() {
     if (queued) return;
@@ -498,17 +462,19 @@
   for (const id of ['cPenL', 'cPenR', 'cWave', 'cUoAct', 'cBack', 'cLift', 'cPeacock', 'wotageiOad', 'crowdSurf']) {
     if ($(id)) watcher.observe($(id), {attributes:true, attributeFilter:['class', 'aria-pressed'], childList:true, subtree:true, characterData:true});
   }
-  // The tutorial's steps about the buttons, told for this layout.
+  // The tutorial's steps about the buttons.
   hands[0].button.id = 'dockLeft';
   hands[1].button.id = 'dockRight';
   moreButton.id = 'dockMoreBtn';
   function guide(step) {
-    if (dock.hidden) return null;
     if (step === 1) return {target:'dockLeft', also:'dockRight', title:L('左手、身体、右手', '左手・からだ・右手'),
       body:L('左边管左手，右边管右手。点一下打一次。想跟着 BPM 自动打，开顶部的「自动跟拍」。最外侧切换手里的应援棒。', '左側は左手、右側は右手です。タップで1回。BPMに合わせて続けるには、上の「自動モード」をオンにします。両端でペンライトを持ち替えます。')};
     if (step === 2) return {target:'dockMoreBtn', title:L('更多动作', 'その他のアクション'),
-      body:L('分成动作、地下艺、圈和其他三页。中间的 4 个按钮可以在这里换成自己常用的，旧布局也在这里换回。', '動作・ヲタ芸・その他の3ページです。中央の4つのボタンの変更や、以前の配置への切り替えもここでできます。')};
+      body:L('分成动作、地下艺、圈和其他三页。中间的 4 个按钮可以在这里换成自己常用的。', '動作・ヲタ芸・その他の3ページです。中央の4つのボタンもここで変更できます。')};
     return null;
   }
-  window.__dock = {get layout() { return layout; }, get middle() { return [...middle]; }, choose, guide};
+  window.__dock = {
+    get middle() { return [...middle]; }, guide,
+    openTechniques() { techButton.click(); }
+  };
 })();

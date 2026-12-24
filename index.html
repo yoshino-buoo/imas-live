@@ -49,16 +49,16 @@
 }
 </script>
 <script src="./assets/language.js?v=ui-4"></script>
-<link rel="stylesheet" href="./assets/simulator.css?v=imas-2">
+<link rel="stylesheet" href="./assets/simulator.css?v=dock-1">
 <link rel="stylesheet" href="./assets/pen-menu.css?v=ui-3">
 <link rel="stylesheet" href="./assets/room-voice.css?v=imas-1">
 <link rel="stylesheet" href="./assets/room-song.css">
-<link rel="stylesheet" href="./assets/room-layout.css?v=imas-2">
-<link rel="stylesheet" href="./assets/wotagei.css?v=imas-1">
-<link rel="stylesheet" href="./assets/mayoiuta.css?v=imas-2">
-<link rel="stylesheet" href="./assets/action-slots.css?v=a7928748b876">
-<link rel="stylesheet" href="./assets/ui.css?v=ui-31">
-<link rel="stylesheet" href="./assets/dock.css?v=23">
+<link rel="stylesheet" href="./assets/room-layout.css?v=dock-1">
+<link rel="stylesheet" href="./assets/wotagei.css?v=dock-1">
+<link rel="stylesheet" href="./assets/mayoiuta.css?v=dock-1">
+<link rel="stylesheet" href="./assets/shortcuts.css?v=2">
+<link rel="stylesheet" href="./assets/ui.css?v=ui-32">
+<link rel="stylesheet" href="./assets/dock.css?v=24">
 <link rel="stylesheet" href="./assets/character-select.css?v=1">
 </head>
 <body>
@@ -358,8 +358,6 @@
   </div>
 
   <div class="tabp" data-tab="cam" role="tabpanel" data-nosnippet>
-    <div class="row"><label for="controlsLayout">底部按钮</label>
-      <select id="controlsLayout"><option value="dock" selected>新底栏</option><option value="classic">旧布局（可自定义）</option></select></div>
     <div class="row"><label for="renderScale">渲染清晰度</label>
       <select id="renderScale"><option value="auto" selected>自动（推荐）</option><option value="0.5">0.5 倍（最流畅）</option><option value="0.75">0.75 倍</option><option value="1">1 倍（流畅）</option><option value="1.5">1.5 倍</option><option value="2">2 倍（清晰）</option><option value="3">3 倍（最清晰）</option></select></div>
     <p class="hint" id="renderInfo"></p>
@@ -474,13 +472,13 @@
       <li><b>孔雀（🦚 孔雀按钮 / 9，仅右手）</b> 仅通过「🦚 孔雀」动作按钮调出，右手以 135° 高举化棒同色 12 管高频强光爆闪孔雀棒（强光会使周围观众产生眩目模糊效果；连续开启满 5 秒会被工作人员强制请出场并收到退场通知书！可在「设置 → 🔥 UO」调节亮度）</li>
     </ul></details>
 
-    <details class="help"><summary>新底栏</summary><ul>
+    <details class="help"><summary>底栏</summary><ul>
       <li><b>位置</b> 左边是左手，右边是右手，中间是跳和身体动作。最外侧切换手里的应援棒</li>
       <li><b>打 Call</b> 点一下打一次。要跟着 BPM 自动打，请开顶部的「自动跟拍」</li>
       <li><b>UO</b> 左手按钮上方的「敲化棒」点一下就敲亮，下面的灯管显示剩余亮度，亮着时再点一下重敲</li>
       <li><b>更多</b> 其余动作分成动作、地下艺、圈和其他三页，手里拿什么也可以直接选</li>
       <li><b>自定义</b> 在「更多 → 圈和其他」里点「自定义中间按钮」，可以把 JUMP 两边的 4 格换成任意动作</li>
-      <li><b>快捷键</b> 电脑上标在按钮上，接入手柄后换成手柄按键，触屏不显示。旧布局可在「设置 → 相机」里换回</li>
+      <li><b>快捷键</b> 电脑上标在按钮上，接入手柄后换成手柄按键，触屏不显示。在「更多 → 圈和其他 → 快捷键设置」里可以改</li>
     </ul></details>
 
     <details class="help"><summary>自动跟拍</summary><ul>
@@ -551,7 +549,8 @@
 
 <div id="pad" data-nosnippet>
   <button id="tomoriFist" type="button" hidden aria-pressed="false">✊ 举拳</button>
-  <button id="chipsMore" type="button" aria-expanded="false" aria-controls="chips">全部动作</button>
+  <!-- dock.js draws the buttons. These hold the state of each action and are never shown. -->
+  <div id="actionState" hidden>
   <div id="chips">
     <button id="cPoint" class="hold" type="button">指推<kbd>E</kbd></button>
     <button id="cWave" type="button" aria-label="切换指推与挥手"><i>⇄</i><b id="mHand">指推</b><kbd>G</kbd></button>
@@ -568,22 +567,20 @@
     <button id="cHb" class="hold" type="button">甩头<kbd>Y</kbd></button>
     <div class="wotagei-shortcut">
       <button id="cKata" class="hold" type="button">搭肩摇<kbd>K</kbd><i id="kgBar"></i></button>
-      <button id="wotageiToggle" type="button" aria-expanded="false" aria-controls="wotageiActions">地下艺</button>
       <button id="wotageiOad" type="button" aria-pressed="false" disabled>OAD</button>
     </div>
     <button id="cLift" type="button">架起<kbd>L</kbd></button>
     <button id="cPhoto" type="button">拍照<kbd>0 -</kbd></button>
   </div>
-  <div id="wotageiActions" role="group" aria-label="地下艺" hidden>
+  <div id="wotageiActions">
     <div class="wotagei-techniques">
       <button class="b" type="button" data-technique="raisnake" aria-pressed="false">雷蛇</button>
       <button class="b" type="button" data-technique="longmao" aria-pressed="false">龙茅</button>
       <button class="b" type="button" data-technique="muramasa" aria-pressed="false">村正</button>
       <button class="b" type="button" data-technique="romance" aria-pressed="false">罗曼斯</button>
-      <button id="wotageiMore" class="b" type="button" aria-expanded="false" aria-controls="wotageiExtras" hidden>＋</button>
       <button id="wotageiStop" class="b" type="button" hidden>停止</button>
     </div>
-    <div id="wotageiExtras" role="group" aria-label="更多地下艺" hidden></div>
+    <div id="wotageiExtras"></div>
     <output id="wotageiStatus" aria-live="polite"></output>
   </div>
   <div id="big">
@@ -597,6 +594,7 @@
       <button id="bUR" type="button" aria-label="右手挥棒"><b>右手挥棒</b><span>U</span></button>
       <button id="bR" type="button" aria-label="右手举挥"><em id="bRe"></em><b id="bRt">右手举挥</b><span>J</span></button>
     </div>
+  </div>
   </div>
 </div>
 
@@ -658,40 +656,22 @@
   </div>
 </div>
 
-<dialog id="actionConfigDialog" aria-labelledby="layoutTitle">
-  <header class="editBar">
-    <h2 id="layoutTitle">动作配置</h2>
-    <button id="layoutReset" type="button">恢复默认</button>
-    <button id="layoutCancel" type="button">取消</button>
-    <button id="layoutSave" type="button">保存</button>
+<dialog id="shortcutDialog" aria-labelledby="shortcutTitle">
+  <header>
+    <h2 id="shortcutTitle">快捷键设置</h2>
+    <button id="shortcutReset" type="button">恢复默认</button>
+    <button id="shortcutCancel" type="button">取消</button>
+    <button id="shortcutSave" type="button">保存</button>
   </header>
-  <div class="editorBody">
-    <section id="layoutCatalog">
-      <label class="layoutFilter">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
-        <input type="search" id="layoutSearch" autocomplete="off" autocapitalize="off" spellcheck="false">
-      </label>
-      <nav id="layoutTabs"></nav>
-      <div id="actionLibrary"></div>
-    </section>
-    <section id="layoutBoard">
-      <h3><span>上方按钮</span> <small id="layoutCount"></small></h3>
-      <div id="layoutUpper"></div>
-      <div id="layoutBottom">
-        <h3>底部按键</h3>
-        <div id="layoutSides">
-          <div id="layoutJump"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>JUMP</div>
-        </div>
-      </div>
-    </section>
-  </div>
-  <output id="layoutStatus" role="status" hidden></output>
-  <div id="touchKeys" hidden></div>
+  <input type="search" id="shortcutSearch" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <nav id="shortcutTabs"></nav>
+  <div id="shortcutList"></div>
+  <output id="shortcutStatus" role="status" hidden></output>
+  <div id="shortcutKeys" hidden></div>
 </dialog>
-<div id="layoutPark" hidden></div>
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-19"></script>
+<script src="./assets/language-static.js?v=ui-20"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/mayoiuta-crowd.js?v=3"></script>
 <script src="./assets/concert-catalog.js?v=imas-1"></script>
@@ -701,7 +681,7 @@
 <script src="./assets/room-chat.js?v=ui-1"></script>
 <script src="./assets/room-media.js?v=ui-1"></script>
 <script src="./assets/room-directory.js?v=ui-1"></script>
-<script src="./assets/simulator.js?v=ui-38"></script>
+<script src="./assets/simulator.js?v=ui-39"></script>
 <script src="./assets/imas-colors.js?v=2026-12-23"></script>
 <script src="./assets/pen-menu.js?v=ui-2"></script>
 
@@ -720,13 +700,13 @@
 <script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=1"></script>
 <script src="./assets/auto-tempo.js?v=3"></script>
 <script src="./assets/start-guide.js?v=ui-1"></script>
-<script src="./assets/panels.js?v=ui-13"></script>
+<script src="./assets/panels.js?v=ui-14"></script>
 
 <script src="./assets/fullscreen.js?v=ui-1"></script>
 
 <script src="./assets/crowd-moves.js?v=18"></script>
-<script src="./assets/wotagei.js?v=ui-9"></script>
-<script type="module" src="./assets/action-slots.js?v=ui-3"></script>
-<script type="module" src="./assets/dock.js?v=24"></script>
+<script src="./assets/wotagei.js?v=ui-10"></script>
+<script src="./assets/shortcuts.js?v=1"></script>
+<script type="module" src="./assets/dock.js?v=25"></script>
 </body>
 </html>

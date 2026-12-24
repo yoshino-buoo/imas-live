@@ -1,6 +1,6 @@
 /* The one-row dock (dock.js). Left hand, body and jump, right hand. */
-body:not(.dock-on) #dock{display:none}
-body.dock-on #pad>:not(#dock){display:none!important}
+#actionState{display:none}
+#pad{touch-action:pan-y}
 #dock{position:relative;display:block;align-self:stretch;width:100%;pointer-events:none}
 #dock[hidden],#dock [hidden]{display:none!important}
 #dock button{pointer-events:auto;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}

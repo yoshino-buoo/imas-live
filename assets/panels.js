@@ -173,16 +173,4 @@
   });
   for (const event of ['autobeatchange', 'langchange', 'mygo:techniquesloaded']) window.addEventListener(event, paintAuto);
   paintAuto();
-
-  // ---- Action dock on narrow screens: one row, or everything --------------
-  const pad = $('pad'), more = $('chipsMore'), KEY = 'imas.dock.v1';
-  function expand(on, save) {
-    pad.classList.toggle('expanded', on);
-    more.setAttribute('aria-expanded', String(on));
-    if (save) try { localStorage.setItem(KEY, on ? '1' : '0'); } catch {}
-  }
-  let saved = false;
-  try { saved = localStorage.getItem(KEY) === '1'; } catch {}
-  expand(saved);
-  more.addEventListener('click', () => expand(!pad.classList.contains('expanded'), true));
 })();
