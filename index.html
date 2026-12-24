@@ -49,16 +49,16 @@
 }
 </script>
 <script src="./assets/language.js?v=ui-4"></script>
-<link rel="stylesheet" href="./assets/simulator.css?v=dock-3">
-<link rel="stylesheet" href="./assets/pen-menu.css?v=ui-3">
+<link rel="stylesheet" href="./assets/simulator.css?v=dock-4">
+<link rel="stylesheet" href="./assets/pen-menu.css?v=ui-4">
 <link rel="stylesheet" href="./assets/room-voice.css?v=imas-1">
 <link rel="stylesheet" href="./assets/room-song.css">
 <link rel="stylesheet" href="./assets/room-layout.css?v=dock-2">
 <link rel="stylesheet" href="./assets/wotagei.css?v=dock-1">
 <link rel="stylesheet" href="./assets/mayoiuta.css?v=dock-1">
 <link rel="stylesheet" href="./assets/shortcuts.css?v=4">
-<link rel="stylesheet" href="./assets/ui.css?v=ui-33">
-<link rel="stylesheet" href="./assets/dock.css?v=25">
+<link rel="stylesheet" href="./assets/ui.css?v=ui-34">
+<link rel="stylesheet" href="./assets/dock.css?v=26">
 <link rel="stylesheet" href="./assets/character-select.css?v=1">
 </head>
 <body>
@@ -152,6 +152,7 @@
   <div id="pmNav" hidden></div>
   <div id="pmBody"></div>
   <div id="pmCrowd" role="group" aria-labelledby="pmCrowdLbl"><span id="pmCrowdLbl">周围观众</span><button type="button" data-crowd="mine">跟随我</button><button type="button" data-crowd="group">同组</button><button type="button" data-crowd="brand">同企划</button><button type="button" data-crowd="all">全企划</button></div>
+  <div id="pmLights" role="group" aria-labelledby="pmLightsLbl"><span id="pmLightsLbl">舞台灯</span><button type="button" data-lights="auto">默认</button><button type="button" data-lights="mine">跟随我</button><button type="button" data-lights="group">同组</button><button type="button" data-lights="brand">同企划</button><button type="button" data-lights="own">自选</button><input id="pmLight1" type="color" aria-label="舞台灯颜色 1" hidden><input id="pmLight2" type="color" aria-label="舞台灯颜色 2" hidden></div>
   <div class="pcFoot"><span id="pcCustLbl">自定义取色</span><input id="penColPick" type="color" value="#e22b30" aria-label="自定义取色"><code id="penColHex">#E22B30</code><span class="pcLR">L<i id="pcDotL"></i>R<i id="pcDotR"></i></span></div>
   <div hidden><div class="pcGrid" id="pcGrid"></div></div>
 </div>
@@ -205,14 +206,6 @@
       <div class="row" data-performers>
         <label for="hideBand" id="hideBandLbl">隐藏台上偶像和音响</label>
         <input id="hideBand" type="checkbox">
-      </div>
-      <div class="row">
-        <label for="hideLights" id="hideLightsLbl">关闭两侧舞台灯</label>
-        <input id="hideLights" type="checkbox" checked>
-      </div>
-      <div class="row">
-        <label for="hideStage" id="hideStageLbl">隐藏舞台台面</label>
-        <input id="hideStage" type="checkbox">
       </div>
       <div class="row">
         <label for="biliSize" id="biliSizeLbl">画面大小</label>
@@ -362,9 +355,20 @@
     <div class="row"><label for="renderScale">渲染清晰度</label>
       <select id="renderScale"><option value="auto" selected>自动（推荐）</option><option value="0.5">0.5 倍（最流畅）</option><option value="0.75">0.75 倍</option><option value="1">1 倍（流畅）</option><option value="1.5">1.5 倍</option><option value="2">2 倍（清晰）</option><option value="3">3 倍（最清晰）</option></select></div>
     <p class="hint" id="renderInfo"></p>
+    <div class="row"><label for="sceneStyle">场景</label>
+      <select id="sceneStyle"><option value="new" selected>新场景（默认）</option><option value="old">旧场景</option></select></div>
+    <div class="row"><label for="sceneDetail">场景细节</label>
+      <select id="sceneDetail"><option value="auto" selected>自动（推荐）</option><option value="full">精细</option><option value="light">轻量（省电）</option></select></div>
     <div class="row"><label for="biliQuality">B 站视频清晰度</label>
       <select id="biliQuality"><option value="720" selected>720P（默认）</option><option value="360">360P（省流量）</option></select></div>
     <p class="hint" id="biliQualityInfo" hidden></p>
+    <p class="hint">放视频时显示哪些舞台元素。画面放大到 105% 以上时，前排灯架会自动隐藏，以免挡住画面。</p>
+    <div class="row"><label for="showLights">舞台灯和灯管</label><input id="showLights" type="checkbox"></div>
+    <div class="row"><label for="showFront">前排灯架和立柱</label><input id="showFront" type="checkbox" checked></div>
+    <div class="row"><label for="showRear">后排灯架</label><input id="showRear" type="checkbox"></div>
+    <div class="row"><label for="showSpeakers">两侧音箱</label><input id="showSpeakers" type="checkbox" checked></div>
+    <div class="row"><label for="showDeck">舞台台面</label><input id="showDeck" type="checkbox" checked></div>
+    <div class="btns"><span></span><button id="showReset" class="ghostBtn" type="button">恢复默认显示</button></div>
     <div class="row"><label for="realPlayersOnly" id="realPlayersOnlyLbl">只显示真人玩家</label><input id="realPlayersOnly" type="checkbox"></div>
     <div class="row"><label for="autoCam">自动切换视角</label><input id="autoCam" type="checkbox"></div>
     <div class="row"><label for="autoN">切换间隔</label>
@@ -667,10 +671,12 @@
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-27"></script>
+<script src="./assets/language-static.js?v=ui-33"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
-<script src="./assets/mayoiuta-crowd.js?v=3"></script>
+<script src="./assets/venue.js?v=12"></script>
+<script src="./assets/venue-stage.js?v=12"></script>
+<script src="./assets/mayoiuta-crowd.js?v=5"></script>
 <script src="./assets/concert-catalog.js?v=imas-1"></script>
 <script src="./assets/free-camera.js?v=3"></script>
 <script src="./assets/room-voice.js?v=ui-1"></script>
@@ -678,22 +684,22 @@
 <script src="./assets/room-chat.js?v=ui-1"></script>
 <script src="./assets/room-media.js?v=ui-1"></script>
 <script src="./assets/room-directory.js?v=ui-1"></script>
-<script src="./assets/simulator.js?v=ui-54"></script>
+<script src="./assets/simulator.js?v=ui-67"></script>
 <script src="./assets/imas-colors.js?v=2026-12-23"></script>
-<script src="./assets/pen-menu.js?v=ui-2"></script>
+<script src="./assets/pen-menu.js?v=ui-3"></script>
 
 <script src="./music/playlist.js?v=concert-1"></script>
 <script defer data-stage-export="createConcertAssets" src="./assets/concert-assets.js?v=1"></script>
 <script defer data-stage-export="buildMayoStage" src="./assets/mayoiuta-stage.js?v=stage-4"></script>
 <script defer data-stage-export="createMayoContacts" src="./assets/mayoiuta-contact.js?v=stage-3"></script>
 <script defer data-stage-export="createMayoMotion" src="./assets/mayoiuta-idle.js?v=3"></script>
-<script defer data-stage-export="createAudienceAvatars" src="./assets/audience-avatars.js?v=imas-24"></script>
+<script defer data-stage-export="createAudienceAvatars" src="./assets/audience-avatars.js?v=imas-29"></script>
 <script defer src="./assets/character-select.js?v=2"></script>
 <script defer src="./assets/fan-models.js?v=ui-6"></script>
 <script defer data-stage-export="createMayoViews" src="./assets/mayoiuta-views.js?v=i18n-1"></script>
 <script defer data-stage-export="requestConcertStage" src="./assets/mayoiuta.js?v=ui-3" onerror="window.__stageLoadFailed?.()"></script>
 <script src="./assets/music-player.js?v=ui-3"></script>
-<script src="./assets/background-video.js?v=ui-12"></script>
+<script src="./assets/background-video.js?v=ui-14"></script>
 <script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=2"></script>
 <script src="./assets/live-sound.js?v=2"></script>
 <script src="./assets/auto-tempo.js?v=5"></script>

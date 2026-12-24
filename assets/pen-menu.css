@@ -51,13 +51,16 @@
 .pmStar{width:32px;flex:none;border:0;background:none;color:var(--mute);font-size:15px;cursor:pointer}
 .pmStar[aria-pressed=true]{color:#ffd54a}
 .pmEmpty{margin:18px 0;text-align:center;color:var(--mute)}
-#pmCrowd{display:flex;align-items:center;gap:5px;padding:8px 0;border-top:1px solid rgba(255,255,255,.1)}
-#pmCrowd span{color:var(--mute);white-space:nowrap}
-#pmCrowd button{
+:is(#pmCrowd,#pmLights){display:flex;align-items:center;gap:5px;padding:8px 0;border-top:1px solid rgba(255,255,255,.1)}
+:is(#pmCrowd,#pmLights) span{color:var(--mute);white-space:nowrap}
+:is(#pmCrowd,#pmLights) button{
   flex:1;padding:5px 2px;border-radius:8px;border:1px solid rgba(255,255,255,.15);white-space:nowrap;
   background:rgba(255,255,255,.06);color:var(--text);font:11.5px var(--body);cursor:pointer
 }
-#pmCrowd button.on{background:rgba(243,79,109,.32);border-color:var(--hot);color:#fff;font-weight:700}
+:is(#pmCrowd,#pmLights) button.on{background:rgba(243,79,109,.32);border-color:var(--hot);color:#fff;font-weight:700}
+#pmLights{border-top:0;padding-top:0}
+#pmLights input{flex:none;width:30px;height:28px;padding:0;border:0;background:none;cursor:pointer}
+#pmLights input[hidden]{display:none}
 #penColPop :is(button,input):focus-visible{outline:2px solid var(--cy);outline-offset:1px}
 @media(max-width:560px),(max-height:480px){
   #penColPop{

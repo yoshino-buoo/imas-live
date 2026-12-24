@@ -18,7 +18,7 @@ let stageMode=window.SITE_CONFIG?.stage==="deep"?"deep":"near",SHALLOW;
 try{const saved=localStorage.getItem(STAGE_KEY);if(saved==="deep"||saved==="near")stageMode=saved}catch{}
 const _readStageMode=()=>{SHALLOW=stageMode==="near"&&!window.SITE_CONFIG?.concertPack};
 _readStageMode();
-const Ln=15,Vi=20,Wi=24,Qt=["#e22b30","#2743d2","#b4e04b","#f39939","#fd99e1","#4aa8ff","#6dffa0","#b48aff","#ff4d4d","#ff9838","#ffffff","#7fe3ff","#b6f23c","#1fd1a5","#8a5cff"],Sn=()=>({v:1,group:"765PRO ALLSTARS",members:[{color:"#f39939",name:__T("高槻やよい")},{color:"#ffe43f",name:__T("双海亜美")},{color:"#ffe43f",name:__T("双海真美")},{color:"#515558",name:__T("菊地真")},{color:"#d3dde9",name:__T("萩原雪歩")},{color:"#2743d2",name:__T("如月千早")},{color:"#e22b30",name:__T("天海春香")},{color:"#b4e04b",name:__T("星井美希")},{color:"#01adb9",name:__T("我那覇響")},{color:"#a6126a",name:__T("四条貴音")},{color:"#fd99e1",name:__T("水瀬伊織")},{color:"#9238be",name:__T("三浦あずさ")},{color:"#01a860",name:__T("秋月律子")}],oshi:6}),Xi=/^#[0-9a-f]{6}$/i,Xa=(r,v)=>typeof r=="string"?[...r.replace(/[\u0000-\u001f\u007f]/g,"")].slice(0,v).join(""):"";function Gt(r){if(!r||typeof r!="object")return null;let v=r.members;if(!Array.isArray(v)&&Array.isArray(r.m)&&(v=r.m.map(E=>Array.isArray(E)?{color:"#"+E[0],name:E[1]}:null)),!Array.isArray(v)||!v.length)return null;const It=v.slice(0,Ln).map((E,M)=>({color:E&&typeof E.color=="string"&&Xi.test(E.color)?E.color.toLowerCase():Qt[M%Qt.length],name:Xa(E&&E.name,Vi)})),dt=Number.isInteger(r.oshi)?r.oshi:Number.isInteger(r.o)?r.o:0;return{v:1,group:Xa(r.group!==void 0?r.group:r.g,Wi).trim(),members:It,oshi:dt>=0&&dt<It.length?dt:0}}const qi=r=>({v:1,...r.group?{g:r.group}:{},o:r.oshi,m:r.members.map(v=>v.name?[v.color.slice(1),v.name]:[v.color.slice(1)])});(function(){const r=t=>document.getElementById(t);function v(t,e){try{typeof gtag=="function"&&gtag("event",t,e||{})}catch{}}const It={},dt={};function E(t,e){clearTimeout(It[t]),It[t]=setTimeout(()=>v("setting_change",e===void 0?{setting:t}:{setting:t,value:e}),1500)}function M(t){dt[t]||(dt[t]=1,v("feature_use",{feature:t}))}const $=r("view");if(!window.THREE){r("err").style.display="grid";return}let Yt;try{Yt=new THREE.WebGLRenderer({antialias:!0,alpha:!0,powerPreference:"high-performance"})}catch{r("err").style.display="grid";return}Yt.setPixelRatio(Math.min(window.devicePixelRatio||1,1)),Yt.setClearColor(0x050a14,1),$.appendChild(Yt.domElement);const Je=window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches,P=new THREE.Scene;P.fog=new THREE.FogExp2(0x050a14,.038);const G=new THREE.PerspectiveCamera(52,1,.1,80),x=(t,e,a)=>new THREE.Vector3(t,e,a),I=(t,e)=>new THREE.MeshLambertMaterial(Object.assign({color:t},e||{})),xt=(t,e)=>new THREE.MeshBasicMaterial(Object.assign({color:t},e||{}));function D(t,e,a,i,o,c,s){const f=new THREE.Mesh(new THREE.BoxGeometry(t,e,a),i);return f.position.set(o,c,s),P.add(f),f}const te=t=>t-Math.floor(t),Rn=(t,e)=>te(Math.sin(t*12.9898+e*78.233)*43758.5453),nt=(t,e,a)=>(a=Math.min(1,Math.max(0,(a-t)/(e-t))),a*a*(3-2*a)),at=1,Ft=.62,mt=.2,ee=1.1;D(40,.1,40,I(0x070d19),0,-.05,2);
+const Ln=15,Vi=20,Wi=24,Qt=["#e22b30","#2743d2","#b4e04b","#f39939","#fd99e1","#4aa8ff","#6dffa0","#b48aff","#ff4d4d","#ff9838","#ffffff","#7fe3ff","#b6f23c","#1fd1a5","#8a5cff"],Sn=()=>({v:1,group:"765PRO ALLSTARS",members:[{color:"#f39939",name:__T("高槻やよい")},{color:"#ffe43f",name:__T("双海亜美")},{color:"#ffe43f",name:__T("双海真美")},{color:"#515558",name:__T("菊地真")},{color:"#d3dde9",name:__T("萩原雪歩")},{color:"#2743d2",name:__T("如月千早")},{color:"#e22b30",name:__T("天海春香")},{color:"#b4e04b",name:__T("星井美希")},{color:"#01adb9",name:__T("我那覇響")},{color:"#a6126a",name:__T("四条貴音")},{color:"#fd99e1",name:__T("水瀬伊織")},{color:"#9238be",name:__T("三浦あずさ")},{color:"#01a860",name:__T("秋月律子")}],oshi:6}),Xi=/^#[0-9a-f]{6}$/i,Xa=(r,v)=>typeof r=="string"?[...r.replace(/[\u0000-\u001f\u007f]/g,"")].slice(0,v).join(""):"";function Gt(r){if(!r||typeof r!="object")return null;let v=r.members;if(!Array.isArray(v)&&Array.isArray(r.m)&&(v=r.m.map(E=>Array.isArray(E)?{color:"#"+E[0],name:E[1]}:null)),!Array.isArray(v)||!v.length)return null;const It=v.slice(0,Ln).map((E,M)=>({color:E&&typeof E.color=="string"&&Xi.test(E.color)?E.color.toLowerCase():Qt[M%Qt.length],name:Xa(E&&E.name,Vi)})),dt=Number.isInteger(r.oshi)?r.oshi:Number.isInteger(r.o)?r.o:0;return{v:1,group:Xa(r.group!==void 0?r.group:r.g,Wi).trim(),members:It,oshi:dt>=0&&dt<It.length?dt:0}}const qi=r=>({v:1,...r.group?{g:r.group}:{},o:r.oshi,m:r.members.map(v=>v.name?[v.color.slice(1),v.name]:[v.color.slice(1)])});(function(){const r=t=>document.getElementById(t);function v(t,e){try{typeof gtag=="function"&&gtag("event",t,e||{})}catch{}}const It={},dt={};function E(t,e){clearTimeout(It[t]),It[t]=setTimeout(()=>v("setting_change",e===void 0?{setting:t}:{setting:t,value:e}),1500)}function M(t){dt[t]||(dt[t]=1,v("feature_use",{feature:t}))}const $=r("view");if(!window.THREE){r("err").style.display="grid";return}let Yt;try{Yt=new THREE.WebGLRenderer({antialias:!0,alpha:!0,powerPreference:"high-performance"})}catch{r("err").style.display="grid";return}Yt.setPixelRatio(Math.min(window.devicePixelRatio||1,1)),Yt.setClearColor(0x050a14,1),$.appendChild(Yt.domElement);const Je=window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches,P=new THREE.Scene;P.fog=new THREE.FogExp2(0x050a14,.038);const G=new THREE.PerspectiveCamera(52,1,.1,80),x=(t,e,a)=>new THREE.Vector3(t,e,a),I=(t,e)=>new THREE.MeshLambertMaterial(Object.assign({color:t},e||{})),xt=(t,e)=>new THREE.MeshBasicMaterial(Object.assign({color:t},e||{}));function D(t,e,a,i,o,c,s){const f=new THREE.Mesh(new THREE.BoxGeometry(t,e,a),i);return f.position.set(o,c,s),P.add(f),f}const te=t=>t-Math.floor(t),Rn=(t,e)=>te(Math.sin(t*12.9898+e*78.233)*43758.5453),nt=(t,e,a)=>(a=Math.min(1,Math.max(0,(a-t)/(e-t))),a*a*(3-2*a)),at=1,Ft=.62,mt=.2,ee=1.1;const _floor=D(40,.1,40,I(0x070d19),0,-.05,2);
 // ---- Light sticks ----------------------------------------------------------
 // The usual concert light: a white waisted grip, a broad gold ring, and a wide
 // straight tube with a flat gold-rimmed top. Total length to width is 250:30 and
@@ -97,7 +97,30 @@ const softGlowMat=(color,options)=>Object.assign(xt(color,options),{onBeforeComp
 const deckStart=P.children.length;
 const _stageDeck=[D(12.4,at,6,I(0x0d1626),0,at/2,-4.5),D(12.4,.04,6,I(0x16243b),0,at+.02,-4.5)];D(22,9,.3,I(0x050912),0,4.5,-7.8),D(.3,9,24,I(0x070e1b),-9.5,4.5,3),D(.3,9,24,I(0x070e1b),9.5,4.5,3);const _stageSpk=[];[-3.6,3.6].forEach(sx=>{_stageSpk.push(D(.95,.85,.52,I(0x141923),sx,at+.45,-5.3),D(.85,.72,.04,I(0x283244),sx,at+.45,-5.03),D(.88,.32,.46,I(0x10151e),sx,at+1.04,-5.3),D(.12,.04,.02,xt(0xe22b30,{fog:!1}),sx-.28,at+1.05,-5.06))});_stageSpk.push(D(.86,1.15,.55,I(0x151a24),-1.95,at+.6,-5.35),D(.76,.98,.04,I(0x2c3648),-1.95,at+.6,-5.06));[-2.35,0,2.35].forEach(mx=>{const mw=D(.52,.2,.34,I(0x121822),mx,at+.11,-1.82);mw.rotation.x=.38;_stageSpk.push(mw)});
 const deckObjects=P.children.slice(deckStart);
-const ye=I(9080216),qa=D(15,.07,.07,ye,0,ee,mt),$a=D(15,.05,.05,ye,0,.55,mt);D(15,.05,.05,ye,0,.12,mt);for(let t=-7.2;t<=7.21;t+=1.2)D(.06,ee,.06,ye,t,ee/2,mt);
+const Ve0=I(0x1a2130);
+let newScene=!!window.__venue,stageSet=null;
+// A crowd barrier of round tube, bolted to the floor. Hands and bodies expect it
+// exactly where it is: its top at ee, its middle at mt.
+const ye=window.__venue?.railMaterial()??I(9080216),newRail=[],oldRail=[],railPosts=[],railFeet=[],pipe=(length,radius,flat)=>{
+  const g=new THREE.CylinderGeometry(radius,radius,length,14);
+  // Along the tube the scratches repeat instead of being stretched.
+  const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setY(i,uv.getY(i)*length*2.2);
+  return flat?g.rotateZ(Math.PI/2):g;
+},tube=(length,radius,x,y,flat)=>{
+  const m=new THREE.Mesh(pipe(length,radius,flat),ye);newRail.push(m);
+  m.position.set(x,y,mt);P.add(m);return m;
+},_bar=(y,round,square)=>{ // Shaking the rail moves whichever of the two is shown.
+  const g=new THREE.Group(),m=tube(15,round,0,y,true),s=D(15,square,square,I(9080216),0,y,mt);
+  oldRail.push(s);g.position.z=mt;m.position.z=s.position.z=0;g.add(m,s);P.add(g);return g;
+},qa=_bar(ee,.036,.07),$a=_bar(.55,.026,.05);_bar(.12,.026,.05);
+for(let t=-7.2;t<=7.21;t+=1.2){
+  railPosts.push(pipe(ee,.03).translate(t,ee/2,mt));
+  for(const y of [.12,.55])railPosts.push(pipe(.07,.036,true).translate(t,y,mt));
+  railFeet.push(new THREE.BoxGeometry(.17,.022,.2).translate(t,.011,mt));
+  oldRail.push(D(.06,ee,.06,I(9080216),t,ee/2,mt));
+}
+// What never moves is drawn in one go.
+if(window.__venue)for(const [parts,material] of [[railPosts,ye],[railFeet,Ve0]]){const m=new THREE.Mesh(window.__venue.join(parts,true),material);newRail.push(m);P.add(m)}
 const backdropStart=P.children.length;
 const Ve=I(2301995);const _trusses=[-1.8,-6.6].map(t=>D(13.5,.28,.28,Ve,0,5.3,t)),_rearTruss=_trusses[1],_frontFrame=[_trusses[0],D(.28,5.3,.28,Ve,-6.75,2.65,-1.8),D(.28,5.3,.28,Ve,6.75,2.65,-1.8)];[-1,1].forEach(t=>{_stageSpk.push(D(1.1,1.9,1,I(789264),t*6.9,at+.95,-2.3),D(1.1,.9,1,I(1118230),t*6.9,.45,-2.3))});const ne=256,Mt=84,be=document.createElement("canvas"),_signScale=6;be.width=ne*_signScale,be.height=Mt*_signScale;const Cn=be.getContext("2d"),we=new THREE.CanvasTexture(be);Cn.scale(_signScale,_signScale);we.magFilter=THREE.LinearFilter,we.minFilter=THREE.LinearFilter;const _inGeoDef=new THREE.PlaneGeometry(11.6,3.85),_inGeoVid=new THREE.PlaneGeometry(9.6,5.4),_inMatDef=xt(16777215,{map:we,fog:!1}),_inMatHole=new THREE.MeshBasicMaterial({color:0,opacity:0,transparent:!0,blending:THREE.NoBlending,fog:!1});const In=new THREE.Mesh(_inGeoDef,_inMatDef);P.add(In);window.__biliOn=!1;window.__hideBand=!1;window.__biliScale=1;window.__biliYOff=0;window.__hideLights=!1;window.__hideStage=!1;
 // With nobody on stage, the screen stands right behind the front edge. Its size
@@ -116,7 +139,9 @@ function _screenFit(){
 }
 // size 1 fills that space. Returns the plane's depth, scale and centre height.
 window.__screenLayout=(size,yOff)=>{
-  const{top,bottom,wide}=_screenFit(),full=top-bottom,fit=Math.min(full,wide*.985*9/16),spare=full-fit;
+  const{top,bottom:rest,wide}=_screenFit();
+  // The refined scene has a frame around the picture. It stands on the deck, not in it.
+  const bottom=rest+(newScene?.01+.052*Math.max(1,size)*(top-rest)/5.4:0),full=top-bottom,fit=Math.min(full,wide*.985*9/16),spare=full-fit;
   return{z:_screenZ,scale:fit*size/5.4,y:bottom+spare*.6+fit/2+(spare>.05?0:fit*(size-1)/2)+yOff};
 };
 function _placeScreen(){
@@ -134,7 +159,15 @@ function _placeScreen(){
   const edge=(window.__biliOn?4.8:5.8)*In.scale.x;
   _n.forEach(({g,i,s})=>g.position.set(s*(edge+.28+i*.34),_deckTop+2.1,_screenZ+.12+i*.22));
 }
-window.__setBili3D=(on,hideB,sc,yOff,hideL,hideS)=>{window.__biliOn=!!on;if(hideB!==void 0)window.__hideBand=!!hideB;if(sc!==void 0)window.__biliScale=sc;if(yOff!==void 0)window.__biliYOff=yOff;if(hideL!==void 0)window.__hideLights=!!hideL;if(hideS!==void 0)window.__hideStage=!!hideS;In.geometry=on?_inGeoVid:_inGeoDef;In.material=on?_inMatHole:_inMatDef;In.renderOrder=on?-10:0;_placeScreen();const big=on&&(SHALLOW||In.scale.x>1.05),noL=on&&window.__hideLights;_rearTruss.visible=!on;_frontFrame.forEach(m=>{m.visible=!big});if(typeof _n!=="undefined")_n.forEach(o=>{if(o.g)o.g.visible=!noL});if(typeof On!=="undefined")On.forEach(o=>{o.g.visible=o.lamp.visible=on?(!noL&&!(o.rear&&(o.k===1||o.k===2))):!0});if(typeof ke!=="undefined")ke.visible=showStagePerformers();if(typeof U!=="undefined")U.forEach(u=>{u.g.visible=showStagePerformers()});_stageSpk.forEach(m=>{m.visible=PERFORMERS?!window.__hideBand:!on&&Math.abs(m.position.x)>6});_stageDeck.forEach(m=>{m.visible=!(on&&window.__hideStage)})};const Hn=xt(0xf34f6d,{fog:!1});_stageDeck.push(D(12.4,.07,.04,Hn,0,at-.06,-1.48));const _n=[];[-1,1].forEach(t=>{for(let e=0;e<4;e++){const a=xt(16777215,{fog:!1});const _nm=D(.1,4.2,.1,a,t*(6.35+e*.02),at+2.1,-6.9+e*1.25);_n.push({m:a,g:_nm,i:e,s:t})}});const zn=[[.97,.64],[.64,.92],[.22,.97],[.08,.97],[.92,.78]],it=new THREE.Color,ft=new THREE.Color,Nn=new THREE.ConeGeometry(1,10,10,1,!0);Nn.translate(0,-5,0);const On=[];for(let t=0;t<6;t++){const e=t<4,a=xt(16777215,{transparent:!0,opacity:.1,blending:THREE.AdditiveBlending,depthWrite:!1,side:THREE.DoubleSide,fog:!1}),i=new THREE.Mesh(Nn,a),o=e?4:2,c=e?t:t-4;i.position.set(-5.5+11*(c/(o-1)),5.1,e?-6.6:-1.8);const s=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),xt(16777215,{fog:!1}));s.position.copy(i.position),P.add(i,s),On.push({g:i,m:a,lamp:s,rear:e,k:c})}P.add(new THREE.HemisphereLight(5918584,657424,.6));const Pn=new THREE.PointLight(16770800,1.15,16);Pn.position.set(0,4.6,-.6),P.add(Pn);const Ee=new THREE.PointLight(16777215,1,13);Ee.position.set(-4,4.2,-4.2),P.add(Ee);const xe=new THREE.PointLight(16777215,1,13);xe.position.set(4,4.2,-4.2),P.add(xe);const Me=new THREE.PointLight(16777215,.6,18);Me.position.set(0,4.6,4.5),P.add(Me);
+// What is hidden while a video plays, unless the settings say otherwise.
+let _hiddenRig={front:false,rear:true,speakers:false};
+// The near stage is so shallow that its front lamps would hang right by the rear ones and
+// their beams part from one point, so it has the four rear lamps only.
+function _showLamps(){
+  const on=window.__biliOn,off=on&&window.__hideLights;
+  On.forEach(o=>{o.g.visible=o.lamp.visible=!off&&(o.rear?!(on&&_hiddenRig.rear&&(o.k===1||o.k===2)):!SHALLOW)});
+}
+window.__setBili3D=(on,hideB,sc,yOff,hideL,hideS,rig)=>{if(rig)_hiddenRig=rig;window.__biliOn=!!on;if(hideB!==void 0)window.__hideBand=!!hideB;if(sc!==void 0)window.__biliScale=sc;if(yOff!==void 0)window.__biliYOff=yOff;if(hideL!==void 0)window.__hideLights=!!hideL;if(hideS!==void 0)window.__hideStage=!!hideS;In.geometry=on?_inGeoVid:_inGeoDef;In.material=on?_inMatHole:_inMatDef;In.renderOrder=on?-10:0;_placeScreen();const big=on&&(_hiddenRig.front||window.__biliScale>1.05),noL=on&&window.__hideLights;_rearTruss.visible=!(on&&_hiddenRig.rear);_frontFrame.forEach(m=>{m.visible=!big});if(typeof _n!=="undefined")_n.forEach(o=>{if(o.g)o.g.visible=!noL});_showLamps();if(typeof ke!=="undefined")ke.visible=showStagePerformers();if(typeof U!=="undefined")U.forEach(u=>{u.g.visible=showStagePerformers()});_stageSpk.forEach(m=>{const side=Math.abs(m.position.x)>6;m.visible=(PERFORMERS?!window.__hideBand:side)&&!(side&&on&&_hiddenRig.speakers)});_stageDeck.forEach(m=>{m.visible=!(on&&window.__hideStage)})};const Hn=xt(0xf34f6d,{fog:!1});_stageDeck.push(D(12.4,.07,.04,Hn,0,at-.06,-1.48));const _n=[];[-1,1].forEach(t=>{for(let e=0;e<4;e++){const a=xt(16777215,{fog:!1});const _nm=D(.1,4.2,.1,a,t*(6.35+e*.02),at+2.1,-6.9+e*1.25);_n.push({m:a,g:_nm,i:e,s:t})}});const zn=[[.97,.64],[.64,.92],[.22,.97],[.08,.97],[.92,.78]],it=new THREE.Color,ft=new THREE.Color,Nn=new THREE.ConeGeometry(1.45,10,48,12,!0),_oldCone=new THREE.ConeGeometry(1,10,10,1,!0);_oldCone.translate(0,-5,0);Nn.translate(0,-5,0);const On=[];for(let t=0;t<6;t++){const e=t<4,a=xt(16777215,{transparent:!0,opacity:.1,blending:THREE.AdditiveBlending,depthWrite:!1,side:THREE.DoubleSide,fog:!1}),i=new THREE.Mesh(Nn,Object.assign(a,window.__venue&&{onBeforeCompile:window.__venue.beam})),o=e?4:2,c=e?t:t-4;i.position.set(-5.5+11*(c/(o-1)),5.1,e?-6.6:-1.8);const s=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),xt(16777215,{fog:!1}));s.position.copy(i.position),P.add(i,s);const flare=window.__venue?.flare();flare&&s.add(flare);On.push({g:i,m:a,lamp:s,rear:e,k:c,flare})}P.add(new THREE.HemisphereLight(5918584,657424,.6));const Pn=new THREE.PointLight(16770800,1.15,16);Pn.position.set(0,4.6,-.6),P.add(Pn);const Ee=new THREE.PointLight(16777215,1,13);Ee.position.set(-4,4.2,-4.2),P.add(Ee);const xe=new THREE.PointLight(16777215,1,13);xe.position.set(4,4.2,-4.2),P.add(xe);const Me=new THREE.PointLight(16777215,.6,18);Me.position.set(0,4.6,4.5),P.add(Me);
 // Keep the room and controls alive while the scene is being prepared.
 const retryStage=r('stageRetry');
 // Retry just the missing stage scripts in their original dependency order.
@@ -184,6 +217,8 @@ function _layoutSet(){
   }
   _stageSpk.forEach(m=>{m.visible=PERFORMERS||Math.abs(m.position.x)>6}); // Amplifiers need a band
   _placeScreen();
+  _showLamps();
+  stageSet?.layout();
 }
 _layoutSet();
 addEventListener("stageviewport",_placeScreen);
@@ -326,6 +361,33 @@ const audience = new THREE.Group();
 audience.add(Te, Se, Jt);
 const poseCrowd=buildCrowdLimbs(audience,ve,Te,Se,Jt);
 P.add(audience);
+const venue=window.__venue?.create({scene:P,sign:be,screen:In,deep:!SHALLOW});
+if(venue)stageSet=window.__venue.dress?.({deck:_stageDeck[0],top:_stageDeck[1],strip:_stageDeck[2],wall:deckObjects[2],frame:_frontFrame[0],rear:_rearTruss,posts:_frontFrame.slice(1),
+  cabinets:_stageSpk.filter(m=>Math.abs(m.position.x)>6),tubes:_n,lamps:On,screen:In,filmed:_inGeoVid,colours:[Ee,xe]});
+stageSet?.layout();
+const DETAIL_KEY="imas.detail.v1",SCENE_KEY="imas.scene.v1",detailSelect=r("sceneDetail"),sceneSelect=r("sceneStyle");
+const _oldFloor=_floor.material;
+// The scene as it was before the hall was refined, and the refined one.
+function applyScene(){
+  newScene=!!venue&&sceneSelect?.value!=="old";
+  _floor.material=newScene?venue.floor:_oldFloor;
+  for(const m of newRail)m.visible=newScene;
+  for(const m of oldRail)m.visible=!newScene;
+  for(const m of deckObjects)if(Math.abs(m.position.x)===9.5)m.visible=!newScene;
+  for(const o of On){o.g.geometry=newScene?Nn:_oldCone;if(o.flare)o.flare.visible=newScene}
+  venue?.show(newScene);stageSet?.show(newScene);applyDetail();
+  dispatchEvent(new Event("stageviewport")); // Only the refined scene leaves room for a frame.
+}
+function applyDetail(){const full=!detailSelect||detailSelect.value==="auto"?!matchMedia("(pointer:coarse)").matches:detailSelect.value==="full";venue?.detail(full);stageSet?.detail(full);if(!venue)return;
+  for(const m of newRail)if(m.material!==Ve0)m.material=full?ye:window.__venue.plain(ye);
+  // One side of a beam is enough when it has no haze in it. The shader makes up for the other.
+  for(const o of On){const side=full||!newScene?THREE.DoubleSide:THREE.FrontSide;if(o.m.side!==side){o.m.side=side;o.m.needsUpdate=true}}}
+for(const [select,key,apply] of [[detailSelect,DETAIL_KEY,applyDetail],[sceneSelect,SCENE_KEY,applyScene]]){
+  if(!select)continue;
+  try{const saved=localStorage.getItem(key);if([...select.options].some(option=>option.value===saved))select.value=saved}catch{}
+  select.addEventListener("change",()=>{try{localStorage.setItem(key,select.value)}catch{}apply()});
+}
+applyDetail();applyScene();
 const J=new THREE.Object3D;function Qa(t,e){const only=!audience.visible;if(only)return;const a=Math.floor(t/8),wallTime=Date.now();for(let i=0;i<ve;i++){const o=_t[i];let s=Rn(i,a)<(o.front?.5:.22)?Math.abs(Math.sin(Math.PI*(t/2+o.ph)))*.3:Math.abs(Math.sin(Math.PI*(t+o.ph*.15)))*.05,spot=window.mygoWotagei?.crowdPlace(o,wallTime)??o,f=spot.x,h=spot.z;const _kg=o.lf&&!n.wLift&&!window.mygoWotagei?.circleSway?.(u.myPid)?n.kg:0,_kS=_kg>.01?Math.sin(n.kataPh):0,_kDy=_kg>.01?-Math.abs(Math.cos(n.kataPh))*.06*_kg:0;
 const _face=_kg>.01?(ie.circleFacing??0):0,_cf=Math.cos(_face),_sf=Math.sin(_face);
 const _side=(x0,z0)=>[n.x+x0*_cf-z0*_sf,n.z+x0*_sf+z0*_cf];if(T&&!(o.lf&&(n.lift>.02||_kg>.02))&&oe.some(d=>Math.abs(f-d.x)<.55&&Math.abs(h-d.z)<.65)&&(s=-9),o.lf){const d=n.lift;if(d>.01){f+=(n.x+o.lf*.36-f)*d,h+=(n.z+.1-h)*d,s*=1-d}else if(_kg>.01){const [sx,sz]=_side(o.lf*.5+_kS*.19,.02);f+=(sx-f)*_kg,h+=(sz-h)*_kg,s=s*(1-_kg)+(n.y+_kDy)*_kg}const k=Zn[o.lf<0?0:1];k.visible=d>.15||_kg>.15;if(k.visible){if(d>.15){N.set(f-o.lf*.1,1.3*o.h,h-.05),vt(k,N,ai[o.lf<0?0:1].T)}else{const bx=-o.lf*.1+_kS*.04*_kg;
@@ -2761,7 +2823,16 @@ function Ui(t,e,a){
   Cn.fillText("765PRO ALLSTARS LIVE",ne/2,Mt/2+2);
   Cn.restore();Cn.globalAlpha=1;
   we.needsUpdate=!0
-}function Gi(t,e){const a=zn[Math.floor(t/32)%zn.length],i=Je?.25:1,o=e*i;Ui(t,Je?.6:e,a),it.setHSL(a[0],1,.55),ft.setHSL(a[1],1,.55),Ee.color.copy(it),xe.color.copy(ft),Ee.intensity=.9+.8*o,xe.intensity=.9+.8*o,Me.color.copy(Math.floor(t/4)%2?it:ft),Me.intensity=.45+.6*o,Hn.color.copy(it).multiplyScalar(.5+.5*o),_n.forEach(s=>{const f=(Math.floor(t*2)+s.i)%4===0;s.m.color.copy(s.s<0?it:ft).multiplyScalar(f?1:.12)});const c=Je?.25:1;On.forEach(s=>{const f=s.k;s.g.rotation.x=(s.rear?-.95:.32)+Math.sin(t*Math.PI/4+f*.9)*.33*c,s.g.rotation.z=Math.sin(t*Math.PI/8+f*1.7)*.55*c+(s.rear?0:(f-1.5)*-.12);const h=(f+Math.floor(t/4))%2?it:ft;s.m.color.copy(h),s.lamp.material.color.copy(h),s.m.opacity=(s.rear?.07:.05)+.1*o})}function Yi(t,e){
+}// Colours chosen for the stage lights in the stick colour menu, two at a time as in the
+// built-in sets. Without a choice the built-in sets take turns.
+let _lightColours=null;
+window.__paintStageLights=()=>{
+  const chosen=window.__stageLightPalette?.();
+  // A lamp is never dark: only the hue and how pale it is come from the idol's colour.
+  _lightColours=chosen?.length?chosen.map(c=>{const k=new THREE.Color(c);return k.multiplyScalar(1/Math.max(k.r,k.g,k.b,.01))}):null;
+};
+window.__paintStageLights();
+function Gi(t,e){const a=zn[Math.floor(t/32)%zn.length],i=Je?.25:1,o=e*i;Ui(t,Je?.6:e,a),it.setHSL(a[0],1,.55),ft.setHSL(a[1],1,.55);if(_lightColours){const n=_lightColours.length,at=((Math.floor(t/32)*2)%n+n)%n;it.copy(_lightColours[at]);ft.copy(_lightColours[(at+1)%n])}Ee.color.copy(it),xe.color.copy(ft),Ee.intensity=.9+.8*o,xe.intensity=.9+.8*o,Me.color.copy(Math.floor(t/4)%2?it:ft),Me.intensity=.45+.6*o,Hn.color.copy(it).multiplyScalar(.5+.5*o),_n.forEach(s=>{const f=(Math.floor(t*2)+s.i)%4===0;s.m.color.copy(s.s<0?it:ft).multiplyScalar(f?1:.12)});const c=Je?.25:1;On.forEach(s=>{const f=s.k;s.g.rotation.x=(s.rear?-.95:.32)+Math.sin(t*Math.PI/4+f*.9)*.33*c,s.g.rotation.z=Math.sin(t*Math.PI/8+f*1.7)*.55*c+(s.rear?0:(f-1.5)*-.12);const h=(f+Math.floor(t/4))%2?it:ft;s.m.color.copy(h),s.lamp.material.color.copy(h),s.m.opacity=((s.rear?.07:.05)+.1*o)*(newScene?5:1),s.flare&&s.flare.material.color.copy(h)})}function Yi(t,e){
   const a=Math.min(1,e*4),beat=1-te(t),kickP=Math.pow(beat,3);
   U.forEach(o=>{
     const rl=o.role,ph=t+o.i*.35;
@@ -3875,8 +3946,9 @@ const t=_();let e=Math.min(.05,t-Va);Va=t,Ki(e),autoStep(t,e),surfUi(),n.landOn&
 const stage=window.mayo?.enabled?window.mayo.sample(U,_photo.st,Nt()):null,show=stage?.ownCamera;
 updateFistCue(stage);
 originalSet.visible=!stage;
+venue?.update(performance.now()/1e3,e,!stage);stageSet?.update();
 In.visible=!stage||window.__biliOn;
-const o=(t-Vt)/Nt(),c=Math.pow(1-te(o),2.2);{const p=Qn*n.power/ta;let g=0,y=!1;n.pre?(y=!0,g=n.pre.dur==null?t-n.pre.t0:n.pre.dur):n.ground||(g=n.lock?Math.min(n.lockT,t-n.launchT):n.simT!=null?n.simT:n.relT!=null?n.relT-n.launchT:n.live?t-n.launchT:0);const K=Math.round(Math.min(1,g/p)*50)*2*(y?-1:1);if(K!==ja){ja=K;const j=r("jg");j.style.width=Math.abs(K)+"%",j.classList.toggle("pre",y)}let X=-1,At="var(--hot)";n.init==="charge"?X=n.charge:n.nx&&(X=n.nx.c==null?Math.min(1,(t-n.nx.t0)/$e):n.nx.c,At="var(--cy)");const R=X<0?"":At+Math.round(X*100);if(R!==Ja){Ja=R;const j=Math.round(X*100),Ut=r("ig");Ut.classList.toggle("show",X>=0),X>=0&&(Ut.classList.toggle("q",At!=="var(--hot)"),r("igF").style.clipPath="inset("+(100-j)+"% 0 0 0)")}}if(Fi(),Yi(o,e),_photo.ejected?_setRigHide(ie,!0):(_setRigHide(ie,!1),ea(t,n,ie),surfPose(ie)),updateHeldUoLight(t),zi(t,e),audience.visible&&((window._cf=(window._cf||0)+1)%2===1||n.lift>.01||n.kg>.01)&&Qa(o),!stage&&Gi(o,c),!stage?.performing&&!show&&ua&&Bt[He]!==freeCamera.view){const p=Math.floor(o/pn);p!==_e&&(_e=p,Ne(!0))}
+const o=(t-Vt)/Nt(),c=Math.pow(1-te(o),2.2);{const p=Qn*n.power/ta;let g=0,y=!1;n.pre?(y=!0,g=n.pre.dur==null?t-n.pre.t0:n.pre.dur):n.ground||(g=n.lock?Math.min(n.lockT,t-n.launchT):n.simT!=null?n.simT:n.relT!=null?n.relT-n.launchT:n.live?t-n.launchT:0);const K=Math.round(Math.min(1,g/p)*50)*2*(y?-1:1);if(K!==ja){ja=K;const j=r("jg");j.style.setProperty("--jump",Math.abs(K)/100),j.classList.toggle("pre",y)}let X=-1,At="var(--hot)";n.init==="charge"?X=n.charge:n.nx&&(X=n.nx.c==null?Math.min(1,(t-n.nx.t0)/$e):n.nx.c,At="var(--cy)");const R=X<0?"":At+Math.round(X*100);if(R!==Ja){Ja=R;const j=Math.round(X*100),Ut=r("ig");Ut.classList.toggle("show",X>=0),X>=0&&(Ut.classList.toggle("q",At!=="var(--hot)"),r("igF").style.clipPath="inset("+(100-j)+"% 0 0 0)")}}if(Fi(),Yi(o,e),_photo.ejected?_setRigHide(ie,!0):(_setRigHide(ie,!1),ea(t,n,ie),surfPose(ie)),updateHeldUoLight(t),zi(t,e),audience.visible&&((window._cf=(window._cf||0)+1)%2===1||n.lift>.01||n.kg>.01)&&Qa(o),!stage&&Gi(o,c),!stage?.performing&&!show&&ua&&Bt[He]!==freeCamera.view){const p=Math.floor(o/pn);p!==_e&&(_e=p,Ne(!0))}
 const s=Bt[He],f=n.y+n.lift*.85+n.bob;
 freeCamera.step(e);
 const jump=n.surf?0:n.y;

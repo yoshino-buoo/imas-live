@@ -39,7 +39,7 @@
     "未找到斗鱼房间，请试试带房间号的链接": "DouYu の配信が見つかりません。ルーム番号を含む URL をお試しください"
   });
   const vidBtn = $("vidBtn"), panel = $("vidPanel"),
-        inp = $("biliIn"), hideChk = $("hideBand"), lightChk = $("hideLights"), stageChk = $("hideStage"),
+        inp = $("biliIn"), hideChk = $("hideBand"),
         sizeEl = $("biliSize"), sizeV = $("biliSizeV"), yEl = $("biliY"), yV = $("biliYV"),
         loadBtn = $("biliLoad"), capBtn = $("capBtn"), capAudioChk = $("capAudio"), capCoverChk = $("capCover"),
         capVolRow = $("capVolRow"), capVolEl = $("capVol"), capVolV = $("capVolV"),
@@ -178,14 +178,18 @@
     return raw.slice(0, 100);
   }
 
+  // Parts of the stage that can be left out while a video plays, see Settings. Which of
+  // them are there at first is as in the original project. Stored as what is hidden.
+  const setParts = [["hideL", $("showLights")], ["hideS", $("showDeck")], ["hideFront", $("showFront")], ["hideRear", $("showRear")], ["hideSpeakers", $("showSpeakers")]];
+  const hiddenParts = () => Object.fromEntries(setParts.map(([key, box]) => [key, !box.checked]));
+
   // Restore last BV & capture prefs
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
     if (saved && typeof saved === "object") {
       if (saved.raw) inp.value = saved.raw;
       if (typeof saved.hideIdols === "boolean") hideChk.checked = saved.hideIdols;
-      if (typeof saved.hideL === "boolean") lightChk.checked = saved.hideL;
-      if (typeof saved.hideS === "boolean") stageChk.checked = saved.hideS;
+      for (const [key, box] of setParts) if (typeof saved[key] === "boolean") box.checked = !saved[key];
       if (typeof saved.capAudio === "boolean") capAudioChk.checked = saved.capAudio;
       if (typeof saved.capCover === "boolean") capCoverChk.checked = saved.capCover;
       if (Number.isFinite(+saved.capVol)) capVolEl.value = Math.max(0, Math.min(100, +saved.capVol));
@@ -200,8 +204,7 @@
       localStorage.setItem(STORE_KEY, JSON.stringify({
         raw: (room.state.joined && !room.state.host ? soloDraft : inp.value).trim(),
         hideIdols: hideChk.checked,
-        hideL: lightChk.checked,
-        hideS: stageChk.checked,
+        ...hiddenParts(),
         capAudio: capAudioChk.checked,
         capCover: capCoverChk.checked,
         capVol: +capVolEl.value,
@@ -422,7 +425,10 @@
     screenTransform = "translate(-50%,-50%) matrix3d(" + sc + ",0,0,0,0," + (-sc) + ",0,0,0,0,1,0,0," + (cy * 100).toFixed(2) + "," + (z * 100).toFixed(2) + ",1)";
     if (projected) scrEl.style.transform=screenTransform;
     else fitFlatVideo();
-    if (active && window.__setBili3D) window.__setBili3D(true, hideChk.checked, size, yOff, lightChk.checked, stageChk.checked);
+    if (active && window.__setBili3D) {
+      const hidden = hiddenParts();
+      window.__setBili3D(true, hideChk.checked, size, yOff, hidden.hideL, hidden.hideS, {front:hidden.hideFront, rear:hidden.hideRear, speakers:hidden.hideSpeakers});
+    }
   }
   applySize();
   window.addEventListener("stageviewport", applySize);
@@ -1597,11 +1603,13 @@
     savePrefs();
     if (active) applySize();
   });
-  lightChk.addEventListener("change", () => {
+  for (const [, box] of setParts) box.addEventListener("change", () => {
     savePrefs();
     if (active) applySize();
   });
-  stageChk.addEventListener("change", () => {
+  // The page itself says what is shown at first.
+  $("showReset").addEventListener("click", () => {
+    for (const [, box] of setParts) box.checked = box.defaultChecked;
     savePrefs();
     if (active) applySize();
   });

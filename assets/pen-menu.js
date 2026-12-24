@@ -1,4 +1,5 @@
-// Light stick colours: series -> type or unit -> idol, plus the crowd around you.
+// Light stick colours: series -> type or unit -> idol, plus the crowd around you and
+// the lamps on stage.
 // simulator.js owns the current colours. This file only chooses them.
 (() => {
   'use strict';
@@ -62,14 +63,16 @@
     return idol?.c ? {id, n:idol.n, c:idol.c, brand:idol.brand, group:idol.group}
       : group ? {id, n:group.n, c:group.c, brand:group.brand, group} : null;
   };
-  let state = {fav:[], recent:[], pick:{l:'Amami_Haruka', r:'Amami_Haruka'}, crowd:'brand'};
+  let state = {fav:[], recent:[], pick:{l:'Amami_Haruka', r:'Amami_Haruka'}, crowd:'brand', lights:'auto', own:['#ff2e7e', '#2e6bff']};
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
     const ids = list => Array.isArray(list) ? list.filter(id => typeof id === 'string' && item(id)) : [];
     if (saved && typeof saved === 'object') state = {
       fav:ids(saved.fav), recent:ids(saved.recent).slice(0, RECENT),
       pick:{l:saved.pick?.l ?? null, r:saved.pick?.r ?? null},
-      crowd:['mine','group','brand','all'].includes(saved.crowd) ? saved.crowd : 'brand'
+      crowd:['mine','group','brand','all'].includes(saved.crowd) ? saved.crowd : 'brand',
+      lights:['auto','mine','group','brand','own'].includes(saved.lights) ? saved.lights : 'auto',
+      own:state.own.map((c, i) => /^#[0-9a-f]{6}$/i.test(saved.own?.[i]) ? saved.own[i] : c)
     };
   } catch {}
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
@@ -78,21 +81,24 @@
     return chosen && chosen.c === pen.value[side].toLowerCase() ? chosen : null;
   };
 
-  // ---- Crowd -------------------------------------------------------------
+  // ---- Crowd and stage lights ----------------------------------------------
   const colours = idols => [...new Set(idols.map(idol => idol.c).filter(Boolean))];
-  function crowdColours() {
+  function coloursOf(whose) {
     const {l, r} = pen.value, own = [l, r];
-    if (state.crowd === 'mine') return own;
-    if (state.crowd === 'all') return colours([...people.values()]);
+    if (whose === 'mine') return own;
+    if (whose === 'all') return colours([...people.values()]);
     const out = new Set();
     for (const side of ['l', 'r']) {
       const chosen = picked(side);
       if (!chosen) out.add(pen.value[side]);
-      else for (const c of colours(state.crowd === 'group' ? chosen.group.idols : chosen.brand.idols)) out.add(c);
+      else for (const c of colours(whose === 'group' ? chosen.group.idols : chosen.brand.idols)) out.add(c);
     }
     return [...out];
   }
-  window.__crowdPalette = () => crowdColours().map(c => parseInt(c.slice(1), 16));
+  const numbers = list => list.map(c => parseInt(c.slice(1), 16));
+  window.__crowdPalette = () => numbers(coloursOf(state.crowd));
+  // Nothing means the built-in sets of colours.
+  window.__stageLightPalette = () => state.lights === 'auto' ? null : numbers(state.lights === 'own' ? state.own : coloursOf(state.lights));
 
   // ---- Menu --------------------------------------------------------------
   let path = [];   // [], [brand] or [brand, group]
@@ -205,7 +211,8 @@
     }
     mark();
   }
-  const crowdButtons = [...document.querySelectorAll('#pmCrowd button')];
+  const crowdButtons = [...document.querySelectorAll('#pmCrowd button')], lightButtons = [...document.querySelectorAll('#pmLights button')];
+  const lightInputs = [$('pmLight1'), $('pmLight2')];
   function mark() {
     const sides = {l:picked('l'), r:picked('r')};
     const current = pen.mode === 'r' ? sides.r : sides.l;
@@ -221,6 +228,12 @@
       button.classList.toggle('on', on);
       button.setAttribute('aria-pressed', String(on));
     }
+    for (const button of lightButtons) {
+      const on = button.dataset.lights === state.lights;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-pressed', String(on));
+    }
+    lightInputs.forEach((input, i) => { input.hidden = state.lights !== 'own'; input.value = state.own[i]; });
   }
   for (const button of crowdButtons) button.addEventListener('click', () => {
     state.crowd = button.dataset.crowd;
@@ -228,6 +241,17 @@
     mark();
     window.__paintCrowd?.();
   });
+  for (const button of lightButtons) button.addEventListener('click', () => {
+    state.lights = button.dataset.lights;
+    save();
+    mark();
+    window.__paintStageLights?.();
+  });
+  lightInputs.forEach((input, i) => input.addEventListener('input', () => {
+    state.own[i] = input.value;
+    save();
+    window.__paintStageLights?.();
+  }));
   search.addEventListener('input', render);
   // Space and Enter must press menu buttons, not jump. Escape steps back out.
   pop.addEventListener('keydown', event => {
@@ -251,9 +275,10 @@
     document.documentElement.style.setProperty('--pen-l', l);
     document.documentElement.style.setProperty('--pen-r', r);
   };
-  window.addEventListener('pencolorchange', () => { mark(); tint(); window.__paintCrowd?.(); });
+  window.addEventListener('pencolorchange', () => { mark(); tint(); window.__paintCrowd?.(); window.__paintStageLights?.(); });
   tint();
   window.addEventListener('langchange', render);
   render();
   window.__paintCrowd?.();
+  window.__paintStageLights?.();
 })();

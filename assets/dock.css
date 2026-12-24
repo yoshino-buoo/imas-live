@@ -112,9 +112,9 @@
 #dock kbd:empty{display:none}
 .dkTray kbd{position:absolute;right:6px;top:6px;opacity:.6}
 .dkJump::after{
-  content:attr(data-key);position:absolute;left:0;right:0;bottom:10px;color:#5d6076;font-size:11.5px;font-weight:600;line-height:1;text-align:center;pointer-events:none
+  content:attr(data-key);position:absolute;left:0;right:0;bottom:15px;color:#5d6076;font-size:11.5px;font-weight:600;line-height:1;text-align:center;pointer-events:none
 }
-.dkJump:not([data-key=""]) #bJ{padding-bottom:14px!important}
+.dkJump:not([data-key=""]) #bJ{padding-bottom:20px!important}
 .dkJump:has(:is(.lock,.tate))::after{color:#fff}
 .dkEnd{
   flex:none;align-self:center;display:flex;align-items:center;justify-content:center;gap:7px;height:46px;padding:0 15px 0 12px;border:1px solid var(--line);

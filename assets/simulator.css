@@ -1170,17 +1170,40 @@ body.hud2 #penColPop {
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.7);
 }
+/* How high the jump will be: a thin round bar inside the button. --jump goes from 0 to 1. */
 #jg {
   position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 9px;
-  width: 0;
-  background: linear-gradient(90deg, var(--cy), var(--ok));
+  left: 20px;
+  width: calc(100% - 40px) !important;
+  bottom: 6px;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(22, 23, 34, 0.13);
+  opacity: 0;
+  transition: opacity 0.18s;
   pointer-events: none;
 }
-#jg.pre {
+#jg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   background: var(--hot);
+  transform: translateX(calc((var(--jump, 0) - 1) * 100%));
+}
+#jg.pre::before {
+  opacity: 0.45;
+}
+#bJ:is(.on, .lock) #jg,
+#jg.pre {
+  opacity: 1;
+}
+#bJ:is(.lock, .tate) #jg {
+  background: rgba(255, 255, 255, 0.3);
+}
+#bJ:is(.lock, .tate) #jg::before {
+  background: #fff;
 }
 #pad button {
   transition: opacity 0.12s;

@@ -34,6 +34,13 @@ for (let x = 0; x < 110; x++) for (const y of [0, 129]) assert(at(spill, x, y)[3
 for (let y = 0; y < 130; y++) for (const x of [0, 109]) assert(at(spill, x, y)[3] <= 2);
 assert(at(spill, 55, 65)[3] > 250);
 
+// The lamps of the hall too: their halo and lens are added to the picture as light.
+const venue = read('venue.js');
+for (const name of ['flare', 'lens']) {
+  const body = venue.slice(venue.indexOf(`function ${name}(`)).split('\n  }\n')[0];
+  assert(body.includes('radial(') && !/canvas'|CanvasTexture/.test(body), `${name} must not come from a canvas`);
+}
+
 const simulator = read('simulator.js');
 // Full light, an even fade of the light itself, then out at 90 seconds but for an ember.
 const from = simulator.indexOf('const _UO_BURN='), burn = runInNewContext(

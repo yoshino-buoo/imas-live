@@ -240,6 +240,8 @@ window.createAudienceAvatars = function (T, cast, options) {
       program.uniforms.inkTone = tone.inkTone || {value:src.map};
       program.uniforms.skinTint = tone.skinTint || {value:1};
       program.uniforms.house = {value:wash};
+      // The colours on the big screen, all black in the old scene and where there is no hall.
+      for (const side of ['left','mid','right']) program.uniforms['screen_'+side] = window.__screenLight?.[side] || {value:new T.Vector3()};
       if (look) {
         program.uniforms.lineColour = {value:look.line || [.25,.16,.11]};
         program.uniforms.lineWidth = lineWidth;
@@ -326,6 +328,7 @@ window.createAudienceAvatars = function (T, cast, options) {
         varying vec3 fanPosition, fanNormal, fanSpill;
         varying float fanLevel;
         uniform vec4 house;
+        uniform vec3 screen_left, screen_mid, screen_right;
         uniform sampler2D inkTone;
         uniform float skinTint;
         #ifdef AUDIENCE_LOOK
@@ -403,6 +406,16 @@ window.createAudienceAvatars = function (T, cast, options) {
               base = max(vec3(0.),mix(vec3(grey),base,1.07));
               light = vec3(.945,.925,.93)*(.85+.15*house.x);
             #endif
+            // A trace of the picture's hue on whoever stands before the screen, which is down
+            // -z. On the painted colours it changes the hue only: the brightness is put back.
+            vec3 shine = fanPosition.x<0. ? mix(screen_mid,screen_left,min(1.,-fanPosition.x*.22)) : mix(screen_mid,screen_right,min(1.,fanPosition.x*.22));
+            const vec3 LUMA = vec3(.299,.587,.114);
+            float glow = dot(shine,LUMA);
+            vec3 tinted = base*shine/max(glow,.02);
+            tinted *= dot(base,LUMA)/max(dot(tinted,LUMA),.001);
+            base = mix(base,tinted,.055*min(1.,glow*4.)*(.35+.65*max(0.,-n.z)));
+            // And a faint line of that light along the outline.
+            rim += shine*edge*edge*edge*.11*(.6+.4*clamp(-n.z,-1.,1.));
             vec3 spill = fanSpill/(vec3(1.)+1.35*fanSpill);
             outgoingLight = min(vec3(.98),(base*light+rim)*level + spill*(base*.42+.03));
           #endif
