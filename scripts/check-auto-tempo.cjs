@@ -69,4 +69,20 @@ assert(Math.abs(tracker.bpm - 85) < .5, 'the correction was lost: ' + tracker.bp
 tracker.flip();
 hear(song(170, 20));
 assert(Math.abs(tracker.bpm - 170) < .6);
+
+// Every tempo that can be found can be doubled or halved, down to 55.
+for (let bpm = 80; bpm <= 220; bpm++) {
+  tracker.bpm = bpm;
+  assert(tracker.other, `${bpm} BPM cannot be changed`);
+}
+const slow = listener();
+slow.hear(song(140, 20));
+assert.equal(slow.tracker.other, .5);
+slow.tracker.flip();
+const half = slow.hear(song(140, 30, {first: .37 + 60 / 140 * Math.ceil(20 * 140 / 60) - 20})).at(-1);
+assert(half.sure && Math.abs(slow.tracker.bpm - 70) < .3, 'half speed was lost: ' + slow.tracker.bpm);
+assert.equal(slow.tracker.other, 2);
+slow.tracker.flip();
+slow.hear(song(140, 20));
+assert(Math.abs(slow.tracker.bpm - 140) < .6);
 console.log('Automatic BPM checks passed');

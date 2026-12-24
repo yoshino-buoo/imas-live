@@ -91,7 +91,7 @@ const tempoInput = document.getElementById('bpm');
 const stageTempo = window.mygoStageTempo ?? {
   read: () => Number(tempoInput?.value) || 140,
   setFromBeat(value) {
-    const next = Math.max(Number(tempoInput?.min ?? 80), Math.min(Number(tempoInput?.max ?? 220), Math.round(value)));
+    const next = Math.max(Number(tempoInput?.min ?? 55), Math.min(Number(tempoInput?.max ?? 220), Math.round(value)));
     if (tempoInput) {
       tempoInput.value = String(next);
       tempoInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -752,7 +752,7 @@ oad?.addEventListener('click', () => {
 // Tap the BPM label to measure by hand; press and drag sideways to adjust it.
 let tempoDrag = null;
 function setTempoValue(value) {
-  const next = Math.max(80, Math.min(220, Math.round(value)));
+  const next = Math.max(55, Math.min(220, Math.round(value)));
   tempoEntered = true;
   stageTempo.setFromBeat(next);
   adoptTempo(next, performance.now());

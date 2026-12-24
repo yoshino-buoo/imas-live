@@ -5,6 +5,7 @@
 (() => {
   'use strict';
   const RATE = 100, HISTORY = 12 * RATE, MIN_BPM = 80, MAX_BPM = 220;
+  const SLOWEST = 55; // Not found by itself, only by asking for half the speed.
 
   const EDGES = [150, 400, 1000, 2500, 6000]; // Hz between the six bands
 
@@ -103,7 +104,7 @@
     // How well the sound repeats after each delay, averaged over recent calls.
     listen() {
       const x = this.recent(this.all, this.length), n = x.length;
-      const longest = Math.min(n - RATE, 8 * 60 * RATE / MIN_BPM) + 1, fresh = new Float32Array(longest + 1);
+      const longest = Math.min(n - RATE, 8 * 60 * RATE / SLOWEST) + 1, fresh = new Float32Array(longest + 1);
       let power = 0;
       for (let i = 0; i < n; i++) power += x[i] * x[i];
       if (!(power > 0)) return;
@@ -214,7 +215,7 @@
     }
     // The same beat can be counted at half or double speed.
     get other() {
-      return this.bpm && this.bpm * 2 <= MAX_BPM ? 2 : this.bpm / 2 >= MIN_BPM ? .5 : 0;
+      return this.bpm && this.bpm * 2 <= MAX_BPM ? 2 : this.bpm / 2 >= SLOWEST ? .5 : 0;
     }
     flip() {
       const factor = this.other;
