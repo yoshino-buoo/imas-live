@@ -59,6 +59,8 @@
         map, side:part.double ? T.DoubleSide : T.FrontSide, alphaTest:part.mode === 'cutout' ? .5 : 0,
         transparent:layer, depthWrite:!layer, blending:part.mode === 'glint' ? T.AdditiveBlending : T.NormalBlending
       });
+      // Some models bring the colour of their outline, and the middle of the head for the light on the hair.
+      if (part.line || part.ring) material.userData.look = {line:part.line, ring:part.ring};
       // createAudienceAvatars reads the painted shadow map through this hook.
       material.onBeforeCompile = program => {
         program.uniforms.inkTone = {value:shade};

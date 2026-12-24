@@ -91,6 +91,8 @@ def fit(folder):
 
     def contact(digit, bend, centre, tip=True):
         gap = hand.distance(digit, bend, centre) * mm
+        if not gap.size:
+            return 0
         cost = 4 * max(.3 - gap.min(), 0) ** 2 + .15 * max(gap.min() - 1, 0) ** 2
         if tip and digit < 4:  # Close the last joint as well, instead of resting on the first.
             end = hand.weights[hand.digit == digit][:, 3 + digit * 3] > .6
@@ -115,9 +117,13 @@ def fit(folder):
 
 
 def update(folder):
-    grip, depth = fit(folder)
     path = folder / "model.json"
     model = json.loads(path.read_text(encoding="utf-8"))
+    present = set(Hand(folder).digit.tolist())
+    if not present >= {-1, 0, 1, 2, 3, 4}:
+        print(f"{folder.name}: hands hidden in the sleeves, usual grip", flush=True)
+        return
+    grip, depth = fit(folder)
     model["grip"] = grip
     path.write_text(json.dumps(model, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{folder.name}: light stick at {grip['at']}, {depth:.1f} mm inside a finger at most", flush=True)

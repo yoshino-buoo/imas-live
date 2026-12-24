@@ -12,6 +12,7 @@ window.createCharacterSelect = function (models, host) {
     ['million', '剧场', 'シアター', 'MILLION LIVE!'],
     ['961', '961', '961', '961 PRODUCTION'],
     ['gakuen', '学园', '学園', 'GAKUEN IDOLM@STER'],
+    ['shiny', '283', '283', 'SHINY COLORS'],
     ['other', '其他', 'その他', '']
   ];
   const TYPES = {Princess:'#ff5a9d', Fairy:'#4d8dff', Angel:'#ffb91f'};

@@ -210,6 +210,10 @@ window.createAudienceAvatars = function (T, cast, options) {
     shadows.setMatrixAt(used-1,shadow.matrix);
   }
 
+  // Half the picture's height is 1. Set before each outline is drawn.
+  const lineWidth = {value:.0021}, drawing = new T.Vector2();
+  const fitLine = renderer => { lineWidth.value = Math.max(.0021, 2.3/renderer.getDrawingBufferSize(drawing).y); };
+
   function materialFor(src, part, morph, outline) {
     const mat = new T.MeshBasicMaterial({
       map:src.map, side:src.side, transparent:src.transparent,
@@ -220,6 +224,9 @@ window.createAudienceAvatars = function (T, cast, options) {
     if (/^eye|^face_m_(eye|ehl)/i.test(part)) mat.defines = {...mat.defines, AUDIENCE_EYES:1};
     if (!/^body/i.test(part)) mat.defines = {...mat.defines, AUDIENCE_HEAD:1};
     if (src.blending===T.AdditiveBlending) mat.defines = {...mat.defines, AUDIENCE_GLINT:1};
+    const {look} = src.userData;
+    if (look) mat.defines = {...mat.defines, AUDIENCE_LOOK:1, [/^face/.test(part) ? 'LOOK_FACE' : /skin/.test(part) ? 'LOOK_SKIN' : /^hair/.test(part) ? 'LOOK_HAIR' : 'LOOK_CLOTH']:1};
+    if (look?.ring && !outline) mat.defines = {...mat.defines, AUDIENCE_RING:1};
     if (outline) {
       mat.defines = {...mat.defines, AUDIENCE_OUTLINE:1};
       mat.side = T.BackSide;
@@ -233,6 +240,11 @@ window.createAudienceAvatars = function (T, cast, options) {
       program.uniforms.inkTone = tone.inkTone || {value:src.map};
       program.uniforms.skinTint = tone.skinTint || {value:1};
       program.uniforms.house = {value:wash};
+      if (look) {
+        program.uniforms.lineColour = {value:look.line || [.25,.16,.11]};
+        program.uniforms.lineWidth = lineWidth;
+        program.uniforms.ringMiddle = {value:look.ring || [0,0,0]};
+      }
       program.uniforms.audienceBones = {value:palette};
       program.vertexShader = `
         attribute vec4 fanJoints, fanWeights;
@@ -243,6 +255,13 @@ window.createAudienceAvatars = function (T, cast, options) {
         uniform highp sampler2D audienceBones;
         varying vec3 fanPosition, fanNormal, fanSpill;
         varying float fanLevel;
+        #ifdef AUDIENCE_LOOK
+          uniform float lineWidth;
+        #endif
+        #ifdef AUDIENCE_RING
+          uniform vec3 ringMiddle;
+          varying vec3 fanRing;
+        #endif
         vec3 stickSpill(vec4 src,vec3 color,vec3 n,vec3 p){
           if (src.w<=0.) return vec3(0.);
           vec3 d=src.xyz-p;
@@ -280,6 +299,9 @@ window.createAudienceAvatars = function (T, cast, options) {
         fanNormal = n;
         fanPosition = transformed;
         fanLevel = fanInfo.y;
+        #ifdef AUDIENCE_RING
+          fanRing = position-ringMiddle;
+        #endif
         #ifndef AUDIENCE_OUTLINE
           mat4 sticks = jointAt(${joints.length}.0);
           fanSpill = stickSpill(sticks[0],sticks[1].rgb,n,transformed)
@@ -291,6 +313,11 @@ window.createAudienceAvatars = function (T, cast, options) {
         #include <project_vertex>
         #ifdef AUDIENCE_OUTLINE
           vec2 out2 = (mat3(viewMatrix)*fanNormal).xy*vec2(projectionMatrix[0][0]/projectionMatrix[1][1],1.);
+          #ifdef AUDIENCE_LOOK
+            // The same width all along, also where a rounded face normal points at the
+            // camera, and never under a pixel: a thinner line breaks into dashes.
+            out2 *= lineWidth/(.0026*max(length((mat3(viewMatrix)*fanNormal).xy),.3));
+          #endif
           gl_Position.xy += out2*.0026*min(gl_Position.w,4.);
           gl_Position.z += .0006*gl_Position.w;
         #endif
@@ -301,6 +328,12 @@ window.createAudienceAvatars = function (T, cast, options) {
         uniform vec4 house;
         uniform sampler2D inkTone;
         uniform float skinTint;
+        #ifdef AUDIENCE_LOOK
+          uniform vec3 lineColour;
+        #endif
+        #ifdef AUDIENCE_RING
+          varying vec3 fanRing;
+        #endif
       ` + program.fragmentShader.replace('#include <envmap_fragment>', `
           #ifdef AUDIENCE_OPAQUE
             diffuseColor.a = 1.0;
@@ -313,7 +346,11 @@ window.createAudienceAvatars = function (T, cast, options) {
           float top = smoothstep(.07,1.8,fanPosition.y);
           float level = (.76+.24*frontRow)*(.86+.14*top)*fanLevel;
           #ifdef AUDIENCE_OUTLINE
-            outgoingLight = vec3(.25,.16,.11)*level;
+            #ifdef AUDIENCE_LOOK
+              outgoingLight = lineColour*level;
+            #else
+              outgoingLight = vec3(.25,.16,.11)*level;
+            #endif
           #elif defined(AUDIENCE_GLINT)
             outgoingLight *= .9*level;
           #else
@@ -324,13 +361,48 @@ window.createAudienceAvatars = function (T, cast, options) {
             // Work in camera space: three.js leaves cameraPosition at zero here.
             vec3 seen = mat3(viewMatrix)*n;
             vec3 eye = -normalize((viewMatrix*vec4(fanPosition,1.)).xyz);
-            float shade = clamp((dot(seen,vec3(.268,.358,.894))-.25)*5.,0.,1.);
+            float facing = dot(seen,vec3(.268,.358,.894));
+            #ifdef AUDIENCE_LOOK
+              // Two flat tones with a drawn edge between them. A wide gradient is what
+              // makes a surface look moulded. Cloth folds take a little more shade.
+              #if defined(LOOK_CLOTH)
+                float shade = smoothstep(.36,.43,facing);
+              #elif defined(LOOK_HAIR)
+                float shade = smoothstep(.27,.37,facing);
+              #else
+                float shade = smoothstep(.26,.34,facing);
+              #endif
+            #else
+              float shade = clamp((facing-.25)*5.,0.,1.);
+            #endif
             vec3 base = mix(outgoingLight,texture2D(inkTone,vUv).rgb,(1.-shade)*skinTint);
+            #if defined(LOOK_SKIN) || defined(LOOK_FACE)
+              // Light passes through skin a little: it is reddest right beside the shade.
+              float beside = smoothstep(.27,.33,facing)*(1.-smoothstep(.34,.5,facing));
+              base *= mix(vec3(1.),vec3(1.,.93,.915),beside*.7);
+            #endif
+            #ifdef AUDIENCE_RING
+              // The ring of light drawn around the crown, broken up as if by strands.
+              // Whole numbers of waves, so it closes at the back of the head.
+              vec3 around = normalize(fanRing);
+              float turn = atan(around.x,around.z);
+              float jag = .55*sin(turn*11.+.4)+.3*sin(turn*29.+1.3)+.15*sin(turn*53.);
+              float thick = max(0.,.05+.035*sin(turn*7.+.6)+.03*sin(turn*19.+2.));
+              float ring = 1.-smoothstep(thick*.25,thick+.012,abs(asin(clamp(around.y,-1.,1.))-.72-.035*jag));
+              base = mix(base,vec3(.97,.97,1.),.34*ring*shade*smoothstep(.25,.7,dot(seen,eye)));
+            #endif
             vec3 light = vec3(.89,.865,.88)*(.85+.15*house.x);
             float edge = 1.-abs(dot(seen,eye));
             float wing = smoothstep(-4.,4.,fanPosition.x);
             vec3 tint = mix(vec3(.62,.84,1.),vec3(.88,.76,1.),wing);
-            vec3 rim = tint*edge*edge*edge*edge*clamp(dot(seen,vec3(.268,.358,.894))*2.-.2,0.,1.)*.75*house.z;
+            vec3 rim = tint*edge*edge*edge*edge*clamp(facing*2.-.2,0.,1.)*.75*house.z;
+            #ifdef AUDIENCE_LOOK
+              // Light at the edge brings out the colour there. White on everything is gloss.
+              rim *= mix(vec3(.22),base*1.05,.75);
+              float grey = dot(base,vec3(.299,.587,.114));
+              base = max(vec3(0.),mix(vec3(grey),base,1.07));
+              light = vec3(.945,.925,.93)*(.85+.15*house.x);
+            #endif
             vec3 spill = fanSpill/(vec3(1.)+1.35*fanSpill);
             outgoingLight = min(vec3(.98),(base*light+rim)*level + spill*(base*.42+.03));
           #endif
@@ -378,6 +450,7 @@ window.createAudienceAvatars = function (T, cast, options) {
         mesh.frustumCulled = false;
         // Last, so everything the body covers is skipped by the depth test.
         if (outline) mesh.renderOrder = 1;
+        if (outline && skin.material.userData.look) mesh.onBeforeRender = fitLine;
         // Before every glow, which may well hang in front of a face.
         if (skin.material.transparent) mesh.renderOrder = skin.material.blending===T.AdditiveBlending ? -2 : -3;
         root.add(mesh);

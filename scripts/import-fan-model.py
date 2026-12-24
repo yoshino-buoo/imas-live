@@ -159,7 +159,7 @@ def main():
     parser.add_argument("--rest", default="", help="blend shapes of a calm face, written the same way. "
                         "Excitement then leads from this face all the way to --cheer")
     parser.add_argument("--texture-size", type=int, default=1024)
-    parser.add_argument("--group", help="section of the character page: 765, million, 961 or gakuen")
+    parser.add_argument("--group", help="section of the character page: 765, million, 961, gakuen or shiny")
     parser.add_argument("--type", help="Princess, Fairy or Angel")
     args = parser.parse_args()
     build(args, parser.error)
@@ -313,6 +313,7 @@ def build(args, fail):
                 }
                 if len(used) > 65535:
                     raise SystemExit("Mesh too large for 16-bit indices")
+                entry.update({key: info[key] for key in ("line", "ring") if key in info})
                 for key, move in shapes.items():
                     if np.abs(move[used]).max() > 1e-6:
                         entry[key] = store(move[used].astype("<f4"))

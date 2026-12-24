@@ -57,9 +57,11 @@ MLTD 的模型先用 `scripts/export-mltd-model.py` 拆开自己已有的 `cb_`�
 
 学园偶像大师的模型用 `scripts/import-gakuen-models.py 文件夹` 一次导入，平时和兴奋时的表情按角色写在脚本里。这些模型的头发原本是撑开的，靠游戏里的物理垂下来；导出文件夹里有 `swing.json` 时，`scripts/fan_hair.py` 会先让头发垂好，再固定成静止姿势。
 
+Song for Prism 的模型如果已经导出成 `rig.json`，用 `scripts/import-scsp-model.py` 导入，用法见脚本开头。原版的眼睛画在脸后面，靠遮罩透出来，导入时会改贴到眼眶表面。刘海落在脸上的影子也在导入时画进贴图，描边颜色和头发的高光环只对带这些参数的模型生效。
+
 导入时会按每个角色的手型计算握棒姿势，存进 `model.json` 的 `grip`。以前导入的模型运行一次 `scripts/fan_grip.py` 就能补上，立绘用 `scripts/fan_figure.py` 补。
 
-点工具栏上的人物名打开选人页面：点头像先看立绘，点「换上」才加载模型。页面按 `--group` 分段（`765` 本家、`million` 剧场、`961`、`gakuen` 学园），剧场再按 `--type` 分成 Princess、Fairy、Angel。搜索支持中文、日文、假名和罗马字。也可以用 `?avatar=<id>` 直接打开。模型在有人穿上时才下载，最多保留最近的 4 个，其余会释放。
+点工具栏上的人物名打开选人页面：点头像先看立绘，点「换上」才加载模型。页面按 `--group` 分段（`765` 本家、`million` 剧场、`961`、`gakuen` 学园、`shiny` 283），剧场再按 `--type` 分成 Princess、Fairy、Angel。搜索支持中文、日文、假名和罗马字。也可以用 `?avatar=<id>` 直接打开。模型在有人穿上时才下载，最多保留最近的 4 个，其余会释放。
 
 人物按 MLTD 的画法着色：光跟着镜头走，只有原色和一层窄阴影，再加一圈约 1 像素的描边，没有渐变和高光。着色器在 `assets/audience-avatars.js` 的 `materialFor` 里。
 
