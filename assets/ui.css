@@ -3,7 +3,7 @@
    (--pen-l, --pen-r) come from the light sticks and mark what each hand does.
    Loaded after the older stylesheets, which still own component structure. */
 :root{
-  --glass:rgba(17,18,28,.72);--solid:rgba(20,21,32,.95);--fill:rgba(255,255,255,.07);--fill-2:rgba(255,255,255,.13);
+  --glass:rgba(17,18,28,.72);--solid:rgba(20,21,32,.98);--fill:rgba(255,255,255,.07);--fill-2:rgba(255,255,255,.13);
   --line:rgba(255,255,255,.12);--text:#f5f5fa;--mute:#a9adc0;--hot:#f34f6d;--cy:#ffa3b8;
   --pen-l:#e22b30;--pen-r:#e22b30;
   --tint-l:color-mix(in srgb,var(--pen-l) 72%,#fff);--tint-r:color-mix(in srgb,var(--pen-r) 72%,#fff);
@@ -87,12 +87,18 @@ html{touch-action:pan-x pan-y}
 #lookReset{color:var(--cy)}
 
 /* ---- Panels ----------------------------------------------------------- */
-body .sheet.open{top:calc(var(--controls-bottom,56px) + 8px);max-height:calc(100dvh - var(--controls-bottom,56px) - 20px)}
+body .sheet.open{
+  top:calc(var(--controls-bottom,56px) + 8px);max-height:var(--room,calc(100dvh - var(--controls-bottom,56px) - 20px));animation:pop-in .15s ease-out
+}
+/* panels.js sets where a panel opens (--x) and how tall it may be (--room).
+   Panels with tabs or levels keep one height, so nothing jumps between them. */
+body #panel.open,#penColPop.open{height:min(620px,var(--room,100dvh))}
+.sheet .tabp.on{flex:1 1 auto}
 .sheet,#penColPop{
   border:1px solid var(--line);border-radius:var(--r-l);background:var(--solid);color:var(--text);
   box-shadow:0 18px 50px rgba(0,0,0,.45);font-size:14px
 }
-.sheet{left:12px;right:auto;width:min(380px,calc(100vw - 24px));max-width:none;z-index:8}
+.sheet{left:var(--x,12px);right:auto;width:min(380px,calc(100vw - 24px));max-width:none;z-index:8}
 :is(#vidPanel,#bgmPanel){max-width:none}
 .shHead{display:flex;align-items:center;flex:none;padding:14px 10px 6px 20px}
 .shHead h2{flex:1;margin:0;font-size:17px;font-weight:700}
@@ -136,6 +142,8 @@ body .sheet.open{top:calc(var(--controls-bottom,56px) + 8px);max-height:calc(100
 .sheet .tutBtn:hover:not(:disabled){filter:brightness(1.08)}
 .sheet .ghostBtn,#capBtn{border:1px solid transparent;background:var(--fill);color:var(--text)}
 .sheet .ghostBtn:hover,#capBtn:hover{background:var(--fill-2);border-color:transparent;color:var(--text)}
+#biliTimeRow label{flex:none}
+#biliTimeRow input{flex:1;min-width:0}
 #videoReload{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11.500a8 8 0 1 0-1.500 5.500M20 5v6.500h-6.500'/%3E%3C/svg%3E")}
 #roomVideoPause{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:var(--hot);color:#fff}
 #roomVideoPause::before{
@@ -150,10 +158,25 @@ body .sheet.open{top:calc(var(--controls-bottom,56px) + 8px);max-height:calc(100
 #vidAdjust{border-top:1px solid var(--line);margin:0 -20px;padding:0 20px}
 #vidAdjust .row{margin-top:10px}
 .sheet summary{min-height:44px}
+/* Music is a page behind the video panel */
+#bgmOpen{
+  display:flex;align-items:center;justify-content:space-between;flex:none;min-height:44px;margin:-14px -20px 0;padding:0 20px;border:0;border-top:1px solid var(--line);
+  background:none;color:var(--text);font-size:14px;font-weight:700;text-align:left
+}
+#bgmOpen::after,.shBack::before{
+  content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--i-down) center/contain no-repeat;mask:var(--i-down) center/contain no-repeat
+}
+#bgmOpen::after{width:15px;height:15px;color:var(--mute);transform:rotate(-90deg)}
+#bgmOpen:hover{background:var(--fill)}
+.shBack{display:grid;place-items:center;width:36px;height:36px;margin:0 4px 0 -10px;padding:0;border:0;border-radius:50%;background:none;color:var(--mute)}
+.shBack::before{transform:rotate(90deg)}
+.shBack:hover{background:var(--fill);color:var(--text)}
+body:has(#vidBtn[hidden]) .shBack{display:none}
+body:has(#bgmPanel.open):has(#bgmBtn[hidden]) #bar #vidBtn{background:var(--fill-2)}
 /* Menu: idols */
 #penColPop{
-  left:12px;top:calc(var(--controls-bottom,56px) + 8px);bottom:auto;transform:none;z-index:8;width:min(400px,calc(100vw - 24px));
-  max-height:calc(100dvh - var(--controls-bottom,60px) - 24px);padding:12px 16px 14px
+  left:var(--x,12px);top:calc(var(--controls-bottom,56px) + 8px);bottom:auto;transform:none;z-index:8;width:min(400px,calc(100vw - 24px));
+  max-height:var(--room,calc(100dvh - var(--controls-bottom,60px) - 24px));padding:12px 16px 14px;animation:pop-in .15s ease-out
 }
 #penColPop .pcHd{margin-bottom:10px;padding-left:4px}
 #penColPop .pcHd b{font-size:17px;color:var(--text)}
@@ -260,6 +283,7 @@ kbd,#big button span{font-weight:600}
 .heroGhost{border-color:transparent;padding:12px 18px;border-radius:var(--r-s);font-size:14px}
 #toast{top:calc(var(--controls-bottom,60px) + 12px);border:1px solid var(--line);border-radius:999px;background:var(--solid);font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 #toast button{color:var(--cy)}
+#toast{box-sizing:border-box;width:max-content;max-width:min(520px,calc(100vw - 24px))}
 #tutTip{background:var(--solid);border-radius:var(--r-l)}
 #actionConfigDialog{
   --edge:var(--line);--key:var(--cy);--fg:var(--text);--sub:var(--mute);
@@ -282,7 +306,38 @@ kbd,#big button span{font-weight:600}
 #actionConfigDialog :is(.editChip.selected,#layoutSides button.selected,.over,#layoutSides button.over,#layoutAdd.over){
   background:rgba(243,79,109,.28);border-color:var(--hot);color:#fff;box-shadow:none}
 #chatBox{background:var(--solid);border-color:var(--line)}
-#chatBox .chHd,#chatQuick,#chatFoot{background:none;border-color:var(--line)}
+#chatBox .chHd,#chatQuick,#chatFoot,#chatBox .roomVoiceStrip{background:none;border-color:var(--line)}
+#chatBox .chHd{min-height:52px;padding:8px 10px 6px 18px}
+#chatBox .chHd b{font-size:16px;font-weight:700}
+#chatMin{width:36px;height:36px;border-radius:50%;color:var(--mute)}
+#chatMin:hover{background:var(--fill)}
+#chatBox .roomVoiceStrip{padding:0 14px 10px}
+#chatBox .roomVoiceControls{gap:6px}
+.roomVoiceButton{min-height:32px;padding:4px 12px;border-color:transparent;border-radius:999px;background:var(--fill);color:var(--text);font-size:12.5px;font-weight:600}
+.roomVoiceButton[aria-pressed=false]{color:var(--mute)}
+.roomVoiceButton[aria-pressed=true]{border-color:transparent;background:#fff;color:#161722}
+.roomVoiceButton:hover:not(:disabled){border-color:var(--line)}
+#chatQuick button{min-height:32px;padding:4px 12px;border-color:transparent;border-radius:999px;background:var(--fill);color:var(--text)}
+#chatQuick button:hover{background:var(--fill-2)}
+#chatIn{min-height:40px;border:1px solid var(--line);border-radius:var(--r-s);background:rgba(0,0,0,.28)}
+#chatSend{min-height:40px;padding:0 16px;border-radius:var(--r-s)}
+@media(max-width:899px){#chatBox{border:1px solid var(--line);border-radius:var(--r-l);overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45);animation:pop-in .15s ease-out}}
+@media(max-width:699px){#chatBox{border-width:1px 0 0;border-radius:22px 22px 0 0;animation:sheet-in .22s ease-out}}
+.roomVoiceDialog{border:1px solid var(--line);border-radius:var(--r-l);background:var(--solid);color:var(--text);box-shadow:0 18px 50px rgba(0,0,0,.45);font-size:14px}
+.roomVoiceDialog[open]{animation:pop-in .15s ease-out}
+.roomVoiceDialog *{border-color:var(--line)}
+.roomVoiceDialogHead{padding:8px 8px 6px 18px;background:none}
+.roomVoiceDialogHead h2{font-size:16px}
+.roomVoiceList,.roomVoiceDialog>.roomVoiceStatus{padding-inline:18px}
+.roomVoiceClose{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:var(--mute);font-size:0}
+.roomVoiceClose::before{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--i-close) center/contain no-repeat;mask:var(--i-close) center/contain no-repeat}
+.roomVoiceClose:hover{background:var(--fill);color:var(--text)}
+.sheet .bind{min-height:34px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--fill);color:var(--text);font-weight:600}
+.sheet .bind:hover{background:var(--fill-2)}
+#syncTimeIn{width:auto}
+/* More lies over the chat where both reach the same corner */
+#pad:has(#dockMore:not([hidden])){z-index:9}
+#bgmPanel .row>#bgmStat{min-width:0;color:var(--mute);font-size:12.5px;line-height:1.6;text-align:left}
 
 /* ---- Narrow and touch screens ----------------------------------------- */
 @media(max-width:1499px){
@@ -354,11 +409,16 @@ html.chat-open #bar #autoTempo{width:38px;padding:0;justify-content:center;font-
   #topR #lookReset{width:auto;padding:0 10px;font-size:12px}
   /* Panels rise from the bottom, so the stage and video stay in view */
   body .sheet.open,#penColPop{
-    top:auto;left:0;right:0;bottom:0;width:auto;max-height:min(68dvh,620px);border-width:1px 0 0;border-radius:22px 22px 0 0;
+    top:auto;left:0;right:0;bottom:var(--keyboard,0px);width:auto;max-height:min(68dvh,620px,calc(100dvh - var(--keyboard,0px) - 12px));border-width:1px 0 0;border-radius:22px 22px 0 0;
     padding-bottom:var(--safe-b);animation:sheet-in .22s ease-out
   }
+  body #panel.open,#penColPop.open{height:min(68dvh,620px)}
+  /* More hangs where messages usually appear, so they move to just above the dock */
+  body:has(#dockMore:not([hidden])) #toast{top:auto;bottom:calc(var(--chat-dock-inset,0px) + var(--dock-space,150px) + 10px)}
+  body:has(#dockMore:not([hidden])):has(.dkUo:not([hidden])) #toast{margin-bottom:48px}
   #penColPop{padding:12px 16px calc(12px + var(--safe-b))}
   .sheet :is(input[type=text],input[type=number],input[type=password],select,textarea){font-size:16px}
+  .sheet .row>select{min-width:0;max-width:58%}
   .heroCard{padding:24px 20px 18px}
   .heroSteps em{display:none}
   .heroTitle{font-size:25px}
@@ -369,4 +429,21 @@ html.chat-open #bar #autoTempo{width:38px;padding:0;justify-content:center;font-
   #bar .grp.wotagei-tempo :is(#autoTempo,#autoBeat){width:29px}
   #bar #tempoOctave{padding:0 3px;font-size:12px}
 }
+/* Phones on their side: whole panels scroll, instead of squeezing the one list
+   between fixed bars, and the chat drops what the keyboard can do. */
+@media(max-height:480px) and (min-width:700px){
+  .shHead{padding:6px 8px 2px 18px}
+  .sheet .tabs{padding-bottom:6px}
+  .setFoot{padding-block:6px}
+  #penColPop.open{overflow-y:auto;overscroll-behavior:contain}
+  #penColPop>#pmBody{flex:none;overflow:visible}
+  #penColPop .pcHd{position:sticky;top:-12px;z-index:1;margin:-12px -16px 8px;padding:8px 16px 6px 20px;background:var(--solid)}
+  #chatBox .chHd{min-height:42px;padding-block:3px}
+  #chatBox .roomVoiceStrip{padding-bottom:6px}
+  #chatBox .roomVoiceControls{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .roomVoiceButton{flex:none;min-height:30px}
+  #chatQuick{display:none}
+  #chatLog{padding-block:8px}
+}
+@keyframes pop-in{from{transform:translateY(-6px);opacity:0}}
 @keyframes sheet-in{from{transform:translateY(24px);opacity:0}}

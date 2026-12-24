@@ -1,15 +1,14 @@
 // The one-row dock: left hand, body and jump, right hand, with the calls used
-// most. A tap calls once, a long press keeps calling on the beat until the next
-// tap. Everything else is under More, in the same three areas. It presses the
-// same actions as the classic buttons, which stay in the page and return when
-// it is switched off.
+// most. A tap calls once, or starts and stops a call while the toolbar's
+// automatic mode is on. Everything else is under More, in the same three areas.
+// It presses the same actions as the classic buttons, which stay in the page
+// and return when it is switched off.
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const ui = window.mygoActionControls, auto = window.__autoBeat, engine = () => window.mygoWotagei;
+  const ui = window.mygoActionControls, auto = window.__autoBeat, uo = window.__uo, engine = () => window.mygoWotagei;
   const L = (zh, ja) => window.__I18N?.lang === 'ja' ? ja : zh;
-  const KEY = 'imas.controls.v1', TIP_KEY = 'imas.dock-tip.v1';
-  const HOLD = 420;
+  const KEY = 'imas.controls.v1';
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
 
@@ -31,7 +30,7 @@
   };
   // Shorter still, for the dock itself.
   const short = {
-    fan:['扇形','ワイパー'], 'arm-press':['下压','押し下げ'], 'point-wave':['手势','手の形'], lock:['锁定','ロック'], 'uo-break':['敲UO','UO折り'],
+    fan:['扇形','ワイパー'], 'arm-press':['下压','押し下げ'], 'point-wave':['手势','手の形'], lock:['锁定','ロック'], 'uo-break':['敲化棒','UO折り'],
     grip:['栏杆','柵'], 'stop-technique':['停止','停止']
   };
   // More: [page, area, title, actions]. What each hand holds is chosen directly.
@@ -74,6 +73,7 @@
     return target?.textContent.trim() || '';
   }
   function nameOf(id, item, brief) {
+    if (id === 'uo-break') return uo.label;
     if (brief && short[id]) return L(...short[id]);
     if (names[id]) return L(...names[id]);
     return nativeText(id) || (item ? L(item.zh, item.ja) : id);
@@ -96,19 +96,19 @@
   }
   function lit(id, item) {
     if (id.startsWith('technique:')) return engine()?.roomPresence?.().motion?.id === id.slice(10);
+    if (id === 'uo-break') return uo.state === 'on';
     if (id === 'lock' || id === 'sway') return jump.classList.contains(id === 'lock' ? 'lock' : 'tate');
     const target = item?.targetId && $(item.targetId);
     return !!target && ['lift', 'peacock', 'oad', 'crowd-surf'].includes(id) &&
       (target.matches('.on,.pk,.riding') || target.getAttribute('aria-pressed') === 'true');
   }
 
-  // ---- Tap once, hold for automatic --------------------------------------
+  // ---- Pressing -----------------------------------------------------------
   function bind(button) {
-    let pressed = null, timer = 0;
+    let pressed = null;
     const running = () => auto.running.includes(button.dataset.action);
     function up() {
-      clearTimeout(timer);
-      button.classList.remove('arming', 'down');
+      button.classList.remove('down');
       if (pressed) ui.release(pressed, button);
       pressed = null;
     }
@@ -119,16 +119,6 @@
       if (id.startsWith('technique:') && !ui.items().some(item => item.id === id)) engine()?.triggerTechnique(id.slice(10));
       else if (ui.press(id, button)) pressed = id;
       button.classList.add('down');
-      if (!auto.ids.includes(id) || running()) return;
-      button.classList.add('arming');
-      timer = setTimeout(() => {
-        up();
-        auto.start(id);
-        if (running() && !read(TIP_KEY)) {
-          write(TIP_KEY, '1');
-          window.__toast(L('已自动跟拍，再点一下停止', '自動で続けます。もう一度押すと停止'));
-        }
-      }, HOLD);
     }
     button.addEventListener('pointerdown', event => {
       if (event.button !== 0 || pressed) return;
@@ -139,7 +129,7 @@
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, up);
     button.addEventListener('contextmenu', event => event.preventDefault());
     // Enter, or an assistive tool. Pointer presses were handled above.
-    button.addEventListener('click', event => { if (event.detail === 0) { down(); clearTimeout(timer); setTimeout(up, 180); } });
+    button.addEventListener('click', event => { if (event.detail === 0) { down(); setTimeout(up, 180); } });
     window.addEventListener('blur', up);
   }
   function actionButton(cls) {
@@ -156,9 +146,8 @@
     button.children[1].textContent = text;
     button.classList.toggle('long', slot && text.length > (/[a-z\u3040-\u30ff]/i.test(text) ? 5 : 4));
     button.children[2].textContent = key;
-    const holds = auto.ids.includes(id);
-    button.classList.toggle('loops', holds);
-    button.title = full + (key ? `（${key}）` : '') + (holds ? L('：长按自动跟拍', '：長押しで自動') : '');
+    button.classList.toggle('loops', auto.ids.includes(id));
+    button.title = full + (key ? `（${key}）` : '');
     button.setAttribute('aria-label', full);
   }
 
@@ -183,8 +172,38 @@
   trays[1].append(...slots.slice(2, 4), place, ...slots.slice(4, 6));
   trays[2].append(...slots.slice(6), hands[1].button);
   const techButton = make('button', 'dkEnd dkTech');
+  techButton.setAttribute('aria-controls', more.id);
+  techButton.setAttribute('aria-expanded', 'false');
   for (const button of [techButton, moreButton]) button.append(make('i'), make('b'));
   row.append(techButton, ...trays, moreButton);
+
+  // ---- Whether the UO is lit ------------------------------------------------
+  // Shown over the hand that holds one: what a press does, and what is left of
+  // the light as a percentage, bar, colour and glow. It stays a little after the hands are empty.
+  const uoButton = make('button', 'dkUo'), uoState = make('b'), uoBar = make('u'), uoKey = make('kbd');
+  uoButton.hidden = true;
+  uoBar.append(make('i'));
+  uoButton.append(uoState, uoKey, uoBar);
+  uoButton.addEventListener('pointerdown', event => event.preventDefault());
+  uoButton.addEventListener('click', () => uo.press());
+  let uoLeft = 0;
+  function paintUo() {
+    const {state, level} = uo;
+    if (uo.inUse) { clearTimeout(uoLeft); uoLeft = 0; uoButton.hidden = false; }
+    else if (!uoButton.hidden && !uoLeft) uoLeft = setTimeout(() => { uoLeft = 0; uoButton.hidden = true; }, 3000);
+    const side = uo.right && !uo.left ? 2 : 0;
+    if (uoButton.parentNode !== trays[side]) trays[side].append(uoButton);
+    uoButton.dataset.state = state;
+    // Colour and glow follow the real brightness, here and on the button in the dock.
+    dock.style.setProperty('--level', state === 'on' || state === 'lighting' ? level.toFixed(2) : 0);
+    uoButton.classList.toggle('dim', level < .5);
+    uoState.textContent = uo.label + (state === 'on' ? ' ' + Math.round(level * 100) + '%' : '');
+    uoKey.textContent = hint('uo-break');
+    uoButton.title = uo.electric ? '' : L('敲亮手里的化棒，亮着时把旧的丢在地上重敲一对', '手のUOを折って点灯。点灯中なら古い2本を床に落として折り直す');
+    paintHands();
+    paintLit();
+    for (const button of slots) if (button.dataset.action === 'uo-break') button.children[1].textContent = nameOf('uo-break', null, true);
+  }
 
   // The peacock stick lies on top of what the right hand holds.
   const peacock = hand => hand.id === 'item-right' && $('cPeacock').classList.contains('pk');
@@ -196,6 +215,7 @@
       button.children[2].textContent = hint(id);
       button.classList.toggle('held', fan || source.matches('.on,.uo'));
       button.classList.toggle('uo', !fan && source.classList.contains('uo'));
+      button.classList.toggle('glow', uo.state === 'on');
       button.title = L('点按切换：空手、应援棒、UO', '押して切替：素手・ペンラ・UO');
       button.setAttribute('aria-label', (all ? L(all.zh, all.ja) : id) + '：' + button.children[1].textContent);
     }
@@ -206,7 +226,8 @@
       const id = button.dataset.action;
       button.classList.toggle('autoRun', running.has(id));
       button.classList.toggle('on', lit(id, all.get(id)));
-      if (auto.ids.includes(id)) button.setAttribute('aria-pressed', String(running.has(id)));
+      if (id === 'uo-break') button.setAttribute('aria-pressed', String(uo.state === 'on'));
+      else if (auto.on && auto.ids.includes(id)) button.setAttribute('aria-pressed', String(running.has(id)));
       else button.removeAttribute('aria-pressed');
     }
   }
@@ -217,7 +238,7 @@
     moreButton.lastChild.textContent = L('更多', 'その他');
     techButton.lastChild.textContent = L('地下艺', 'ヲタ芸');
     more.setAttribute('aria-label', L('更多动作', 'その他のアクション'));
-    paintHands();
+    paintUo();
     if (!more.hidden) paintMore();
     paintLit();
   }
@@ -328,7 +349,7 @@
       block.append(box);
       blocks.push(block);
     }
-    if (page === 'moves' && editing < 0) blocks.push(make('p', 'dkTip', L('带圆点的动作长按会自动跟拍，再点停止', '点の付いた動作は長押しで自動、もう一度押すと停止')));
+    if (page === 'moves' && editing < 0) blocks.push(make('p', 'dkTip', L('带圆点的动作可以自动跟拍：先开顶部的「自动跟拍」，点一次开始，再点停止', '点の付いた動作は自動で続けられます。上の「自動モード」をオンにして、押すと開始、もう一度で停止')));
     more.classList.toggle('editing', editing >= 0);
     body.className = 'dkBody ' + page;
     body.replaceChildren(...blocks);
@@ -377,27 +398,33 @@
     return bar;
   }
 
-  function openMore(open) {
-    if (open === !more.hidden) return;
+  // Opens on the side of the button that was pressed, and lights that one.
+  let opener = moreButton;
+  function openMore(open, by = moreButton) {
+    if (open === !more.hidden && (!open || by === opener)) return;
+    if (open) opener = by;
     more.hidden = !open;
+    more.classList.toggle('left', opener === techButton);
     if (!open && editing >= 0) { editing = -1; markSlots(); }
-    moreButton.setAttribute('aria-expanded', String(open));
+    for (const button of [moreButton, techButton]) button.setAttribute('aria-expanded', String(open && button === opener));
     if (open) { window.panels?.closeOthers(); paint(); }
   }
+  window.panels?.glide?.(more);
   moreButton.addEventListener('click', () => {
-    if (more.hidden) page = 'moves';
-    openMore(more.hidden);
+    const open = more.hidden || opener !== moreButton;
+    if (open) page = 'moves';
+    openMore(open);
   });
   techButton.addEventListener('click', () => {
-    if (!more.hidden && page === 'tech') { openMore(false); return; }
+    if (!more.hidden && opener === techButton) { openMore(false); return; }
     page = 'tech';
-    if (more.hidden) openMore(true); else paintMore();
+    openMore(true, techButton);
     body.scrollTop = 0;
   });
   // By path, because choosing an action redraws the list the button was in.
   document.addEventListener('pointerdown', event => { if (!more.hidden && !event.composedPath().includes(dock)) openMore(false); });
   window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !more.hidden) { event.preventDefault(); openMore(false); moreButton.focus({preventScroll:true}); }
+    if (event.key === 'Escape' && !more.hidden) { event.preventDefault(); openMore(false); opener.focus({preventScroll:true}); }
   });
 
   // Plugging in a controller, rebinding it or picking up a mouse changes the hints.
@@ -420,7 +447,7 @@
     layout = value;
     write(KEY, value);
     apply();
-    window.__toast(value === 'dock' ? L('已换成新底栏：点一下打一次，长按自动跟拍', '新しい配置：タップで1回、長押しで自動')
+    window.__toast(value === 'dock' ? L('已换成新底栏', '新しい配置にしました')
       : L('已换回旧布局，可在「设置 → 相机」再切换', '以前の配置に戻しました。「設定 → カメラ」で切り替えられます'));
   }
   select.addEventListener('change', () => choose(select.value));
@@ -431,6 +458,7 @@
   pad.append(dock);
   apply();
   for (const event of ['langchange', 'mygo:techniquesloaded']) window.addEventListener(event, () => { if (!dock.hidden) paint(); });
+  window.addEventListener('uochange', () => { if (!dock.hidden) paintUo(); });
   for (const event of ['autobeatchange', 'mygo:motionchange']) window.addEventListener(event, () => { if (!dock.hidden) paintLit(); });
   // Keys and friends change these too, so the classic buttons are the source.
   const watcher = new MutationObserver(() => { if (!dock.hidden) { paintHands(); if (more.hidden) paintLit(); else refreshMore(); } });
@@ -458,7 +486,7 @@
   function guide(step) {
     if (dock.hidden) return null;
     if (step === 1) return {target:'dockLeft', also:'dockRight', title:L('左手、身体、右手', '左手・からだ・右手'),
-      body:L('左边管左手，右边管右手。点一下打一次，长按就跟着 BPM 自动打，再点一下停止。最外侧切换手里的应援棒。', '左側は左手、右側は右手です。タップで1回、長押しでBPMに合わせて自動で続き、もう一度押すと止まります。両端でペンライトを持ち替えます。')};
+      body:L('左边管左手，右边管右手。点一下打一次。想跟着 BPM 自动打，开顶部的「自动跟拍」。最外侧切换手里的应援棒。', '左側は左手、右側は右手です。タップで1回。BPMに合わせて続けるには、上の「自動モード」をオンにします。両端でペンライトを持ち替えます。')};
     if (step === 2) return {target:'dockMoreBtn', title:L('更多动作', 'その他のアクション'),
       body:L('分成动作、地下艺、圈和其他三页。中间的 4 个按钮可以在这里换成自己常用的，旧布局也在这里换回。', '動作・ヲタ芸・その他の3ページです。中央の4つのボタンの変更や、以前の配置への切り替えもここでできます。')};
     return null;

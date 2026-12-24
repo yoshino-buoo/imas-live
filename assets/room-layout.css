@@ -140,32 +140,33 @@ body.hud2 #topR #hudBtn:not(:focus-visible) {
   }
 }
 @media (max-width: 899px) {
+  /* Between the toolbar and the dock, so neither is covered. */
   #chatBox {
-    top: max(45px, env(safe-area-inset-top));
-    bottom: var(--chat-keyboard-inset, 0px);
-    width: min(304px, 74vw);
-    max-height: calc(100% - 45px);
+    top: calc(var(--controls-bottom, 56px) + 8px);
+    right: 12px;
+    bottom: max(calc(var(--dock-space, 0px) + 12px), calc(var(--chat-keyboard-inset, 0px) + 8px));
+    width: 304px;
   }
   #chatIn {
     font-size: 16px;
   }
 
-  /* While watching video, give the chat and stage separate rows on narrow screens. */
-  html.chat-open body:not(.hud2):has(> #biliStage.on) {
+}
+@media (max-width: 699px) {
+  /* Phones give the chat a row of its own. The stage and the dock move up. */
+  html.chat-open body:not(.hud2) {
     --chat-dock-height: min(40vh, 320px);
     --chat-dock-height: min(40dvh, 320px, max(0px, calc((100dvh - var(--chat-keyboard-inset, 0px)) * 0.5)));
     --chat-dock-inset: calc(var(--chat-dock-height) + var(--chat-keyboard-inset, 0px));
   }
-  html.chat-open body:not(.hud2):has(> #biliStage.on) #chatBox {
+  html.chat-open body:not(.hud2) #chatBox {
     inset: auto 0 var(--chat-keyboard-inset, 0px);
     width: auto;
     height: var(--chat-dock-height);
     max-height: none;
     box-sizing: border-box;
-    border-left: 0;
-    border-top: 1px solid #293e53;
   }
-  html.chat-open body:not(.hud2):has(> #biliStage.on) :is(#view, #biliStage, #names, #pkBlurFx, #pad) {
+  html.chat-open body:not(.hud2) :is(#view, #biliStage, #names, #pkBlurFx, #pad) {
     bottom: var(--chat-dock-inset);
   }
 }

@@ -143,6 +143,10 @@
       statEl.hidden = false;
       statEl.textContent = T("歌曲加载失败");
     } else if (needsGesture) statEl.hidden = true;
+    // Music is opened from the video panel. Its own button only appears while
+    // there is something to follow. The concert edition is built around it.
+    const stopped = state === "idle" || state === "paused" && !needsGesture && audio.currentTime === 0;
+    btn.hidden = stopped && !window.SITE_CONFIG?.concertPack;
     updateControls();
   }
 

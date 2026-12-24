@@ -11,6 +11,8 @@
     vidPanel:['背景视频','背景動画'], bgmPanel:['背景音乐','BGM'], roomPanel:['联机房间','オンラインルーム'],
     panel:['设置','設定'], avatarPanel:['选择人物','キャラクター']
   };
+  // Music has no button of its own until it plays, and belongs to the video panel.
+  const trigger = id => { const button = $(toggles[id] || 'cPenCol'); return id === 'bgmPanel' && button.hidden ? $('vidBtn') : button; };
   const isOpen = id => !!$(id)?.classList.contains('open');
   // The toolbar button also resets that panel's own state.
   const close = id => { if (isOpen(id)) $(toggles[id]).click(); };
@@ -35,7 +37,7 @@
     title.id = panel.id + 'Title';
     button.type = 'button';
     button.className = 'shClose';
-    button.addEventListener('click', () => { close(panel.id); $(toggles[panel.id]).focus({preventScroll:true}); });
+    button.addEventListener('click', () => { close(panel.id); trigger(panel.id).focus({preventScroll:true}); });
     header.append(title, button);
     panel.prepend(header);
     panel.setAttribute('role', 'dialog');
@@ -48,6 +50,16 @@
   // The colour menu is older than these panels and does not know their buttons.
   for (const button of Object.values(toggles)) $(button).addEventListener('click', () => { if (!closing && isOpen('penColPop')) $('pcClose').click(); });
   window.panels = {decorate, closeOthers};
+  // From the video panel to music and back.
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'shBack';
+  $('bgmPanel').querySelector('.shHead').prepend(back);
+  const labelBack = () => back.setAttribute('aria-label', L('返回背景视频', '背景動画に戻る'));
+  labelBack();
+  window.addEventListener('langchange', labelBack);
+  back.addEventListener('click', () => $('vidBtn').click());
+  $('bgmOpen').addEventListener('click', () => { $('bgmBtn').click(); back.focus({preventScroll:true}); });
 
   const occupied = 'button, a, input, select, textarea, label, summary, dialog, [role="dialog"], [role="listbox"], .sheet, #chatBox, #tut, #hero, #toast, #bgmCd';
   document.addEventListener('pointerdown', event => {
@@ -61,8 +73,61 @@
     if (!open) return;
     event.preventDefault();
     closeOthers();
-    $(toggles[open] || 'cPenCol').focus({preventScroll:true});
+    trigger(open).focus({preventScroll:true});
   });
+
+  // ---- Where panels open ---------------------------------------------------
+  // Under their own button on wide screens, but short of the middle, where the
+  // player stands, and above the dock if that leaves a useful height. Phones
+  // get a sheet at the bottom instead, lifted over the keyboard (ui.css).
+  const wide = matchMedia('(min-width:700px)'), calm = matchMedia('(prefers-reduced-motion:reduce)');
+  const GAP = 12, STAGE = 90, USEFUL = 380;
+  const popups = {...toggles, penColPop:'cPenCol'};
+  delete popups.avatarPanel; // A page of its own.
+  function place(id) {
+    const panel = $(id), button = trigger(id).getBoundingClientRect();
+    if (!wide.matches || !button.width) return;
+    const last = button.left > innerWidth / 2 ? innerWidth - GAP : innerWidth / 2 - STAGE;
+    panel.style.setProperty('--x', Math.round(Math.max(GAP, Math.min(button.left - 5, last - panel.offsetWidth))) + 'px');
+    const top = panel.offsetTop, dock = document.querySelector('.dkRow')?.getBoundingClientRect();
+    const above = dock?.height ? dock.top - GAP - top : 0;
+    panel.style.setProperty('--room', Math.round(above >= USEFUL ? above : innerHeight - GAP - top) + 'px');
+  }
+  const placeOpen = () => { for (const id of Object.keys(popups)) if (isOpen(id)) place(id); };
+  for (const id of Object.keys(popups)) new MutationObserver(() => {
+    if (isOpen(id)) place(id);
+    // The tutorial closes panels without telling their buttons.
+    else if ($(popups[id]).getAttribute('aria-expanded') === 'true') $(popups[id]).setAttribute('aria-expanded', 'false');
+  }).observe($(id), {attributes:true, attributeFilter:['class']});
+  window.addEventListener('resize', placeOpen);
+  // The chat ends above the dock on tablets (room-layout.css).
+  new ResizeObserver(() => document.documentElement.style.setProperty('--dock-space', $('pad').offsetHeight + 'px')).observe($('pad'));
+  new ResizeObserver(placeOpen).observe($('bar'));
+
+  // A panel whose content grows or shrinks glides to its new height.
+  function glide(panel) {
+    let last = 0, motion = null;
+    new ResizeObserver(() => {
+      if (motion) return;
+      const now = panel.offsetHeight, from = last;
+      last = now;
+      if (!from || !now || Math.abs(now - from) < 3 || calm.matches) return;
+      motion = panel.animate([{height:from + 'px'}, {height:now + 'px'}], {duration:170, easing:'cubic-bezier(.2,.7,.3,1)'});
+      motion.onfinish = motion.oncancel = () => { motion = null; last = panel.offsetHeight; };
+    }).observe(panel);
+  }
+  for (const id of ['vidPanel', 'bgmPanel', 'roomPanel']) glide($(id));
+  window.panels.glide = glide;
+
+  const viewport = window.visualViewport;
+  if (viewport) {
+    const lift = () => {
+      const typing = document.activeElement?.closest?.('.sheet,#penColPop');
+      document.documentElement.style.setProperty('--keyboard', (typing ? Math.max(0, Math.round(innerHeight - viewport.height - viewport.offsetTop)) : 0) + 'px');
+    };
+    for (const type of ['resize', 'scroll']) viewport.addEventListener(type, lift);
+    document.addEventListener('focusout', () => setTimeout(lift));
+  }
 
   // Safari on touch screens reports a pinch with events of its own. Trackpads on
   // a Mac send them too and may still zoom.
