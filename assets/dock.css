@@ -96,7 +96,7 @@
 }
 #dock .dkUo:is([data-state=off],[data-state=spent]) u i{box-shadow:none}
 /* The wotagei panel opens over this corner */
-.dkMore.left:not([hidden])~.dkRow .dkUo{visibility:hidden}
+.dkMore.over-uo:not([hidden])~.dkRow .dkUo{visibility:hidden}
 /* Jump is the largest and rises out of its tray */
 .dkJump{position:relative;display:flex;align-self:flex-end;margin:-16px 6px 0}
 #dock #bJ{
@@ -126,12 +126,11 @@
 .dkMoreBtn{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z'/%3E%3C/svg%3E")}
 .dkEnd[aria-expanded=true]{border-color:transparent;background:#fff;color:#161722}
 
-/* ---- More: beside the player, so what an action does stays in view ---- */
+/* ---- More: over its button but beside the player, so what an action does stays in view ---- */
 .dkMore{
-  position:absolute;right:0;bottom:calc(100% + 12px);width:min(400px,calc(50cqw - 96px));height:min(calc(100dvh - 190px),548px);animation:more-in .15s ease-out;
+  position:absolute;left:var(--at,0);bottom:calc(100% + 12px);width:min(400px,calc(50cqw - 96px));height:min(calc(100dvh - 190px),548px);animation:more-in .15s ease-out;
   display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:20px;background:var(--solid);pointer-events:auto
 }
-.dkMore.left{right:auto;left:0}
 .dkPages{flex:none;display:flex;gap:2px;margin:10px 10px 0;padding:3px;border-radius:12px;background:var(--fill)}
 .dkPages button{flex:1;height:32px;padding:0 6px;border:0;border-radius:9px;background:none;color:var(--mute);font-size:13px;font-weight:600;white-space:nowrap}
 .dkPages button[aria-pressed=true]{background:var(--fill-2);color:var(--text)}
@@ -197,7 +196,7 @@
   }
   .dkTray{display:contents}
   /* The dock itself anchors the UO state here. More opens at the top, clear of it. */
-  .dkMore.left:not([hidden])~.dkRow .dkUo{visibility:visible}
+  .dkMore.over-uo:not([hidden])~.dkRow .dkUo{visibility:visible}
   #dock .dkUo{bottom:calc(100% + 7px);height:40px;padding:0 13px}
   #dock .dkUo b{min-width:84px;font-size:12px}
   .dkTray button:where(:not(#bJ)){width:auto;background:var(--fill)}
@@ -214,7 +213,7 @@
   .dkTray i{width:21px;height:21px}
   /* Above the player's head and hands, over the picture instead */
   /* Hung from its top edge, so the tabs stay put while the length changes */
-  .dkMore{left:0;width:auto;top:calc(262px - 100dvh);bottom:auto;height:auto;max-height:calc(82dvh - 262px)}
+  .dkMore{left:0;right:0;width:auto;top:calc(262px - 100dvh);bottom:auto;height:auto;max-height:calc(82dvh - 262px)}
   /* With the chat open there is no room up there, so it takes the chat's place */
   :where(html.chat-open) .dkMore{
     top:calc(100% + 14px + var(--safe-b));left:-14px;right:-14px;height:var(--chat-dock-height);max-height:none;border-width:1px 0 0;border-radius:22px 22px 0 0;

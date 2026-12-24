@@ -1,6 +1,6 @@
 // A movable pose for the existing practice camera. Keyboard shortcuts are
 // claimed only while driving this camera, after the host's chat/dialog guards.
-window.createFreeCamera = function(T, view, isTyping, selected) {
+window.createFreeCamera = function(T, view, isTyping, selected, start) {
   'use strict';
   const position = new T.Vector3(), target = new T.Vector3();
   const forward = new T.Vector3(), right = new T.Vector3(), up = new T.Vector3();
@@ -24,7 +24,7 @@ window.createFreeCamera = function(T, view, isTyping, selected) {
   }
   function reset() {
     stop();
-    position.set(0,2.7,5.5);
+    position.set(...(start ? start() : [0,2.7,5.5]));
     yaw=0;
     pitch=-.09;
     orient();
@@ -117,6 +117,8 @@ window.createFreeCamera = function(T, view, isTyping, selected) {
   return {
     view:{k:'free',t:'free',get n(){return window.__I18N?.lang==='ja'?'自由視点':'自由视角'},p:position,l:target,f:0},
     keyDown,step,reset,
+    // The stage or the screen's shape changed. A camera already moved by hand stays.
+    settle(){ if (!moved) reset(); },
     get active(){return active},
     get moved(){return active && moved}
   };

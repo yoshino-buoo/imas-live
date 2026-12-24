@@ -1643,9 +1643,14 @@ addEventListener('blur', () => {
 refreshActionKeyBadges();
 
 const freeCamera=createFreeCamera(THREE, r('view'), isActionTyping, () =>
-  Bt[He]===freeCamera.view && !window.mayo?.ownCamera && !_photo.st && !window.mygoWotagei?.circleCameraOn?.()
+  Bt[He]===freeCamera.view && !window.mayo?.ownCamera && !_photo.st && !window.mygoWotagei?.circleCameraOn?.(),
+  () => _nearUpright() ? [0,2.6,3.7] : [0,2.7,5.5]
 );
-const Bt=[{k:"tpp",get n(){return __T("TPP 背後")},t:"tpp"},{k:"fpp",get n(){return __T("FPP 主観")},t:"fpp"},{k:"side",get n(){return __T("横")},p:x(-2.7,1.55,-.75),l:x(0,1.35,.55),f:.35,sy:.5},{k:"stage",get n(){return __T("ステージ側")},p:x(.3,2.35,-2.3),l:x(0,1.45,.6),f:.3},{k:"oshi",get n(){return __T("推しメン")},t:"oshi"},{k:"wide",get n(){return __T("引き")},p:x(0,3.4,9.2),l:x(0,2,-3),f:0},freeCamera.view].filter(view=>PERFORMERS||view.k!=="oshi"),_wideView=Bt.find(view=>view.k==="wide");let He=0,ua=!1,_e=0,pn=8,ha=!1,re=!1;const ut=x(0,2.3,Ft+2.5),ce=x(0,1.8,-2.5),di=x(0,at+1.5,-3.2);function pa(){return G.aspect<1?70:52}function mi(){const t=G.aspect;return t>=1?2*Math.atan(Math.tan(Math.PI/3)/t)*180/Math.PI:120}const le=x(0,1,0),ze=x(0,0,-1),da=x(0,1,0);function gi(t,e){if(ha&&(re=!0),He=t,W.yaw=W.pitch=0,r("camName").textContent=__T(Bt[t].n),e)return;E("view",Bt[t].k);const a=new URL(location.href);t?a.searchParams.set("view",Bt[t].k):a.searchParams.delete("view");try{history.replaceState(null,"",a.pathname+a.search+a.hash)}catch{}}
+const Bt=[{k:"tpp",get n(){return __T("TPP 背後")},t:"tpp"},{k:"fpp",get n(){return __T("FPP 主観")},t:"fpp"},{k:"side",get n(){return __T("横")},p:x(-2.7,1.55,-.75),l:x(0,1.35,.55),f:.35,sy:.5},{k:"stage",get n(){return __T("ステージ側")},p:x(.3,2.35,-2.3),l:x(0,1.45,.6),f:.3},{k:"oshi",get n(){return __T("推しメン")},t:"oshi"},{k:"wide",get n(){return __T("引き")},p:x(0,3.4,9.2),l:x(0,2,-3),f:0},freeCamera.view].filter(view=>PERFORMERS||view.k!=="oshi"),_wideView=Bt.find(view=>view.k==="wide");let He=0,ua=!1,_e=0,pn=8,ha=!1,re=!1;const ut=x(0,2.3,Ft+2.5),ce=x(0,1.8,-2.5),di=x(0,at+1.5,-3.2);function pa(){return G.aspect<1?70:52}// On an upright phone both screens fill the width of the view behind the player. The
+// near one is therefore smaller in space, so views from elsewhere have to come closer,
+// or its picture would end up smaller than that of the far stage.
+function _nearUpright(){return SHALLOW&&G.aspect<1}
+function mi(){const t=G.aspect;return t>=1?2*Math.atan(Math.tan(Math.PI/3)/t)*180/Math.PI:SHALLOW?108:120}const le=x(0,1,0),ze=x(0,0,-1),da=x(0,1,0);function gi(t,e){if(ha&&(re=!0),He=t,W.yaw=W.pitch=0,r("camName").textContent=__T(Bt[t].n),e)return;E("view",Bt[t].k);const a=new URL(location.href);t?a.searchParams.set("view",Bt[t].k):a.searchParams.delete("view");try{history.replaceState(null,"",a.pathname+a.search+a.hash)}catch{}}
 window.addEventListener("langchange",()=>{
   if(!window.mayo?.enabled)r("camName").textContent=Bt[He].n;
   retryStage.textContent=__T("ステージを再読み込み");
@@ -1666,7 +1671,11 @@ window.addEventListener("langchange",()=>{
   pe();
   Ct();
 });
-function _placeWideView(){_wideView.p.set(0,SHALLOW?3:3.4,SHALLOW?6.9:9.2);_wideView.l.set(0,SHALLOW?2.1:2,-3)}
+function _placeWideView(){
+  const close=_nearUpright();
+  _wideView.p.set(0,close?2.75:SHALLOW?3:3.4,close?4.65:SHALLOW?6.9:9.2);_wideView.l.set(0,SHALLOW?2.1:2,-3);
+  freeCamera.settle();
+}
 _placeWideView();
 window.__stageMode={
   get value(){return stageMode},
@@ -1795,6 +1804,7 @@ function Ia(){
   const width=$.clientWidth||innerWidth,height=$.clientHeight||innerHeight;
   Yt.setSize(width,height,false);
   G.aspect=width/height;
+  _placeWideView();
   G.fov=Bt[He].t==="fpp"?mi():pa();
   G.updateProjectionMatrix();
   dispatchEvent(new Event("stageviewport"));

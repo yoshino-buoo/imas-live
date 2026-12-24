@@ -398,16 +398,32 @@
     return bar;
   }
 
-  // Opens on the side of the button that was pressed, and lights that one.
+  // Right above the button that opened it, as far as the player in the middle and
+  // the UO button allow. Phones held upright have their own place for it.
+  function placeMore() {
+    if (more.hidden) return;
+    const room = dock.getBoundingClientRect(), by = opener.getBoundingClientRect();
+    if (!by.width) return;
+    const width = more.offsetWidth, middle = room.width / 2, clear = 96;
+    let x = by.left - room.left + by.width / 2 - width / 2;
+    x = opener === techButton ? Math.min(x, middle - clear - width) : Math.max(x, middle + clear);
+    const uo = uoButton.getBoundingClientRect(), beside = uo.left - room.left - 8 - width;
+    if (opener === techButton && beside >= 0) x = Math.min(x, beside);
+    x = Math.max(0, Math.min(room.width - width, x));
+    more.style.setProperty('--at', Math.round(x) + 'px');
+    more.classList.toggle('over-uo', opener === techButton && x + width > uo.left - room.left);
+  }
+  window.addEventListener('resize', placeMore);
+
+  // Opens over the button that was pressed, and lights that one.
   let opener = moreButton;
   function openMore(open, by = moreButton) {
     if (open === !more.hidden && (!open || by === opener)) return;
     if (open) opener = by;
     more.hidden = !open;
-    more.classList.toggle('left', opener === techButton);
     if (!open && editing >= 0) { editing = -1; markSlots(); }
     for (const button of [moreButton, techButton]) button.setAttribute('aria-expanded', String(open && button === opener));
-    if (open) { window.panels?.closeOthers(); paint(); }
+    if (open) { window.panels?.closeOthers(); paint(); placeMore(); }
   }
   window.panels?.glide?.(more);
   moreButton.addEventListener('click', () => {
