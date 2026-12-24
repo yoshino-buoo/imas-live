@@ -214,7 +214,7 @@
     const {state, level} = uo;
     uoButton.dataset.state = state;
     dock.style.setProperty('--level', state === 'on' || state === 'lighting' ? level.toFixed(2) : 0);
-    uoState.textContent = uo.label + (state === 'on' ? ' ' + Math.round(level * 100) + '%' : '');
+    uoState.textContent = uo.label + (state === 'on' ? ' ' + Math.ceil(level * 100) + '%' : '');
     uoKey.textContent = hint('uo-break');
     uoButton.title = uo.electric ? '' : L('敲亮手里的化棒，亮着时把旧的丢在地上重敲一对', '手のUOを折って点灯。点灯中なら古い2本を床に落として折り直す');
     paintHands();

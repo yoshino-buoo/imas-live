@@ -58,4 +58,5 @@ node scripts/check-wotagei-pose.mjs
 node scripts/check-room-connection.cjs
 node scripts/check-concert-catalog.cjs
 node scripts/check-auto-tempo.cjs
+node scripts/check-glow-textures.cjs
 "$python" -B -m unittest discover -s tests

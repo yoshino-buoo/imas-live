@@ -130,13 +130,8 @@ window.buildMayoStage=async function(T,parent,offset,marks,data){
  });
  const banner=mesh(rect,drop,0,4.02,-7.28,5.82,3.39);
  banner.name='MyGO!!!!! stage banner';
- function radial(stops){
-   const cv=document.createElement('canvas');cv.width=cv.height=128;
-   const p=cv.getContext('2d'),r=p.createRadialGradient(64,64,0,64,64,64);
-   for(const [k,v] of stops)r.addColorStop(k,'rgba(255,255,255,'+v+')');
-   p.fillStyle=r;p.fillRect(0,0,128,128);return new T.CanvasTexture(cv);
- }
- const dustMap=radial([[0,1],[.12,.72],[.35,.24],[.66,.051],[1,0]]);
+ const {radial,white}=window.__glowTextures;
+ const dustMap=radial(128,128,white([0,1],[.12,.72],[.35,.24],[.66,.051],[1,0]));
  function glow(x,y,z,size,color,opacity){
    const o=new T.Sprite(new T.SpriteMaterial({map:dustMap,color,opacity,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));
    o.position.set(x,y,z);o.scale.set(size,size,1);studio.add(o);return o;
@@ -181,7 +176,7 @@ window.buildMayoStage=async function(T,parent,offset,marks,data){
  for(const [color,intensity,x,y,z] of [[0xfff5ed,.73,-3,5,4],[0x8edcff,.48,-1,3,-5],[0xf8beff,.32,4,4,0]]){
     const o=new T.DirectionalLight(color,intensity);o.position.set(x,y,z);scene.add(o);keys.push(o);
  }
- const shade=radial([[0,1],[.38,.79],[.75,.25],[1,0]]);
+ const shade=radial(128,128,white([0,1],[.38,.79],[.75,.25],[1,0]));
  const shadows={};
  for(const name of Object.keys(marks)){
     shadows[name]=[1,.34,.34].map((s,i)=>quad(new T.MeshBasicMaterial({color:0x020a17,map:shade,transparent:true,opacity:i?.7:.48,depthWrite:false}),0,.003+i*.0003,0,s,s*.62));

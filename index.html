@@ -49,15 +49,15 @@
 }
 </script>
 <script src="./assets/language.js?v=ui-4"></script>
-<link rel="stylesheet" href="./assets/simulator.css?v=dock-2">
+<link rel="stylesheet" href="./assets/simulator.css?v=dock-3">
 <link rel="stylesheet" href="./assets/pen-menu.css?v=ui-3">
 <link rel="stylesheet" href="./assets/room-voice.css?v=imas-1">
 <link rel="stylesheet" href="./assets/room-song.css">
-<link rel="stylesheet" href="./assets/room-layout.css?v=dock-1">
+<link rel="stylesheet" href="./assets/room-layout.css?v=dock-2">
 <link rel="stylesheet" href="./assets/wotagei.css?v=dock-1">
 <link rel="stylesheet" href="./assets/mayoiuta.css?v=dock-1">
 <link rel="stylesheet" href="./assets/shortcuts.css?v=4">
-<link rel="stylesheet" href="./assets/ui.css?v=ui-32">
+<link rel="stylesheet" href="./assets/ui.css?v=ui-33">
 <link rel="stylesheet" href="./assets/dock.css?v=24">
 <link rel="stylesheet" href="./assets/character-select.css?v=1">
 </head>
@@ -420,15 +420,15 @@
     <div class="row"><label for="uoTypeSel" id="uoTypeLbl">UO 形态</label>
       <select id="uoTypeSel">
         <option value="elec">电化棒（一直亮，可以熄灭）</option>
-        <option value="ex" selected>化棒 · EX橙（最亮，90 秒熄灭，先快后慢变暗）</option>
-        <option value="std">化棒 · 橙（90 秒熄灭，30 秒后慢慢变暗）</option>
+        <option value="ex" selected>化棒 · EX橙（最亮，90 秒熄灭，前 20 秒全亮）</option>
+        <option value="std">化棒 · 橙（90 秒熄灭，前 30 秒全亮）</option>
       </select></div>
     <div id="uoStatTxt">EX橙 · 未点亮 (0 / 600)</div>
     <div id="uoMeter"><i id="uoStatFill"></i></div>
     <div class="row"><label for="pkBri" id="pkBriLbl">孔雀亮度</label><input id="pkBri" type="range" min="200" max="1600" step="25" value="900"><span id="pkBriV">900</span></div>
     <div class="row"><label for="uoMaxFloor" id="uoFloorLbl">地上化棒上限 K</label><input id="uoMaxFloor" type="range" min="0" max="120" step="2" value="30"><span id="uoMaxFloorV">30</span></div>
     <div class="btns"><span></span><button id="uoClearFloor" class="ghostBtn" type="button">清理地上化棒</button></div>
-    <p class="hint" id="uoHelpHint">开始转 UO（T）前会先掏出两根不发光的化棒对敲点亮。底栏左上方的「敲化棒」带一根灯管，灯管的长短和光晕就是剩余亮度。点它或按 I 敲亮，亮着时把旧的丢在地上重敲一对，电化棒则是熄灭。上方可调节右手孔雀（9）的爆闪亮度（注意：连续开孔雀满 5 秒会被工作人员强制请出场！），地上化棒上限 K 同时限制单人与联机总数量。</p>
+    <p class="hint" id="uoHelpHint">开始转 UO（T）前会先掏出两根不发光的化棒对敲点亮。底栏左上方的「敲化棒」带一根灯管，灯管的长短和光晕就是剩余时间。点它或按 I 敲亮，亮着时把旧的丢在地上重敲一对，电化棒则是熄灭。上方可调节右手孔雀（9）的爆闪亮度（注意：连续开孔雀满 5 秒会被工作人员强制请出场！），地上化棒上限 K 同时限制单人与联机总数量。</p>
   </div>
 
   <div class="tabp" data-tab="keys" role="tabpanel" data-nosnippet>
@@ -483,7 +483,7 @@
     <details class="help"><summary>底栏</summary><ul>
       <li><b>位置</b> 左边是左手，右边是右手，中间是跳和身体动作。最外侧切换手里的应援棒</li>
       <li><b>打 Call</b> 点一下打一次。要跟着 BPM 自动打，请开顶部的「自动跟拍」</li>
-      <li><b>UO</b> 左手按钮上方的「敲化棒」点一下就敲亮，下面的灯管显示剩余亮度，亮着时再点一下重敲</li>
+      <li><b>UO</b> 左手按钮上方的「敲化棒」点一下就敲亮，下面的灯管显示剩余时间，亮着时再点一下重敲</li>
       <li><b>更多</b> 其余动作分成动作、地下艺、圈和其他三页，手里拿什么也可以直接选</li>
       <li><b>自定义</b> 在「更多 → 圈和其他」里点「自定义中间按钮」，可以把 JUMP 两边的 4 格换成任意动作</li>
       <li><b>快捷键</b> 电脑上标在按钮上，接入手柄后换成手柄按键，触屏不显示。键盘和手柄都可以在「设置」里改</li>
@@ -667,8 +667,9 @@
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-22"></script>
+<script src="./assets/language-static.js?v=ui-26"></script>
 <script src="./assets/three.min.js"></script>
+<script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/mayoiuta-crowd.js?v=3"></script>
 <script src="./assets/concert-catalog.js?v=imas-1"></script>
 <script src="./assets/free-camera.js?v=i18n-1"></script>
@@ -677,16 +678,16 @@
 <script src="./assets/room-chat.js?v=ui-1"></script>
 <script src="./assets/room-media.js?v=ui-1"></script>
 <script src="./assets/room-directory.js?v=ui-1"></script>
-<script src="./assets/simulator.js?v=ui-40"></script>
+<script src="./assets/simulator.js?v=ui-53"></script>
 <script src="./assets/imas-colors.js?v=2026-12-23"></script>
 <script src="./assets/pen-menu.js?v=ui-2"></script>
 
 <script src="./music/playlist.js?v=concert-1"></script>
 <script defer data-stage-export="createConcertAssets" src="./assets/concert-assets.js?v=1"></script>
-<script defer data-stage-export="buildMayoStage" src="./assets/mayoiuta-stage.js?v=stage-3"></script>
+<script defer data-stage-export="buildMayoStage" src="./assets/mayoiuta-stage.js?v=stage-4"></script>
 <script defer data-stage-export="createMayoContacts" src="./assets/mayoiuta-contact.js?v=stage-3"></script>
 <script defer data-stage-export="createMayoMotion" src="./assets/mayoiuta-idle.js?v=3"></script>
-<script defer data-stage-export="createAudienceAvatars" src="./assets/audience-avatars.js?v=imas-19"></script>
+<script defer data-stage-export="createAudienceAvatars" src="./assets/audience-avatars.js?v=imas-20"></script>
 <script defer src="./assets/character-select.js?v=1"></script>
 <script defer src="./assets/fan-models.js?v=ui-4"></script>
 <script defer data-stage-export="createMayoViews" src="./assets/mayoiuta-views.js?v=i18n-1"></script>
@@ -703,6 +704,6 @@
 <script src="./assets/crowd-moves.js?v=18"></script>
 <script src="./assets/wotagei.js?v=ui-11"></script>
 <script src="./assets/shortcuts.js?v=3"></script>
-<script type="module" src="./assets/dock.js?v=26"></script>
+<script type="module" src="./assets/dock.js?v=27"></script>
 </body>
 </html>

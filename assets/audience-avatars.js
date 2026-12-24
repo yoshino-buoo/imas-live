@@ -79,7 +79,7 @@ window.createAudienceAvatars = function (T, cast, options) {
 
   // A small screen-facing halo follows the projected length of the light stick.
   // Depth testing keeps it behind nearer rows, and the stage needs no extra lights.
-  const lights = [0,1].map(()=>({center:V(), axis:V(), color:new T.Color(), strength:0}));
+  const lights = [0,1].map(()=>({center:V(), axis:V(), color:new T.Color(), strength:0, glow:1}));
   const halos = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1,1));
   const haloAttribute = name => {
     const attr = new T.InstancedBufferAttribute(new Float32Array(rows*2*3),3);
@@ -181,10 +181,11 @@ window.createAudienceAvatars = function (T, cast, options) {
   root.add(glow,shadows,floor,haze);
   function beginLight() {
     lights[0].strength=lights[1].strength=0;
+    lights[0].glow=lights[1].glow=1;
   }
   function writeLight(k, parent) {
     for (const light of lights) {
-      const {center,axis,color,strength}=light;
+      const {center,axis,color,strength,glow:shine}=light;
       if (strength>0) {
         if (parent) {
           center.applyMatrix4(parent);
@@ -193,7 +194,7 @@ window.createAudienceAvatars = function (T, cast, options) {
         const j=halos.instanceCount++;
         centers.setXYZ(j,center.x,center.y,center.z);
         axes.setXYZ(j,axis.x,axis.y,axis.z);
-        colors.setXYZ(j,color.r,color.g,color.b);
+        colors.setXYZ(j,color.r*shine,color.g*shine,color.b*shine);
       }
       center.toArray(data,k);
       data[k+3]=strength;
@@ -817,14 +818,15 @@ window.createAudienceAvatars = function (T, cast, options) {
       const axis = stick ? rod.copy(up).applyQuaternion(stick.quaternion) : null;
       if (stick) {
         const light = lights[i];
-        light.center.copy(l.W).addScaledVector(axis,rig.pens[i].visible?.155:.18);
+        light.center.copy(l.W).addScaledVector(axis,rig.pens[i].visible?.155:rig.uoRigs[i].g.visible?.143:.18);
         light.axis.copy(axis);
         if (rig.pens[i].visible) {
           light.color.copy(rig.pMats[i].color);
           light.strength=.54;
         } else if (rig.uoRigs[i].g.visible || rig.peacocks[i]?.g.visible) {
           light.color.setHex(0xff822d);
-          light.strength=.91;
+          light.glow=rig.uoRigs[i].g.visible ? rig.uoRigs[i].level ?? 1 : 1;
+          light.strength=.91*light.glow;
         }
       }
       const rail = stick || l.finger.visible || l.gripG.visible ? 0 :

@@ -118,9 +118,30 @@ body.hud2 #toast,
 body.hud2 #bgmCd {
   display: none;
 }
-/* Leave the same top-right hit target available for touch and keyboard. */
-body.hud2 #topR #hudBtn:not(:focus-visible) {
-  opacity: 0;
+/* One quiet button stays where it was pressed, to bring everything back. */
+body.hud2 #topR {
+  border-color: transparent;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.hud2 #topR #hudBtn {
+  --i: var(--i-show);
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(17, 18, 28, 0.6);
+  font-size: 0;
+  opacity: 0.6;
+}
+body.hud2 #topR #hudBtn kbd {
+  display: none;
+}
+body.hud2 #topR #hudBtn:is(:active, :focus-visible) {
+  opacity: 1;
 }
 @media (hover: hover) and (pointer: fine) {
   body.hud2 #topR #hudBtn:hover {

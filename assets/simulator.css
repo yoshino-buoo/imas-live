@@ -143,14 +143,6 @@ body.hud2 .sheet,
 body.hud2 #names {
   display: none;
 }
-body.hud1 #topR .b,
-body.hud2 #topR .b {
-  opacity: 0.28;
-}
-body.hud1 #topR .b:hover,
-body.hud2 #topR .b:hover {
-  opacity: 1;
-}
 @media (pointer: coarse) {
   .b kbd {
     display: none;

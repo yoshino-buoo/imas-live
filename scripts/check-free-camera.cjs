@@ -56,13 +56,13 @@ assert.equal(base.hostname, '127.0.0.1');
         const pan=await pose();
         assert(pan.p[1]>pinch.p[1]+.15);
         assert.deepEqual(pan.q,turning.q);
-        for (const stage of ['hud-names','hud2','full']) {
+        for (const stage of ['hud2','full']) { // Names have their own step only in a room.
           await p.tap('#hudBtn');
           await tick();
           const cls=await p.evaluate(()=>document.body.classList);
           const list=Object.values(cls);
           assert.equal(list.includes('hud2'),stage!=='full');
-          assert.equal(list.includes('hud-names'),stage==='hud-names');
+          assert.equal(list.includes('hud-names'),false);
         }
       } else {
         const drag=async button=>{
