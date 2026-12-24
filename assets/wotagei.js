@@ -691,6 +691,16 @@ function triggerTechnique(id) {
     else selectTechnique(id);
     return true;
   }
+  // With automatic calls on, the latest press wins at once: another technique
+  // takes over, the same one stops. An automatic call never ends by itself, so
+  // a technique queued behind it would never begin.
+  if (window.__autoBeat?.on) {
+    const same = active?.id === id || requested === id;
+    lastTechniqueTap = { id: null, at: 0 };
+    if (same) stopTechnique();
+    else interruptTechnique(id);
+    return true;
+  }
   const now = performance.now();
   if (lastTechniqueTap.id === id && now - lastTechniqueTap.at < DOUBLE_TAP_MS) {
     lastTechniqueTap.at = 0;

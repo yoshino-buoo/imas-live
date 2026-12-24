@@ -651,7 +651,7 @@ html:lang(ja) #memMap:after { content: "客席"; }
 #myBub .chatBub {
   bottom: 0;
 }
-#padList {
+:is(#padList, #keyList) {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -659,17 +659,17 @@ html:lang(ja) #memMap:after { content: "客席"; }
   flex-direction: column;
   gap: 5px;
 }
-#padList li {
+:is(#padList, #keyList) li {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-#padList .nm {
+:is(#padList, #keyList) .nm {
   flex: 1;
   min-width: 0;
   font-size: 12.5px;
 }
-#padList .bind {
+:is(#padList, #keyList) .bind {
   flex: none;
   min-width: 9.5em;
   background: #1b1530;
@@ -680,16 +680,16 @@ html:lang(ja) #memMap:after { content: "客席"; }
   font-weight: 700;
   text-align: center;
 }
-#padList .bind.none {
+:is(#padList, #keyList) .bind.none {
   color: var(--mute);
   font-weight: 500;
 }
-#padList .bind.cap {
+:is(#padList, #keyList) .bind.cap {
   background: var(--hot);
   border-color: #fff;
   color: #fff;
 }
-#padList .clr {
+:is(#padList, #keyList) .clr {
   flex: none;
   width: 28px;
   height: 28px;
@@ -701,7 +701,7 @@ html:lang(ja) #memMap:after { content: "客席"; }
   font-size: 14px;
   line-height: 1;
 }
-#padList .clr:disabled {
+:is(#padList, #keyList) .clr:disabled {
   opacity: 0.25;
 }
 .sheet .tabp[data-tab="help"] {

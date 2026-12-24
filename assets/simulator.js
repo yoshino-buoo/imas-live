@@ -1178,8 +1178,12 @@ function autoTap(id){
 // for good. Most leave the arms free to be started again meanwhile.
 const autoTakes={
   lift:["LRH",()=>n.wLift],surf:["LRH",()=>n.surf||n.landOn],sway:["LRH",()=>n.tate],circle:["LRH",()=>ie.hadCircleSeat],
-  wall:["LRH",()=>ie.circlePose],hug:["LR",()=>ie.circleSway],peacock:["R",()=>n.pkOn],point:["R",()=>n.wR]
+  wall:["LRH",()=>ie.circlePose],hug:["LR",()=>ie.circleSway],peacock:["R",()=>n.pkOn],point:["R",()=>n.wR],charge:["LRH",()=>n.init]
 };
+// Those that also end a technique in this mode. In a circle, and with the
+// peacock stick, techniques are part of the fun.
+const autoEndsTechnique=new Set(["lift","surf","sway","point","charge"]);
+const techniqueOn=()=>{const id=window.mygoWotagei?.roomPresence?.().motion?.id;return id&&!id.startsWith("call-")?id:""};
 const autoTaken=new Set();
 function autoGuard(){
   for(const [id,[parts,active]] of Object.entries(autoTakes)){
@@ -1187,6 +1191,7 @@ function autoGuard(){
     if(autoTaken.has(id))continue;
     autoTaken.add(id);
     autoStopParts(parts);
+    if(autoBeat&&autoEndsTechnique.has(id)&&techniqueOn())window.mygoWotagei.stopTechnique();
   }
 }
 // What cannot be done at all for as long as another action lasts. In a circle,
@@ -1198,7 +1203,7 @@ function autoBlocked(id){
 function autoStart(id){
   if(autoRuns.has(id)||autoBlocked(id))return;
   autoStopParts(autoParts[id]);
-  if(autoParts[id]!=="H"&&!autoCallName(id))window.mygoWotagei?.stopTechnique?.();
+  if(autoParts[id]!=="H"&&(!autoCallName(id)||techniqueOn()))window.mygoWotagei?.stopTechnique?.();
   autoRuns.set(id,{beat:null,half:null,down:false});
   dispatchEvent(new Event("autobeatchange"));
 }
@@ -1290,8 +1295,9 @@ window.__autoBeat={
     dispatchEvent(new Event("autobeatchange"));
   }
 };
-// A ヲタ芸 technique takes over both arms.
+// A ヲタ芸 technique takes over both arms, and ends the vertical sway.
 addEventListener("mygo:motionchange",()=>{
+  if(autoBeat&&n.tate&&techniqueOn())st(!1);
   const name=autoRuns.size&&window.mygoWotagei?.roomPresence?.().motion?.id;
   if(name&&!autoRuns.has("technique:"+name))autoStopParts("LR");
 });

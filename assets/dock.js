@@ -343,9 +343,7 @@
       if (area === 'other' && editing < 0) {
         const own = make('button', '', L('自定义中间按钮', '中央のボタンを変更'));
         own.addEventListener('click', () => startEditing(0));
-        const keys = make('button', '', L('快捷键设置', 'キー設定'));
-        keys.addEventListener('click', () => { openMore(false); window.__shortcuts.open(); });
-        box.append(own, keys);
+        box.append(own);
       }
       if (!box.children.length) continue;
       block.append(box);
@@ -433,8 +431,8 @@
   window.addEventListener('gamepadlabels', paint);
   mouse.addEventListener('change', paint);
 
-  // Saved shortcuts show on the buttons at once.
-  $('shortcutDialog').addEventListener('close', paint);
+  // A new shortcut shows on the buttons at once.
+  window.addEventListener('shortcutschange', paint);
 
   place.append(jump);
   dock.append(more, row);
