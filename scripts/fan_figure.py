@@ -45,7 +45,10 @@ class Model:
             self.parts.append({
                 "points": read(part["position"], "<f4", 3).astype("f8"), "normals": read(part["normal"], "<f4", 3).astype("f8"),
                 "uv": read(part["uv"], "<f4", 2).astype("f8"), "faces": read(part["index"], "<u2", 3).astype(int), "weights": weights,
-                "map": picture(part["map"]), "shade": picture(part["shade"]), "cutout": part["mode"] == "cutout", "double": part["double"]})
+                "map": picture(part["map"]), "shade": picture(part["shade"]), "cutout": part["mode"] == "cutout", "double": part["double"],
+                "layer": part["mode"] if part["mode"] in ("eye", "glint") else None})
+        # The iris and its light lie on top of everything already drawn there.
+        self.parts.sort(key=lambda part: (None, "eye", "glint").index(part["layer"]))
 
     def posed(self, yaw):
         """Lower the arms and turn the whole figure a little."""
@@ -81,7 +84,8 @@ def raster(parts, left, bottom, metres, width, height, scale, outline=0):
     colour, depth = np.zeros((height * scale, width * scale, 4), "f4"), np.full((height * scale, width * scale), -np.inf)
     rows, columns = depth.shape
     dots = width * scale / metres
-    for part, hull in [(part, False) for part in parts] + [(part, True) for part in parts if outline and not part["cutout"]]:
+    solid, layers = [part for part in parts if not part["layer"]], [part for part in parts if part["layer"]]
+    for part, hull in [(part, False) for part in solid + layers] + [(part, True) for part in parts if outline and not part["cutout"] and not part["layer"]]:
         points = part["points"] + part["normals"] * outline if hull else part["points"]
         texture, dark, uv, faces = part["map"], part["shade"], part["uv"], part["faces"]
         x, y, z = (points[:, 0] - left) * dots, rows - (points[:, 1] - bottom) * dots, points[:, 2]
@@ -111,6 +115,11 @@ def raster(parts, left, bottom, metres, width, height, scale, outline=0):
             if part["cutout"]:
                 keep = texel[:, 3] > .5
                 down, across, texel, s, r, u, v, t = (value[keep] for value in (down, across, texel, s, r, u, v, t))
+            if part["layer"]:
+                under = colour[y0 + down, x0 + across, :3]
+                over = under + texel[:, :3] if part["layer"] == "glint" else under * (1 - texel[:, 3:]) + texel[:, :3] * texel[:, 3:]
+                colour[y0 + down, x0 + across, :3] = np.minimum(over, 1)
+                continue
             if hull:
                 rgb = texel[:, :3] * .38
             else:

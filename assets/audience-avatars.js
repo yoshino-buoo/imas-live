@@ -213,12 +213,13 @@ window.createAudienceAvatars = function (T, cast, options) {
   function materialFor(src, part, morph, outline) {
     const mat = new T.MeshBasicMaterial({
       map:src.map, side:src.side, transparent:src.transparent,
-      depthWrite:src.depthWrite, alphaTest:src.alphaTest
+      depthWrite:src.depthWrite, alphaTest:src.alphaTest, blending:src.blending
     });
     if (!src.alphaTest && !src.transparent) mat.defines = { AUDIENCE_OPAQUE:1 };
     if (morph) mat.defines = {...mat.defines, AUDIENCE_EXPRESSION:1};
-    if (/^eye/i.test(part)) mat.defines = {...mat.defines, AUDIENCE_EYES:1};
+    if (/^eye|^face_m_(eye|ehl)/i.test(part)) mat.defines = {...mat.defines, AUDIENCE_EYES:1};
     if (!/^body/i.test(part)) mat.defines = {...mat.defines, AUDIENCE_HEAD:1};
+    if (src.blending===T.AdditiveBlending) mat.defines = {...mat.defines, AUDIENCE_GLINT:1};
     if (outline) {
       mat.defines = {...mat.defines, AUDIENCE_OUTLINE:1};
       mat.side = T.BackSide;
@@ -313,6 +314,8 @@ window.createAudienceAvatars = function (T, cast, options) {
           float level = (.76+.24*frontRow)*(.86+.14*top)*fanLevel;
           #ifdef AUDIENCE_OUTLINE
             outgoingLight = vec3(.25,.16,.11)*level;
+          #elif defined(AUDIENCE_GLINT)
+            outgoingLight *= .9*level;
           #else
             // Drawn like the characters' own game: the light hangs beside the
             // camera, so any side shows the painted colours, and one narrow
@@ -375,12 +378,14 @@ window.createAudienceAvatars = function (T, cast, options) {
         mesh.frustumCulled = false;
         // Last, so everything the body covers is skipped by the depth test.
         if (outline) mesh.renderOrder = 1;
+        // Before every glow, which may well hang in front of a face.
+        if (skin.material.transparent) mesh.renderOrder = skin.material.blending===T.AdditiveBlending ? -2 : -3;
         root.add(mesh);
         return mesh;
       });
     });
     // Pivot of the neck in bind space. The original five share one height.
-    return {rest, info, meshes, count:0, neck:c.neck || V(0,1.259,-.012), scale:c.scale || 1, grip:c.grip};
+    return {rest, info, meshes, count:0, neck:c.neck || V(0,1.259,-.012), scale:c.scale || 1, grip:c.grip, cheer:c.cheer || [.12,.43]};
   }
   const batches = Object.fromEntries(ids.filter(id => cast[id]).map(id => [id,batch(id)]));
   function add(id, actor) {
@@ -841,7 +846,7 @@ window.createAudienceAvatars = function (T, cast, options) {
       arm(side,l.s,goal,!!stick||l.gripG.visible,l.finger.visible,diff.subVectors(l.tip,l.W),axis,rail,l.uprightGrip && tilt<1.3,l.clap||0,l);
     }
     const raised = Math.max(rig.limbs[0].W.y,rig.limbs[1].W.y)-rig.chest.y;
-    const cheer = .12+.31*T.MathUtils.smoothstep(raised,-.2,.26);
+    const cheer = batch.cheer[0]+(batch.cheer[1]-batch.cheer[0])*T.MathUtils.smoothstep(raised,-.2,.26);
     emit(batch,rig===window.__playerRig ? 1.06 : .91,rig.headM.visible,transform,clock,seed,cheer);
   }
 

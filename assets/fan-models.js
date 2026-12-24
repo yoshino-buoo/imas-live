@@ -53,8 +53,11 @@
       attribute('skinIndex', read(part.joints, Uint8Array), 4);
       attribute('skinWeight', read(part.weights), 4);
       geometry.setIndex(new T.BufferAttribute(read(part.index, Uint16Array), 1));
+      // An iris is painted on in two layers: itself with soft edges, then its light.
+      const layer = part.mode === 'eye' || part.mode === 'glint';
       const material = new T.MeshBasicMaterial({
-        map, side:part.double ? T.DoubleSide : T.FrontSide, alphaTest:part.mode === 'cutout' ? .5 : 0
+        map, side:part.double ? T.DoubleSide : T.FrontSide, alphaTest:part.mode === 'cutout' ? .5 : 0,
+        transparent:layer, depthWrite:!layer, blending:part.mode === 'glint' ? T.AdditiveBlending : T.NormalBlending
       });
       // createAudienceAvatars reads the painted shadow map through this hook.
       material.onBeforeCompile = program => {
@@ -75,7 +78,7 @@
     // The gameplay skeleton has one height. Scale each idol to it as a whole,
     // so tall and short figures keep their own proportions.
     return {mesh:new T.Object3D(), byName, skins, faces, neck:new T.Vector3().fromArray(model.neck),
-      scale:1.256 / model.neck[1], grip:model.grip, release() { for (const map of maps) map.dispose(); }};
+      scale:1.256 / model.neck[1], grip:model.grip, cheer:model.cheer, release() { for (const map of maps) map.dispose(); }};
   }
 
   const loaded = new Map(), pending = new Set(), failed = new Set(), used = new Map();

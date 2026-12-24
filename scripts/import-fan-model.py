@@ -16,6 +16,7 @@ publish models you may share.
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +24,7 @@ from PIL import Image
 
 import fan_figure
 import fan_grip
+import fan_hair
 
 ROOT = Path(__file__).resolve().parents[1]
 MIRROR = np.array([-1.0, 1.0, 1.0])  # Unity is left-handed, WebGL is right-handed.
@@ -54,11 +56,17 @@ def rotation(q):
 
 
 def surface(material):
-    """Avatars are mostly seen from behind. Keep solid and cut-out surfaces only."""
+    """Solid and cut-out surfaces, and the two layers an iris may be painted in."""
     if "_ALPHATEST_ON" in material["keywords"]:
         return "cutout"
-    # Blended eyes work as cut-outs. Additive eye glints are left out.
-    return {10: "cutout", 1: None}.get(int(material["floats"].get("_DstBlend", 0)), "opaque")
+    eye = re.search("eye|ehl", material["name"])  # ehl is the light in the eyes.
+    return {10: "eye" if eye else "cutout", 1: "glint" if eye else None}.get(int(material["floats"].get("_DstBlend", 0)), "opaque")
+
+
+def expression(text):
+    """Blend shapes and their weights from "b_mouth.mouth_003=.8,b_brow.brow_002"."""
+    pairs = (item.partition("=") for item in text.split(",") if item)
+    return {name: float(weight or 1) for name, _, weight in pairs}
 
 
 class Rig:
@@ -100,6 +108,22 @@ class Rig:
         return (self.matrix(self.by_name[name])[:3, 3] * MIRROR).round(5).tolist()
 
 
+def lowest(points, faces):
+    """For every vertex, how far down the piece of mesh it belongs to reaches."""
+    _, same = np.unique(points.round(5), axis=0, return_inverse=True)  # Seams are split in two.
+    faces, label = same.ravel()[faces], np.arange(same.max() + 1)
+    while True:
+        least, after = label[faces].min(1), label.copy()
+        np.minimum.at(after, faces.ravel(), np.repeat(least, 3))
+        after = after[after]
+        if (after == label).all():
+            break
+        label = after
+    down = np.full(len(label), np.inf)
+    np.minimum.at(down, label[same.ravel()], points[:, 1])
+    return down[label[same.ravel()]]
+
+
 def merge(joints, weights, count, blend=None):
     """Add up influences that now share a joint, then keep the strongest four."""
     total = np.zeros((len(joints), count))
@@ -131,7 +155,9 @@ def main():
     parser.add_argument("--color", help="image colour as #rrggbb, if there is one")
     parser.add_argument("--order", type=int, default=100, help="position in the character menu")
     parser.add_argument("--blink", default="b_eye.eye_001", help="blend shape that closes both eyes")
-    parser.add_argument("--cheer", default="b_mouth.mouth_001", help="blend shape that opens the mouth")
+    parser.add_argument("--cheer", default="b_mouth.mouth_001", help="blend shapes of an excited face, as NAME=WEIGHT,NAME")
+    parser.add_argument("--rest", default="", help="blend shapes of a calm face, written the same way. "
+                        "Excitement then leads from this face all the way to --cheer")
     parser.add_argument("--texture-size", type=int, default=1024)
     parser.add_argument("--group", help="section of the character page: 765, million, 961 or gakuen")
     parser.add_argument("--type", help="Princess, Fairy or Angel")
@@ -166,6 +192,10 @@ def build(args, fail):
     folders = {"b": folder("body"), "h": folder("hair"), "f": folder("face")}
     parts = {tag: json.loads((folder / "model.json").read_text(encoding="utf-8")) for tag, folder in folders.items()}
     rig = Rig(parts)
+    swing = args.source / "swing.json"
+    if swing.is_file():
+        strands, most = fan_hair.settle(rig, json.loads(swing.read_text(encoding="utf-8")))
+        print(f"{strands} hair bones hang down, turned by up to {most:.0f} degrees")
     joints = list(JOINTS.values())
     index = {name: i for i, name in enumerate(joints)}
     out = ROOT / "assets/local-models" / args.id
@@ -185,7 +215,7 @@ def build(args, fail):
     def texture(tag, name, mode):
         # Opaque materials may keep a mask in alpha. Resize colour on its own,
         # or Pillow premultiplies it and blackens everything under that mask.
-        file = f"{name}.webp" if mode == "cutout" else f"{name}.rgb.webp"
+        file = f"{name}.webp" if mode in ("cutout", "eye") else f"{name}.rgb.webp"
         if file not in saved:
             image = Image.open(folders[tag] / f"{name}.png").convert("RGBA")
             limit = args.texture_size if name.endswith(("_bdy_col", "_bdy_sdw", "_hir_col_alp", "_hir_sdw")) else args.texture_size // 2
@@ -193,7 +223,7 @@ def build(args, fail):
             colour, alpha = image.convert("RGB"), image.getchannel("A")
             if size != image.size:
                 colour, alpha = colour.resize(size, Image.LANCZOS), alpha.resize(size, Image.LANCZOS)
-            if mode == "cutout":
+            if mode in ("cutout", "eye"):
                 colour.putalpha(alpha)
             colour.save(out / file, quality=92, method=5, exact=True)
             saved.add(file)
@@ -225,31 +255,57 @@ def build(args, fail):
                 "b": (index["Hips"], index["Spine2"], points[:, 1], thigh, thigh + (rig.position("Spine2")[1] - thigh) * .85),
                 "h": (index["Spine2"], index["Head"], points[:, 1], neck - .16, neck + .02),
             }.get(tag)
+            if tag == "h":
+                # A short lock belongs to the head to its very tip. Shared with the body it
+                # would be dragged across the jaw with every nod.
+                faces = data["idx"].astype("i8")
+                faces = np.concatenate([faces[first:first + count].reshape(-1, 3) + base for first, count, base in renderer["submeshes"]])
+                height = np.where(lowest(points, faces) > neck - .09, np.inf, points[:, 1])
+                shared = (*shared[:2], height, *shared[3:])
             joint, weight, lost = merge(remap[slots], weights, len(joints), shared)
             shapes = {}
             if face:
                 deltas = np.load(folders[tag] / "face_blendshapes.npz")
-                for key, wanted in (("blink", args.blink), ("cheer", args.cheer)):
-                    i = face["names"].index(wanted)
+
+                def shaped(text):
                     move = np.zeros((len(points), 3))
-                    move[deltas[f"i{i}"]] = deltas[f"position{i}"]
-                    shapes[key] = np.einsum("vij,vj->vi", blend[:, :3, :3], move) * MIRROR
+                    for wanted, amount in expression(text).items():
+                        i = face["names"].index(wanted)
+                        if f"i{i}" in deltas:
+                            move[deltas[f"i{i}"]] += deltas[f"position{i}"] * amount
+                    return np.einsum("vij,vj->vi", blend[:, :3, :3], move) * MIRROR
+
+                calm = shaped(getattr(args, "rest", None) or "")
+                shapes = {"blink": shaped(args.blink), "cheer": shaped(args.cheer) - calm}
+                points = points + calm
             # Submeshes that use one material become one draw.
             groups = {}
             for (first, count, base), material in zip(renderer["submeshes"], renderer["materials"], strict=True):
                 groups.setdefault(material, []).append(data["idx"][first:first + count].astype("i8").reshape(-1, 3)[:, ::-1] + base)
+            pieces = []
             for material, faces in groups.items():
+                faces, name = np.concatenate(faces), part["materials"][material]["name"]
+                if name == "m_fcp":
+                    # Two white dots of light float before each eye, painted from the corner of
+                    # the picture. As a piece of their own they go when the eyes close.
+                    dots = (data["uv0"][faces][..., :2] > .965).all((1, 2))
+                    pieces.append((material, "m_ehl_dots", faces[dots]))
+                    faces = faces[~dots]
+                pieces.append((material, name, faces))
+            for material, name, faces in pieces:
+                if not len(faces):
+                    continue
                 info = part["materials"][material]
                 mode = surface(info)
                 if mode is None:
                     continue
-                used, flat = np.unique(np.concatenate(faces), return_inverse=True)
+                used, flat = np.unique(faces, return_inverse=True)
                 uv = data["uv0"][used][:, :2]
                 base = info["tex"]["_BaseMap"]["tex"]
                 shade = info["tex"].get("_ShadeMap", {}).get("tex", base)
                 entry = {
                     "mode": mode, "double": info["floats"].get("_Cull") == 0,
-                    "name": {"b": "body", "h": "hair", "f": "face"}[tag] + "_" + info["name"],
+                    "name": {"b": "body", "h": "hair", "f": "face"}[tag] + "_" + name,
                     "map": texture(tag, base, mode), "shade": texture(tag, shade, "opaque"), "count": len(used),
                     "position": store(points[used].astype("<f4")), "normal": store(normals[used].astype("<f4")),
                     "uv": store(uv.astype("<f4")), "joints": store(joint[used].astype("u1")),
@@ -267,6 +323,10 @@ def build(args, fail):
     (out / "geometry.bin").write_bytes(blob)
     about = {"id": args.id, "name": args.name, "zh": args.name_zh or args.name, "color": args.color, "order": args.order,
              "group": args.group, "type": args.type}
+    # A calm face of its own can turn into the excited one completely. Without one the
+    # mouth is always a little open, and never wide.
+    if getattr(args, "rest", None):
+        about["cheer"] = [0, 1]
     (out / "model.json").write_text(json.dumps({
         **about, "neck": rig.position("Neck"),
         "joints": {name: rig.position(source) for source, name in JOINTS.items()}, "meshes": meshes,
