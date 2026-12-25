@@ -49,14 +49,14 @@ body #avatarPanel.open{
 .csTabs{display:flex;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none}
 .csTabs[hidden]{display:none}
 .csTab{
-  flex:none;display:flex;align-items:baseline;gap:6px;min-height:40px;padding:0 11px;align-items:center;border:0;border-radius:999px;
+  flex:none;display:flex;align-items:baseline;gap:6px;min-height:40px;padding:0 14px;align-items:center;border:0;border-radius:999px;
   background:none;color:var(--mute);font-size:15px;font-weight:700
 }
 .csTab small{font-size:12px;font-weight:500;opacity:.75}
 .csTab:hover{background:var(--fill)}
 .csTab.on{background:var(--fill-2);color:var(--text)}
 #avatarPanel .csSearch{
-  flex:1 1 150px;min-width:120px;max-width:230px;min-height:40px;margin-left:auto;padding:0 16px;box-sizing:border-box;border:1px solid var(--line);border-radius:999px;
+  position:absolute;top:22px;right:84px;width:230px;min-height:40px;padding:0 16px;box-sizing:border-box;border:1px solid var(--line);border-radius:999px;
   background:rgba(0,0,0,.28);color:var(--text);font:14px var(--body)
 }
 .csList{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 28px calc(32px + var(--safe-b))}
@@ -92,6 +92,7 @@ body #avatarPanel.open{
   #avatarPanel .shHead{padding:8px 12px 2px 20px}
   #avatarPanel .shHead h2{font-size:17px}
   .csTools{padding:0 20px 8px}
+  #avatarPanel .csSearch{top:10px;right:70px}
   .csList{padding-inline:20px}
   .csGrid{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
   .csGroup h3{padding-top:14px}
@@ -112,7 +113,7 @@ body #avatarPanel.open{
   .csTools{flex-direction:column;align-items:stretch;gap:8px;padding:0 14px 10px}
   .csTabs{order:1}
   .csTab{flex:1 0 auto;justify-content:center;padding:0 10px}
-  #avatarPanel .csSearch{flex:none;width:100%;max-width:none;margin:0;font-size:16px}
+  #avatarPanel .csSearch{position:static;flex:none;width:100%;font-size:16px}
   .csList{padding:0 14px 20px}
   .csGroup h3{padding:18px 0 8px;font-size:18px}
   .csGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}

@@ -114,7 +114,7 @@
 
   const fans = window.createAudienceAvatars(T, {}, {
     personal:true, request, open:() => page.toggle(),
-    members:Object.fromEntries([...models.values()].map(m => [m.id, [m.name, m.color || PLAIN, m.zh]]))
+    members:Object.fromEntries([...models.values()].map(m => [m.id, [m.name, m.color || PLAIN, m.name]]))
   });
   const cues = {house:.5, front:.7, rim:.45, side:.3, phase:0};
   window.imasFans = {

@@ -8,16 +8,16 @@ window.createCharacterSelect = function (models, host) {
   const L = (zh, ja) => window.__I18N?.lang === 'ja' ? ja : zh;
   const PLAIN = '#94abc4';
   const GROUPS = [
-    ['765', '本家', '本家', '765PRO ALLSTARS'],
+    ['765', '本家', '本家', 'ALLSTARS'],
     ['million', '剧场', 'シアター', 'MILLION LIVE!'],
-    ['961', '961', '961', '961 PRODUCTION'],
-    ['gakuen', '学园', '学園', 'GAKUEN IDOLM@STER'],
+    ['961', '961', '961', ''],
+    ['gakuen', '初星学园', '初星学園', 'GAKUEN IDOLM@STER'],
     ['shiny', '283', '283', 'SHINY COLORS'],
     ['sidem', '315', '315', 'SIDEM'],
     ['other', '其他', 'その他', '']
   ];
   const TYPES = {Princess:'#ff5a9d', Fairy:'#4d8dff', Angel:'#ffb91f'};
-  const nameOf = model => L(model.zh, model.name);
+  const nameOf = model => model.name; // As they are written at home. The search also knows the Chinese names.
   const make = (tag, name, text) => {
     const node = document.createElement(tag);
     if (name) node.className = name;
@@ -42,6 +42,7 @@ window.createCharacterSelect = function (models, host) {
   // ---- The one you are looking at ----------------------------------------
   const view = make('section', 'csView'), giant = make('span', 'csGiant'), picture = make('img', 'csFigure');
   const about = make('div', 'csAbout'), series = make('p', 'csSeries'), title = make('strong', 'csName'), reading = make('span', 'csReading');
+  title.lang = 'ja';
   const put = make('button', 'csWear'), simple = make('button', 'csSimple');
   giant.setAttribute('aria-hidden', 'true');
   picture.alt = '';
@@ -106,6 +107,7 @@ window.createCharacterSelect = function (models, host) {
     const node = make('button', 'csCard'), face = make('img'), label = make('span');
     node.type = 'button';
     face.alt = '';
+    label.lang = 'ja'; // The Japanese forms of the characters, whatever the page speaks.
     face.width = face.height = 104;
     face.loading = 'lazy';
     face.decoding = 'async';
@@ -152,9 +154,9 @@ window.createCharacterSelect = function (models, host) {
     for (const {names} of sections) names();
     if (model) {
       const group = GROUPS.find(([key]) => key === model.group);
-      series.textContent = [group && (group[3] || L(group[1], group[2])), model.type].filter(Boolean).join(' · ');
+      series.textContent = [group && L(group[1], group[2]), model.type].filter(Boolean).join(' · ');
       title.textContent = nameOf(model);
-      reading.textContent = known?.reading(model.name) || (nameOf(model) === model.name ? '' : model.name);
+      reading.textContent = known?.reading(model.name) || '';
       put.textContent = looking === worn ? L('正在使用，回到舞台', '使用中・ステージへ戻る') : L('换上', 'このキャラにする');
     }
     simple.textContent = L('改用简易人物', 'シンプルな人物にする');

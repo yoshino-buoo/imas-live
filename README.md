@@ -65,7 +65,7 @@ SideM LIVE ON ST@GE! 的角色文件（`ch编号_服装_名字….unity3d`）用
 
 导入时会按每个角色的手型计算握棒姿势，存进 `model.json` 的 `grip`。以前导入的模型运行一次 `scripts/fan_grip.py` 就能补上，立绘用 `scripts/fan_figure.py` 补。
 
-点工具栏上的人物名打开选人页面：点头像先看立绘，点「换上」才加载模型。页面按 `--group` 分段（`765` 本家、`million` 剧场、`961`、`gakuen` 学园、`shiny` 283），剧场再按 `--type` 分成 Princess、Fairy、Angel。搜索支持中文、日文、假名和罗马字。也可以用 `?avatar=<id>` 直接打开。模型在有人穿上时才下载，最多保留最近的 4 个，其余会释放。
+点工具栏上的人物名打开选人页面：点头像先看立绘，点「换上」才加载模型。页面按 `--group` 分段（`765` 本家、`million` 剧场、`961`、`gakuen` 初星学园、`shiny` 283、`sidem` 315），剧场再按 `--type` 分成 Princess、Fairy、Angel。人名统一显示日文，搜索支持中文、日文、假名和罗马字。也可以用 `?avatar=<id>` 直接打开。模型在有人穿上时才下载，最多保留最近的 4 个，其余会释放。
 
 人物按 MLTD 的画法着色：光跟着镜头走，只有原色和一层窄阴影，再加一圈约 1 像素的描边，没有渐变和高光。着色器在 `assets/audience-avatars.js` 的 `materialFor` 里。
 
