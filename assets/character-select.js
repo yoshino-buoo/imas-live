@@ -13,6 +13,7 @@ window.createCharacterSelect = function (models, host) {
     ['961', '961', '961', '961 PRODUCTION'],
     ['gakuen', '学园', '学園', 'GAKUEN IDOLM@STER'],
     ['shiny', '283', '283', 'SHINY COLORS'],
+    ['sidem', '315', '315', 'SIDEM'],
     ['other', '其他', 'その他', '']
   ];
   const TYPES = {Princess:'#ff5a9d', Fairy:'#4d8dff', Angel:'#ffb91f'};
@@ -202,7 +203,10 @@ window.createCharacterSelect = function (models, host) {
     const end = list.scrollTop + list.clientHeight >= list.scrollHeight - 2 && list.scrollTop > 0;
     const now = end ? seen.at(-1) : seen.filter(({box}) => box.offsetTop <= list.scrollTop + 60).at(-1) || seen[0];
     for (const section of sections) {
+      const newly = section === now && !section.tab.classList.contains('on');
       section.tab.classList.toggle('on', section === now);
+      // There may be more series than fit side by side.
+      if (newly) tabs.scrollLeft = section.tab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - section.tab.offsetWidth) / 2;
       if (section === now) section.tab.setAttribute('aria-current', 'true'); else section.tab.removeAttribute('aria-current');
     }
   }
