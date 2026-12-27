@@ -19,6 +19,17 @@ script moves them about behind its cuts.
 passages most of all: some scripts are written for a camera close by. --wash, also
 from 0 to 1, keeps the lamps and the big screen glowing where the script turns them off.
 
+--peak, below 1, holds the light back where it is brightest and leaves the rest alone.
+
+--fixed keeps everybody at the place of --stand and takes the ways across the stage out
+of the dance. A run would then be a run on the spot, so --instead puts another passage
+there: which member (from 0), from and to which second, how many seconds that passage
+is ahead, and whose dance it is from.
+
+A second version of a song has its own script and sound: name them with --script and
+--song. With --each every member has a dance of their own, dan_CODE_01, dan_CODE_02 and
+so on. What the members hold through the song, such as fans, comes from chara_item_NAME.
+
 Lyrics and cameras are left out. Needs numpy, Pillow, UnityPy and ffmpeg.
 
 The result goes to assets/local-shows/ID, which Git ignores. Keep it to yourself.
@@ -56,6 +67,8 @@ LIPS, FACE, STAGE, PLACES, SINGERS, STICKS, ORANGE, PART = 43, 45, 51, 52, 59, 6
 LAMPS, SCREEN = (8, 9), 20
 # Newer songs have one light for all members, and more lamps that may come on long before the first two.
 TOGETHER, MORE_LAMPS = 29, (49, 50)
+# A thing that nobody holds right now.
+GONE = -99
 # One moving picture of the big screen, which is three to one.
 FRAME = (384, 126)
 
@@ -104,14 +117,14 @@ def curve(record, times):
     return record["path"].split("/")[-1], about.get("property_name") or about["property_type"], found
 
 
-def dance(path, out):
+def dance(path):
     clip = next(data for item in objects(path, "MonoBehaviour") if (data := item.read_typetree())["m_Name"].split(".")[0].endswith("_dan"))
-    times = np.arange(int(clip["time_length"] * FPS) + 1) / FPS
+    seconds = np.arange(int(clip["time_length"] * FPS) + 1) / FPS
     channels = {}
     for record in clip["curves"]:
-        bone, name, values = curve(record, times)
+        bone, name, values = curve(record, seconds)
         channels.setdefault(bone, {})[name] = values
-    root, base, zero = channels.pop("MODEL_00"), channels["BASE"], np.zeros(len(times))
+    root, base, zero = channels.pop("MODEL_00"), channels["BASE"], np.zeros(len(seconds))
     channels.pop("POSITION", None)
     channels.pop("SCALE_POINT", None)
     get = lambda node, name: node.get(name, zero)
@@ -124,9 +137,77 @@ def dance(path, out):
         flips = np.cumprod(np.where((q[1:] * q[:-1]).sum(1) < 0, -1, 1))
         q[1:] *= flips[:, None]
         turns.append(q)
-    packed = (np.stack(turns, 1) * 32767).round().astype("<i2")
-    (out / "dance.bin").write_bytes(moves.tobytes() + packed.tobytes())
-    return {"fps": FPS, "frames": len(times), "bones": bones}
+    return moves, bones, np.stack(turns, 1)
+
+
+def times(a, b):
+    """One turn after another."""
+    (ax, ay, az, aw), (bx, by, bz, bw) = np.moveaxis(a, -1, 0), np.moveaxis(b, -1, 0)
+    return np.stack([aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+                     aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz], -1)
+
+
+def turned(q, v):
+    across = 2 * np.cross(q[..., :3], v)
+    return v + q[..., 3:] * across + np.cross(q[..., :3], across)
+
+
+BACK = np.array([-1, -1, -1, 1])
+
+
+def things(path):
+    """What is held through the whole song, each with its way across the stage: where, and turned how."""
+    items = {item.path_id: item for item in objects(path, "AssetBundle", "AnimationClip")}
+    names = next(item for item in items.values() if item.type.name == "AssetBundle").read_typetree()["m_Container"]
+    for file, about in names:
+        found = re.search(r"_dan_(ci_\w+)\.anim$", file)
+        if not found:
+            continue
+        clip = items[about["asset"]["m_PathID"]].read_typetree()["m_MuscleClip"]
+        stream, at = clip["m_Clip"]["data"]["m_StreamedClip"], 0
+        raw, curves = struct.pack(f"<{len(stream['data'])}I", *stream["data"]), [[] for _ in range(stream["curveCount"])]
+        while at < len(raw):
+            begin, count = struct.unpack_from("<fi", raw, at)
+            at += 8
+            for _ in range(count):
+                number, *shape = struct.unpack_from("<i4f", raw, at)
+                at += 20
+                if abs(begin) < 1e6:
+                    curves[number].append((begin, *shape))
+        seconds, values = np.arange(int(clip["m_StopTime"] * FPS) + 1) / FPS, []
+        for keys in map(np.array, curves):
+            key = keys[np.clip(np.searchsorted(keys[:, 0], seconds + 1e-5, "right") - 1, 0, len(keys) - 1)]
+            u = seconds - key[:, 0]
+            values.append(((key[:, 1] * u + key[:, 2]) * u + key[:, 3]) * u + key[:, 4])
+        yield found[1], np.stack(values[:3], 1) * [-1, 1, 1], euler(*values[3:6]) * [1, -1, -1, 1]
+
+
+def grip(member, moves, bones, turns, where, turn_):
+    """That way as seen from the hand that holds the thing, so it stays there whatever the arm does."""
+    frames, numbers = len(moves), {bone[0]: i for i, bone in enumerate(member.bones)}
+
+    def world(i):
+        name, above, offset, rest = member.bones[i]
+        q = turns[:, bones.index(name)] if name in bones else np.tile(rest, (frames, 1))
+        p = moves[:, 4:7] if name == "BASE" else np.tile(offset, (frames, 1))
+        if above < 0:
+            half = moves[:, 3] / 2
+            return moves[:, :3] + p, times(np.stack([0 * half, np.sin(half), 0 * half, np.cos(half)], -1), q)
+        up, over = world(above)
+        return up + turned(over, p), times(over, q)
+
+    count, best = min(frames, len(where)), None
+    for hand in ("TE_R", "TE_L"):
+        p, q = (part[:count] for part in world(numbers[hand]))
+        far = np.linalg.norm(where[:count] - p, axis=1)
+        if not best or np.percentile(far, 10) < best[0]:
+            best = np.percentile(far, 10), hand, turned(q * BACK, where[:count] - p), times(q * BACK, turn_[:count]), far > .5
+    _, hand, p, q, gone = best
+    flips = np.cumprod(np.where((q[1:] * q[:-1]).sum(1) < 0, -1, 1))
+    q[1:] *= flips[:, None]
+    p[gone] = GONE  # The game puts it far away until it is needed.
+    pad = lambda a: np.pad(a, ((0, frames - count), (0, 0)), mode="edge")
+    return hand, pad(p), pad(q)
 
 
 # ---- Script ------------------------------------------------------------------
@@ -280,16 +361,28 @@ class Member:
             if name in moving or parent in nodes and nodes[parent][0] in moving or re.search(r"__(rot|slerp|twist)", name):
                 bone(key)
         for renderer in meshes:
-            self.mesh(renderer, bone, out)
+            self.mesh(renderer, renderer.m_Mesh.read(), [bone(b.path_id) for b in renderer.m_Bones], out)
 
-    def mesh(self, renderer, bone, out):
-        mesh = renderer.m_Mesh.read()
+    def hold(self, name, hand, path, out):
+        """Something in the hand: a bone of its own, which rests where the thing was drawn."""
+        p, q, i = np.zeros(3), np.array([0., 0, 0, 1]), self.index[hand]
+        self.index[name], above = len(self.bones), i
+        while i >= 0:
+            _, i, offset, rest = self.bones[i]
+            p, q = np.array(offset) + turned(np.array(rest), p), times(np.array(rest), q)
+        self.bones.append([name, above, [round(float(v), 5) for v in turned(q * BACK, -p)], [round(float(v), 6) for v in q * BACK]])
+        for item in objects(path, "MeshRenderer"):
+            renderer = item.read()
+            mesh = next(c.component.read() for c in renderer.m_GameObject.read().m_Component if c.component.type.name == "MeshFilter").m_Mesh.read()
+            self.mesh(renderer, mesh, [self.index[name]], out)
+
+    def mesh(self, renderer, mesh, bones, out):
         handler = MeshHandler(mesh)
         handler.process()
         count, flip = handler.m_VertexCount, np.array([-1, 1, 1])
         table = lambda values, width: np.array(values, "f8").reshape(count, -1)[:, :width]
-        bones = np.array([bone(b.path_id) for b in renderer.m_Bones])
-        slots = np.array(handler.m_BoneIndices, "i8").reshape(count, -1)
+        bones = np.array(bones)
+        slots = np.array(handler.m_BoneIndices, "i8").reshape(count, -1) if handler.m_BoneIndices else np.zeros((count, 1), "i8")
         weights = np.array(handler.m_BoneWeights, "f8").reshape(count, -1) if handler.m_BoneWeights else (np.arange(slots.shape[1]) == 0) * np.ones((count, 1))
         slots, weights = (np.pad(a, ((0, 0), (0, max(0, 4 - a.shape[1]))))[:, :4] for a in (slots, weights))
         weights = weights / weights.sum(1, keepdims=True)
@@ -299,7 +392,10 @@ class Member:
             "uv": self.add(table(handler.m_UV0, 2).astype("<f4")), "joints": self.add(bones[slots].astype("<u2")), "weights": self.add(weights.astype("<f4")), "parts": []}
         for i, triangles in enumerate(handler.get_triangles()):
             order = np.array(triangles, "i8").reshape(-1, 3)[:, ::-1]
-            part = self.material(renderer.m_Materials[min(i, len(renderer.m_Materials) - 1)].read(), out)
+            material = renderer.m_Materials[min(i, len(renderer.m_Materials) - 1)].read()
+            if not any(t.m_Texture.path_id for _, t in material.m_SavedProperties.m_TexEnvs):
+                continue  # A leftover of the modelling program, without a picture.
+            part = self.material(material, out)
             about["parts"].append({**part, "index": self.add(order.ravel().astype("<u2"))})
         if any("sheen" in part for part in about["parts"]) and handler.m_UV1:
             about["uv2"] = self.add(table(handler.m_UV1, 2).astype("<f4"))
@@ -385,6 +481,12 @@ def main():
     parser.add_argument("--stand", type=lambda text: text.split(","), metavar="ACROSS:FORWARDS,...")
     parser.add_argument("--lift", type=float, default=0, metavar="0 TO 1")
     parser.add_argument("--wash", type=float, default=0, metavar="0 TO 1")
+    parser.add_argument("--peak", type=float, metavar="0 TO 1")
+    parser.add_argument("--fixed", action="store_true")
+    parser.add_argument("--instead", nargs="+", default=[], metavar="MEMBER:FROM:TO:AHEAD:WHOSE")
+    parser.add_argument("--script", metavar="CODE")
+    parser.add_argument("--song", metavar="CODE")
+    parser.add_argument("--each", action="store_true")
     parser.add_argument("--title", required=True)
     parser.add_argument("--bpm", type=float, required=True)
     parser.add_argument("--key", type=int, required=True)
@@ -416,15 +518,40 @@ def main():
             large.paste(frame.filter(ImageFilter.GaussianBlur(FRAME[0] / w * 1.25)), (x * FRAME[0], y * FRAME[1]))
         large.save(out / file, quality=86, method=6)
 
-    length = sound(bundle(f"song3_{args.code}.acb"), out / f"{args.id}.mp3", args.key)
+    length = sound(bundle(f"song3_{args.song or args.code}.acb"), out / f"{args.id}.mp3", args.key)
+    # Dances of their own are kept one after another, each held at its end for as long as the song lasts.
+    takes, ends = [], [0]
+    for number in range(len(members) if args.each else 1):
+        moves, bones, turns = dance(bundle(f"dan_{args.code}_{number + 1:02}.imo"))
+        rest = max(0, int((length + 2) * FPS) - len(moves)) if args.each else 0
+        takes.append([np.pad(a, ((0, rest), *((0, 0),) * (a.ndim - 1)), mode="edge") for a in (moves, turns)])
+        ends.append(ends[-1] + len(moves) + rest)
+    moves, turns = (np.concatenate(part) for part in zip(*takes))
+    held = [] if args.each else list(things(bundle(f"dan_{args.code}_01.imo")))
+    grips = []
     show = {"id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": args.wash, "file": f"{args.id}.mp3", "length": length,
-            "dance": dance(bundle(f"dan_{args.code}_01.imo"), out), **cues(bundle(f"scrobj_{args.code}"), members, picture, stand), "cast": []}
+            "dance": {"fps": FPS, "frames": len(moves), "bones": bones}, **cues(bundle(f"scrobj_{args.script or args.code}"), members, picture, stand), "cast": []}
+    if args.each:
+        show["parts"] = [[[at, round(ahead + ends[i] / FPS, 4)] for at, ahead in part] for i, part in enumerate(show["parts"])]
+    for entry in args.instead:
+        who, start, end, ahead, whose = map(float, entry.split(":"))
+        part, offset = show["parts"][int(who)], lambda i: ends[int(i)] / FPS if args.each else 0
+        after = [ahead_ for at_, ahead_ in part if at_ <= end][-1]
+        part[:] = sorted([p for p in part if not start <= p[0] <= end] + [[start, round(ahead + offset(whose), 4)], [end, after]])
+    if args.fixed:
+        show["fixed"] = True
+    if args.peak:
+        show["peak"] = args.peak
     used = {face for line in show["faces"] for _, face, _ in line}
     looks = next(objects(bundle("facial_chara"), "MonoBehaviour")).read_typetree()["charaParams"]
     for letter, number, height in members:
         member = Member()
         member.read(bundle(f"cb_{args.costume}_{letter}"), out)
         member.read(bundle(f"ch_{args.costume}_{number}"), out)
+        for i, (item, where, turn_) in enumerate(held):
+            if len(grips) < len(held):  # All members have the same arms.
+                grips.append(grip(member, moves, bones, turns, where, turn_))
+            member.hold(f"PROP_{i}", grips[i][0], bundle("chara_item_" + "_".join(item.split("_")[:2])), out)
         _, name, japanese, chinese = roster[number]
         faces = next(entry["expressions"] for entry in looks if entry["cid"] == number)
         sparse = lambda values: {i: round(v / 100, 3) for i, v in enumerate(values[:32]) if v}
@@ -435,8 +562,14 @@ def main():
         (out / f"{name}.bin").write_bytes(member.blob)
         show["cast"].append(name)
         print(f"{japanese}: {sum(m['count'] for m in member.meshes)} vertices, {len(member.bones)} bones, {len(member.springs)} springs")
+    if held:
+        show["dance"]["held"] = [f"PROP_{i}" for i in range(len(held))]
+        show["dance"]["bones"] += show["dance"]["held"]
+        turns = np.concatenate([turns, np.stack([q for _, _, q in grips], 1)], 1)
+    (out / "dance.bin").write_bytes(moves.astype("<f4").tobytes() + (turns * 32767).round().astype("<i2").tobytes()
+                                    + (np.stack([p for _, p, _ in grips], 1).astype("<f4").tobytes() if held else b""))
     # Pages keep the files under this name until something in them changes.
-    show["made"] = hashlib.sha256(b"".join(path.read_bytes() for path in sorted(out.iterdir()))).hexdigest()[:12]
+    show["made"] = hashlib.sha256(json.dumps(show, sort_keys=True).encode() + b"".join(path.read_bytes() for path in sorted(out.iterdir()))).hexdigest()[:12]
     (out / "show.json").write_text(json.dumps(show, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     target = SHOWS / args.id
     if target.exists():

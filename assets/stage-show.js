@@ -45,6 +45,9 @@
     });
   }
 
+  // A show with a "peak" is held back where it is brightest and stays as it is where it is dark.
+  const calm = (show, top) => show.peak ? 1 / (1 + (1 / show.peak - 1) * Math.min(1, top) ** 3) : 1;
+
   function plan(show) {
     const wash = show.wash || 0;
     if (wash) show = {...show, lamps:show.lamps.map(lamp => kept(lamp, 2, .5, wash)), screen:kept(show.screen, 3, .6, wash)};
@@ -190,7 +193,7 @@
     stage.drawn++;
     const {show, cue, cast, shadows, crosses} = stage, time = Math.min(show.length, music.time), lift = show.lift || 0, wash = show.wash || 0;
     const places = cue.places(time), singers = cue.singers(time)?.[1], vowel = cue.lips(time)?.[1] ?? -1;
-    cue.lamps.forEach((lamp, i) => { const c = lamp(time); lamps[i].setRGB(...c); });
+    cue.lamps.forEach((lamp, i) => { const c = lamp(time), k = calm(show, Math.max(...c)) ** 2; lamps[i].setRGB(...c.map(v => v * k)); });
     lampsOn = true;
     // Each shade is as dark as the lamps opposite are bright. The front lights do not change.
     lamps.forEach((c, i) => { bright[i] += (Math.max(c.r, c.g, c.b) - bright[i]) * Math.min(1, dt * 9); });
@@ -207,15 +210,16 @@
       const top = Math.max(...light.slice(0, 3)), gain = 1 + Math.max(0, 1 - top) * wash * .7 / Math.max(.05, top);
       const [r, g, b] = light.map(v => v * gain), pool = light[3] || 0;
       const most = Math.max(r, g, b), fill = Math.max(0, .72 + lift * .6 - most) * .7;
-      uniforms.light.value.set(...[r, g, b].map(v => (v + (most - v) * (.35 + wash * .2) + fill) * (1 + lift * .4)));
+      const lit = [r, g, b].map(v => (v + (most - v) * (.35 + wash * .2) + fill) * (1 + lift * .4)), held = calm(show, Math.max(...lit));
+      uniforms.light.value.set(...lit.map(v => v * held));
       const rim = cue.rim?.[i](time);
       uniforms.rim.value.set(...(rim ? rim.slice(0, 3) : [.5, .5, .5]));
-      const cross = crosses[i], [middle, height, depth] = dancer.middle, held = Math.max(.35, 1 - Math.max(0, height - .95) * 1.2);
+      const cross = crosses[i], [middle, height, depth] = dancer.middle, near = Math.max(.35, 1 - Math.max(0, height - .95) * 1.2);
       cross.position.x = middle;
       cross.position.z = depth;
       cross.rotation.y = turn;
       // Front left, front right, back left, back right.
-      cross.material.uniforms.corners.value.set(.26 + .42 * bright[1], .26 + .42 * bright[0], .44, .44).multiplyScalar(held);
+      cross.material.uniforms.corners.value.set(.26 + .42 * bright[1], .26 + .42 * bright[0], .44, .44).multiplyScalar(near);
       cross.material.uniforms.pool.value.set(r, g, b).multiplyScalar(pool * .16);
       dancer.feet.forEach(([a, height, b], k) => {
         const near = Math.max(0, 1 - Math.max(0, height - DECK - .05) * 4);
@@ -247,6 +251,11 @@
     if (found) {
       const [start, seconds, sheet, , flash, columns, rows, speed] = show.screen[found[1]], tint = cue.tints[found[1]], wash = show.wash || 0, image = pictures[sheet];
       const css = c => `rgb(${c.slice(0, 3).map(v => Math.round(Math.min(1, v) * 255)).join()})`, bright = Math.max(...tint);
+      // What is white takes the colour of the lamps in a hall kept lit, or a cool one. It would be plain grey.
+      const both = ['r', 'g', 'b'].map(k => lamps[0][k] + lamps[1][k]), most = Math.max(...both);
+      const hue = most > .05 && (most - Math.min(...both)) / most > .3 ? both.map(v => v / most) : [.4, .55, 1];
+      const dim = calm(show, bright) ** 1.5; // The largest light of all.
+      let paint = tint;
       if (image && bright > .01) {
         if (image.width >= columns * 16) {
           // The pictures change sixteen times a second. Let each one melt into the next.
@@ -256,18 +265,19 @@
             context.drawImage(image, frame % columns * w + 1, Math.floor(frame / columns) * h + 1, w - 2, h - 2, 0, 0, width, height);
           }
           context.globalAlpha = 1;
-        } else context.drawImage(image, 0, 0, width, height); // One plain colour.
+        } else { // One plain colour.
+          context.drawImage(image, 0, 0, width, height);
+          paint = tint.map((v, k) => v + (v * hue[k] - v) * wash * .8);
+        }
         context.globalCompositeOperation = 'multiply';
-        context.fillStyle = css(tint.map(v => v * (.6 + (show.lift || 0) * .4))); // White at full light would outshine the members.
+        context.fillStyle = css(paint.map(v => v * (.6 + (show.lift || 0) * .4) * dim)); // White at full light would outshine the members.
         context.fillRect(0, 0, width, height);
         context.globalCompositeOperation = 'source-over';
       }
       if (wash && bright > .01) {
-        // Coloured light rising from the foot of the screen, behind the members. Under a white
-        // picture it would be plain grey: there it takes the colour of the lamps, or a cool one.
-        const own = Math.min(1, (bright - Math.min(...tint)) / bright * 2), both = ['r', 'g', 'b'].map(k => lamps[0][k] + lamps[1][k]), most = Math.max(...both);
-        const vivid = most > .05 ? (most - Math.min(...both)) / most : 0, hue = [.4, .55, 1].map((cool, k) => vivid > .3 ? both[k] / most : cool);
-        const wall = tint.map((v, k) => (v * own + hue[k] * bright * (1 - own)) * wash);
+        // Coloured light rising from the foot of the screen, behind the members.
+        const own = Math.min(1, (bright - Math.min(...tint)) / bright * 2);
+        const wall = tint.map((v, k) => (v * own + hue[k] * bright * (1 - own)) * wash * dim);
         const rise = context.createLinearGradient(0, height, 0, 0);
         rise.addColorStop(0, css(wall.map(v => v * .62)));
         rise.addColorStop(.55, css(wall.map(v => v * .3)));

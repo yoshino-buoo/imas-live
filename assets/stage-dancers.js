@@ -6,6 +6,8 @@
   const MOUTHS = 14; // The first shapes of a face move the mouth, the others eyes and brows.
   const STEP = 1 / 60;
   const CHANGE = .3; // Seconds to go over to another part of the dance.
+  const WIDE = 1.25; // How far a strip minds a leg beside it, in distances it keeps from one below.
+  const OPEN = 5; // Frames in which a fan opens out in a hand.
 
   // ---- Small sums on plain numbers, as [x, y, z, w] and [x, y, z] ------------
   const mul = (a, b, o) => {
@@ -179,7 +181,7 @@
     }`;
 
   class Dancer {
-    constructor(about, buffer, picture, dance, parts, root) {
+    constructor(about, buffer, picture, dance, parts, root, fixed) {
       this.about = about;
       this.dance = dance;
       this.parts = parts.map(entry => entry.slice()); // [from second, how far ahead in the dance]
@@ -204,7 +206,7 @@
         if ((m = text.match(/^rot_(\w+?)__([xyz])(\d+)$/))) this.follow.push({i, kind:'turn', from:names.get(m[1]), axis:'xyz'.indexOf(m[2]), amount:m[3] / 100});
         else if ((m = text.match(/^slerp_(\w+?)__i(\d+)/))) this.follow.push({i, kind:'part', from:names.get(m[1]), amount:m[2] / 100});
         else if ((m = text.match(/^twist_x(\d+)$/))) this.follow.push({i, kind:'untwist', from:this.parent[i], amount:m[1] / 100 - 1});
-        else if ((m = text.match(/^const_\w+?__rot_(\w+?)__x0$/))) this.follow.push({i, kind:'carry', from:names.get(m[1])});
+        else if ((m = text.match(/^const_(\w+?)__rot_\w+?__x0$/))) this.follow.push({i, kind:'point', from:names.get(m[1])});
         else if (/^tite_(front|back)_rot/.test(text) && !/wait/.test(text)) this.follow.push({i, kind:'panel', front:/front/.test(text)});
       }
       this.follow = this.follow.filter(f => f.kind === 'panel' || f.from != null);
@@ -250,12 +252,14 @@
         let start = 0;
         mesh.parts.forEach((p, i) => { index.set(read(p.index, Uint16Array), start); g.addGroup(start, p.index[1], i); start += p.index[1]; });
         g.setIndex(new T.BufferAttribute(index, 1));
+        // Cloth that swings up shows its inside. Without one the outline behind it would be seen.
+        const both = p => p.double || p.kind === 'cloth' && !p.cut;
         const material = (p, line) => {
           if (line && !p.line) return new T.MeshBasicMaterial({visible:false});
           const defines = {EDGE:p.kind === 'face' ? '.08' : '.25', SOFT:p.kind === 'face' ? '.4' : '.2'};
           if (p.kind === 'face') defines.FACE = 1;
           if (p.cut) defines.CUT = 1;
-          if (p.double) defines.DOUBLE = 1;
+          if (both(p)) defines.DOUBLE = 1;
           if (p.kind === 'eye') defines.EYE = 1;
           const own = {map:{value:picture(p.map)}, shadeColour:{value:new T.Vector3(...p.shade)}};
           if (line) { defines.LINE = 1; own.ink = {value:new T.Vector3(...(p.line === true ? [.353, .235, .118] : p.line))}; }
@@ -264,7 +268,7 @@
             if (p.shine) { defines.SHINE = 1; own.around = {value:picture(p.shine[0])}; own.shine = {value:p.shine[1]}; }
             if (p.sheen && mesh.uv2) { defines.SHEEN = 1; own.sheen = {value:picture(p.sheen[0])}; own.sheenWay = {value:new T.Vector4(...p.sheen.slice(1))}; }
           }
-          return new T.ShaderMaterial({vertexShader:VERTEX, fragmentShader:FRAGMENT, defines, skinning:true, side:line ? T.BackSide : p.double ? T.DoubleSide : T.FrontSide,
+          return new T.ShaderMaterial({vertexShader:VERTEX, fragmentShader:FRAGMENT, defines, skinning:true, side:line ? T.BackSide : both(p) ? T.DoubleSide : T.FrontSide,
             uniforms:{...this.uniforms, ...own}});
         };
         for (const line of [false, true]) {
@@ -303,6 +307,7 @@
       this.shape = new Float32Array(32);
       this.shown = new Float32Array(32).fill(-1);
       this.driven = dance.bones.map(name => names.get(name));
+      this.held = (dance.held || []).map(name => names.get(name)); // Fans and the like, each a bone in a hand.
       this.hip = names.get('BASE');
       this.head = names.get('ATAMA');
       this.time = null;
@@ -310,7 +315,63 @@
       for (const foot of this.ankles) for (let i = foot; i >= 0; i = this.parent[i]) this.legs.add(i);
       this.legOrder = this.order.filter(i => this.legs.has(i));
       this.holds = [];
-      this.join();
+      if (fixed) this.fix(fixed);
+      else this.join();
+    }
+
+    // One place for the whole song: the ways across the stage are taken out of the dance and
+    // the small steps stay. A foot that stands should not slide, so the way back to the place
+    // is made while both feet move. The whole song is weighed up at once, in seconds.
+    fix(seconds) {
+      const {dance, parts} = this, count = Math.min(Math.floor(seconds * dance.fps), dance.frames - 1), still = [0, 0, 0, 0];
+      const middle = [[], []], own = [[0], [0]], pace = [0];
+      let before = null, part = 0;
+      this.path = () => [0, 0]; // The feet as seen from the figure itself.
+      for (let k = 0; k <= count; k++) {
+        const time = k / dance.fps, feet = this.stand(time, still).map(f => f.slice());
+        while (parts[part + 1] && time >= parts[part + 1][0]) part++;
+        middle[0].push((feet[0][0] + feet[1][0]) / 2);
+        middle[1].push((feet[0][2] + feet[1][2]) / 2);
+        if (before) {
+          const by = feet.map((f, n) => [f[0] - before[n][0], f[2] - before[n][2]]);
+          let go;
+          if (parts.some(([at], i) => i && Math.abs(time - at) < CHANGE / 2 + .05)) {
+            // Between two parts of the dance there is no way to go by, only the foot that stands.
+            const low = Math.min(feet[0][1], feet[1][1]), [a, b] = feet.map(f => Math.exp((low - f[1]) * 40));
+            go = [0, 1].map(c => -(by[0][c] * a + by[1][c] * b) / (a + b));
+          } else {
+            const at = Math.min(dance.frames - 1, Math.round((time + parts[part][1]) * dance.fps)) * 7;
+            go = [0, 2].map(c => dance.moves[at + c] - dance.moves[at - 7 + c]);
+          }
+          own[0].push(go[0]);
+          own[1].push(go[1]);
+          pace.push(Math.min(...by.map(v => Math.hypot(v[0] + go[0], v[1] + go[1]))) * dance.fps); // The slower foot.
+        }
+        before = feet;
+      }
+      const even = pace.map((_, k) => { const near = pace.slice(Math.max(0, k - 2), k + 3); return near.reduce((sum, v) => sum + v, 0) / near.length; });
+      const hold = even.map(v => (.02 + v) ** -2), home = .05, n = pace.length, ways = [0, 1].map(() => new Float64Array(n)), up = new Float64Array(n);
+      for (let round = 0; round < 25; round++) {
+        ways.forEach((way, c) => {
+          const share = c ? .3 : 1, mid = middle[c]; // Sliding towards the audience is hardly seen, sliding across is.
+          for (let k = 0; k < n; k++) {
+            const back = k ? hold[k] * share : 0, on = k + 1 < n ? hold[k + 1] * share : 0;
+            const right = -home * mid[k] + back * own[c][k] - (on ? on * own[c][k + 1] : 0), size = home + back + on - (k ? back * up[k - 1] : 0);
+            up[k] = on / size;
+            way[k] = (right + (k ? back * way[k - 1] : 0)) / size;
+          }
+          for (let k = n - 2; k >= 0; k--) way[k] += up[k] * way[k + 1];
+        });
+        // Nobody is moved faster than the slower foot goes by itself: where that would be, hold on more.
+        for (let k = 1; k < n; k++) {
+          const extra = Math.hypot(...ways.map((way, c) => way[k] - way[k - 1] - own[c][k])) * dance.fps, most = .1 + even[k] * .8;
+          if (extra > most) hold[k] *= Math.min(4, extra / most);
+        }
+      }
+      this.path = time => {
+        const at = Math.max(0, Math.min(count - .001, time * dance.fps)), k = Math.floor(at);
+        return ways.map(way => way[k] + (way[k + 1] - way[k]) * (at - k));
+      };
     }
 
     // Two parts are danced at different places, which the game hides behind a cut. Going over
@@ -395,9 +456,9 @@
     }
 
     write(scale) {
-      const q = new T.Quaternion(), p = new T.Vector3(), s = new T.Vector3(scale, scale, scale);
+      const q = new T.Quaternion(), p = new T.Vector3(), s = new T.Vector3();
       for (let i = 0; i < this.joints.length; i++)
-        this.joints[i].matrixWorld.compose(p.fromArray(this.place[i]).multiplyScalar(scale), q.fromArray(this.turn[i]), s);
+        this.joints[i].matrixWorld.compose(p.fromArray(this.place[i]).multiplyScalar(scale), q.fromArray(this.turn[i]), s.setScalar(scale * (this.sizes?.get(i) ?? 1)));
     }
 
     // stand: [x, y, z, turn] on the stage. only: that part of the dance alone. dt: null for the bones only.
@@ -425,6 +486,19 @@
         for (let c = 0; c < 4; c++) q[c] = q[c] * share + before[c] * (1 - share) * sign;
         norm(q);
       });
+      if (dt !== null) this.held.forEach((i, k) => {
+        if (i == null) return;
+        const at = f => (f * this.held.length + k) * 3, grip = ([f, u]) => [0, 1, 2].map(c => dance.grips[at(f) + c] * (1 - u) + dance.grips[at(f + 1) + c] * u);
+        // Not in the hand yet: it opens out quickly once it is needed, where the game would cut to it.
+        const free = f => dance.grips[at(Math.max(0, Math.min(dance.frames - 1, f)))] < -9;
+        let since = free(f) || free(f + 1) ? 0 : 1;
+        while (since && since <= OPEN && !free(f - since)) since++;
+        const size = since > OPEN ? 1 : since && (since - 1 + u) / OPEN;
+        (this.sizes ||= new Map()).set(i, Math.max(1e-4, size));
+        if (!size) return;
+        const p = grip([f, u]), q = old && !free(old[0]) && !free(old[0] + 1) && grip(old);
+        shift[i] = q ? p.map((v, c) => v * share + q[c] * (1 - share)) : p;
+      });
       const step7 = (k, [f, u]) => dance.moves[f * 7 + k] * (1 - u) + dance.moves[(f + 1) * 7 + k] * u;
       const m = k => old ? step7(k, [f, u]) * share + step7(k, old) * (1 - share) : step7(k, [f, u]);
       shift[this.hip] = [m(4), m(5), m(6)];
@@ -432,7 +506,7 @@
 
       // The whole figure: steps in the dance are taken from the place on the stage.
       const here = this.away(now, time), aside = old ? this.away(now - 1, time).map((v, k) => v * (1 - share) + here[k] * share) : here;
-      const turned = about(1, stand[3]), step = rot(turned, [m(0) + aside[0], m(1), m(2) + aside[1]], [0, 0, 0]), way = mul(turned, about(1, m(3)), [0, 0, 0, 1]);
+      const turned = about(1, stand[3]), fixed = this.path?.(time), step = rot(turned, fixed ? [fixed[0], m(1), fixed[1]] : [m(0) + aside[0], m(1), m(2) + aside[1]], [0, 0, 0]), way = mul(turned, about(1, m(3)), [0, 0, 0, 1]);
       const top = this.order[0], s = this.scale;
       const base = this.base ||= {q:rest[top].slice(), p:this.offset[top].slice()};
       local[top] = mul(way, base.q, [0, 0, 0, 1]);
@@ -459,13 +533,10 @@
         else if (kind === 'part') {
           const q = own(from);
           mul(rest[i], part(mul(q, about(0, -angleAbout(q, 0)), [0, 0, 0, 1]), amount), local[i]);
-        } else if (kind === 'carry') {
-          // Beside the collarbone in the tree, but moving with it: turn about its joint.
-          const q = own(from), swing = mul(q, about(0, -angleAbout(q, 0)), [0, 0, 0, 1]);
-          const whole = mul(mul(rest[from], swing, [0, 0, 0, 1]), inv(rest[from]), [0, 0, 0, 1]), arm = offset[i].map((v, k) => v - offset[from][k]);
-          mul(whole, rest[i], local[i]);
-          rot(whole, arm, shift[i]);
-          for (let k = 0; k < 3; k++) shift[i][k] += offset[from][k];
+        } else if (kind === 'point') {
+          // Stays where it is on the chest and points at the shoulder, wherever that goes.
+          const by = this.parent[from], goal = rot(local[by], offset[from], [0, 0, 0]).map((v, k) => v + offset[by][k] - offset[i][k]);
+          mul(between(rot(rest[i], [1, 0, 0], [0, 0, 0]), norm(goal)), rest[i], local[i]);
         }
       }
     }
@@ -503,14 +574,15 @@
       this.solve(this.below ||= this.order.filter(i => { for (let k = i; k >= 0; k = this.parent[k]) if (list.some(f => f.i === k)) return true; return false; }));
     }
 
-    // The leg beside a strip of a coat, and which way is outwards there.
+    // The legs a strip of cloth hangs over, and which way is outwards there: one at the side
+    // belongs to the leg next to it, one in front or behind may meet both.
     outer(s) {
-      if (s.leg === undefined) {
+      if (!s.legs) {
         const {p} = this.rests[s.i], hip = this.rests[this.hip].p, [l, r] = this.thighs;
         s.out = norm([p[0] - hip[0], 0, p[2] - hip[2]]);
-        s.leg = Math.abs(s.out[0]) < .2 ? null : this.rests[l].p[0] * p[0] > 0 ? l : r;
+        s.legs = Math.abs(s.out[0]) < .7 ? [l, r] : [this.rests[l].p[0] * p[0] > 0 ? l : r];
       }
-      return s.leg;
+      return s.legs;
     }
 
     // Skirt, chain and hair: every strand trails behind, is drawn back to its shape, and
@@ -526,9 +598,15 @@
         rot(this.turn[shape.i], way, way);
         balls.push([shape, {centre, way, half:shape.length / 2}]);
       }
+      const lifts = new Map();
       const where = new Map(balls);
-      // A coat over bare legs: each strip stays on its own outer side of the leg next to it.
+      // A skirt or coat over bare legs: each strip stays on its own outer side of the legs. That
+      // side goes with a leg: what hangs in front of it lies on top once the thigh is raised.
       const hip = this.parent[this.thighs[0]], coat = !this.sheet && hip != null && mul(this.turn[hip], inv(this.rests[hip].q), [0, 0, 0, 1]);
+      if (coat) for (const i of this.thighs) {
+        const {q} = this.rests[i], down = [0, -1, 0], own = rot(inv(q), down, [0, 0, 0]);
+        lifts.set(i, mul(between(rot(coat, down, [0, 0, 0]), rot(this.turn[i], own, [0, 0, 0])), coat, [0, 0, 0, 1]));
+      }
       do {
         for (const i of this.looseOrder) {
           const p = this.parent[i], home = mul(this.turn[p], this.rest[i], [0, 0, 0, 1]), start = this.place[i], arm = rot(this.turn[p], this.shift[i], [0, 0, 0]);
@@ -557,12 +635,13 @@
                 const spot = share === 1 ? tip : start.map((v, k) => v + (tip[k] - v) * share);
                 const t = half ? Math.max(-half, Math.min(half, (spot[0] - centre[0]) * along[0] + (spot[1] - centre[1]) * along[1] + (spot[2] - centre[2]) * along[2])) : 0;
                 const away = spot.map((v, k) => v - centre[k] - along[k] * t), far = Math.hypot(...away), need = hit.radius + s.radius * thick;
-                if (coat && s.skirt && this.outer(s) === hit.i) {
-                  const out = rot(coat, s.out, [0, 0, 0]), lean = out[0] * along[0] + out[1] * along[1] + out[2] * along[2];
+                if (coat && s.skirt && this.outer(s).includes(hit.i)) {
+                  const out = rot(lifts.get(hit.i), s.out, [0, 0, 0]), lean = out[0] * along[0] + out[1] * along[1] + out[2] * along[2];
                   const flat = out.map((v, k) => v - along[k] * lean), size = Math.hypot(...flat);
                   if (size > .4) {
                     const depth = (away[0] * flat[0] + away[1] * flat[1] + away[2] * flat[2]) / size, wide = Math.sqrt(Math.max(0, far * far - depth * depth));
-                    const lack = wide < need ? Math.sqrt(need * need - wide * wide) - depth : 0;
+                    // Broad and flat: between two strips the cloth is straight, and a leg may be right there.
+                    const lack = wide < need * WIDE ? need * Math.sqrt(1 - (wide / need / WIDE) ** 4) - depth : 0;
                     if (lack > 0) tip = tip.map((v, k) => v + flat[k] / size * lack / share);
                     continue;
                   }
@@ -647,8 +726,9 @@
     };
     const [data, ...members] = await Promise.all([get('dance.bin').then(r => r.arrayBuffer()), ...show.cast.map(id =>
       Promise.all([get(id + '.json').then(r => r.json()), get(id + '.bin').then(r => r.arrayBuffer())]))]);
-    const {frames, bones, fps} = show.dance, dance = {frames, bones, fps, moves:new Float32Array(data, 0, frames * 7), turns:new Int16Array(data, frames * 28, frames * bones.length * 4)};
-    const dancers = members.map(([about, buffer], i) => new Dancer(about, buffer, picture, dance, show.parts?.[i] || [[0, 0]], root));
+    const {frames, bones, fps, held} = show.dance, dance = {frames, bones, fps, held, moves:new Float32Array(data, 0, frames * 7), turns:new Int16Array(data, frames * 28, frames * bones.length * 4)};
+    if (held) dance.grips = new Float32Array(data, frames * (28 + bones.length * 8), frames * held.length * 3);
+    const dancers = members.map(([about, buffer], i) => new Dancer(about, buffer, picture, dance, show.parts?.[i] || [[0, 0]], root, show.fixed && show.length));
     const dispose = () => { dancers.forEach(d => d.dispose()); pictures.forEach(map => map.dispose()); };
     try { await Promise.all(waiting); } catch (error) { dispose(); throw error; }
     if (signal?.aborted) { dispose(); throw new DOMException('Aborted', 'AbortError'); }
