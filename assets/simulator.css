@@ -1318,6 +1318,9 @@ body.hud2 #pad button.off {
     0 0 56px #f34f6daa;
   font-variant-numeric: tabular-nums;
 }
+#bgmCd.load #bgmCdNum {
+  font-size: 64px;
+}
 #bgmCdNum.pop {
   animation: bgmPop 0.42s cubic-bezier(0.2, 0.9, 0.3, 1);
 }

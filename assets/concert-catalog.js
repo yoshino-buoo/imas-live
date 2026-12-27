@@ -28,7 +28,8 @@ window.concertCatalog = (() => {
       const title = (typeof item === "object" && item.title) ? item.title : file.replace(/\.mp3$/i, "");
       const bpm = (typeof item === "object" && Number.isFinite(+item.bpm)) ? +item.bpm : null;
       tracks.push({ key, file, title, bpm, fileObj: null, shared: true,
-                    performance: window.SITE_CONFIG?.concertPack ? item.performance : undefined, version: item.version });
+                    performance: window.SITE_CONFIG?.concertPack ? item.performance : undefined,
+                    show: window.SITE_CONFIG?.concertPack ? undefined : item.show, version: item.version });
     });
     return tracks;
   }

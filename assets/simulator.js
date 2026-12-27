@@ -224,6 +224,7 @@ _layoutSet();
 addEventListener("stageviewport",_placeScreen);
 // The transparent opening for the CSS video belongs to both stage layouts.
 P.add(originalSet,In);
+window.stageShow?.start(P);
 const Dn=new THREE.PointLight(16777215,.7,6);Dn.position.set(.6,2.7,2.3),P.add(Dn);const gt=[],U=[],Ht={
   leg:new THREE.CylinderGeometry(.036,.033,.5,6),
   skirt:new THREE.ConeGeometry(.27,.38,14),
@@ -378,7 +379,7 @@ function applyScene(){
   venue?.show(newScene);stageSet?.show(newScene);applyDetail();
   dispatchEvent(new Event("stageviewport")); // Only the refined scene leaves room for a frame.
 }
-function applyDetail(){const full=!detailSelect||detailSelect.value==="auto"?!matchMedia("(pointer:coarse)").matches:detailSelect.value==="full";venue?.detail(full);stageSet?.detail(full);if(!venue)return;
+function applyDetail(){const full=!detailSelect||detailSelect.value==="auto"?!matchMedia("(pointer:coarse)").matches:detailSelect.value==="full";venue?.detail(full);stageSet?.detail(full);window.stageShow?.detail(full);if(!venue)return;
   for(const m of newRail)if(m.material!==Ve0)m.material=full?ye:window.__venue.plain(ye);
   // One side of a beam is enough when it has no haze in it. The shader makes up for the other.
   for(const o of On){const side=full||!newScene?THREE.DoubleSide:THREE.FrontSide;if(o.m.side!==side){o.m.side=side;o.m.needsUpdate=true}}}
@@ -1739,12 +1740,21 @@ function _placeWideView(){
   freeCamera.settle();
 }
 _placeWideView();
+let _ownStage=null; // The visitor's choice while a stage show borrows the other one.
 window.__stageMode={
-  get value(){return stageMode},
+  get value(){return _ownStage||stageMode},
   set(mode){
-    if(mode===stageMode||mode!=="near"&&mode!=="deep")return;
-    stageMode=mode;
+    if(mode===(_ownStage||stageMode)||mode!=="near"&&mode!=="deep")return;
     try{localStorage.setItem(STAGE_KEY,mode)}catch{}
+    if(_ownStage)_ownStage=mode;else this.build(mode);
+  },
+  lend(mode){
+    const next=mode||_ownStage;
+    if(mode)_ownStage||=stageMode;else _ownStage=null;
+    if(next&&next!==stageMode)this.build(next);
+  },
+  build(mode){
+    stageMode=mode;
     _readStageMode();_stageDims();_layoutSet();_placeWideView();
     window.__setBili3D(window.__biliOn);
     dispatchEvent(new Event("stageviewport")); // Video projection
@@ -1833,7 +1843,7 @@ function displayMember(member){
 }
 // pen-menu.js supplies the palette. Until it loads, use the group's own colours.
 function _paintCrowd(){
-  const chosen=window.__crowdPalette?.(),palette=chosen?.length?chosen:gt;
+  const chosen=window.__crowdPalette?.(window.stageShow?.sticks),palette=chosen?.length?chosen:gt;
   _t.forEach((a,i)=>{kt.setHex(palette[Math.floor(a.fav*palette.length)]);Jt.setColorAt(i,kt)});
   Jt.instanceColor.needsUpdate=true;
 }
@@ -2777,6 +2787,7 @@ let _ledT=-1;
 function Ui(t,e,a){
   const _now=performance.now();
   if(window.__biliOn||_now-_ledT<66)return;_ledT=_now;
+  if(window.stageShow?.paint(Cn,ne,Mt)){we.needsUpdate=!0;return}
   const mode=Math.floor(t/16)%4,g=Cn.createLinearGradient(0,0,0,Mt);
   g.addColorStop(0,"#050c1a");g.addColorStop(.55,"#0b1d36");g.addColorStop(1,"#081324");
   Cn.fillStyle=g;Cn.fillRect(0,0,ne,Mt);
@@ -2832,7 +2843,7 @@ window.__paintStageLights=()=>{
   _lightColours=chosen?.length?chosen.map(c=>{const k=new THREE.Color(c);return k.multiplyScalar(1/Math.max(k.r,k.g,k.b,.01))}):null;
 };
 window.__paintStageLights();
-function Gi(t,e){const a=zn[Math.floor(t/32)%zn.length],i=Je?.25:1,o=e*i;Ui(t,Je?.6:e,a),it.setHSL(a[0],1,.55),ft.setHSL(a[1],1,.55);if(_lightColours){const n=_lightColours.length,at=((Math.floor(t/32)*2)%n+n)%n;it.copy(_lightColours[at]);ft.copy(_lightColours[(at+1)%n])}Ee.color.copy(it),xe.color.copy(ft),Ee.intensity=.9+.8*o,xe.intensity=.9+.8*o,Me.color.copy(Math.floor(t/4)%2?it:ft),Me.intensity=.45+.6*o,Hn.color.copy(it).multiplyScalar(.5+.5*o),_n.forEach(s=>{const f=(Math.floor(t*2)+s.i)%4===0;s.m.color.copy(s.s<0?it:ft).multiplyScalar(f?1:.12)});const c=Je?.25:1;On.forEach(s=>{const f=s.k;s.g.rotation.x=(s.rear?-.95:.32)+Math.sin(t*Math.PI/4+f*.9)*.33*c,s.g.rotation.z=Math.sin(t*Math.PI/8+f*1.7)*.55*c+(s.rear?0:(f-1.5)*-.12);const h=(f+Math.floor(t/4))%2?it:ft;s.m.color.copy(h),s.lamp.material.color.copy(h),s.m.opacity=((s.rear?.07:.05)+.1*o)*(newScene?5:1),s.flare&&s.flare.material.color.copy(h)})}function Yi(t,e){
+function Gi(t,e){const a=zn[Math.floor(t/32)%zn.length],i=Je?.25:1,o=e*i;Ui(t,Je?.6:e,a),it.setHSL(a[0],1,.55),ft.setHSL(a[1],1,.55);if(_lightColours){const n=_lightColours.length,at=((Math.floor(t/32)*2)%n+n)%n;it.copy(_lightColours[at]);ft.copy(_lightColours[(at+1)%n])}else if(window.stageShow?.lamps){it.copy(window.stageShow.lamps[0]);ft.copy(window.stageShow.lamps[1])}Ee.color.copy(it),xe.color.copy(ft),Ee.intensity=.9+.8*o,xe.intensity=.9+.8*o,Me.color.copy(Math.floor(t/4)%2?it:ft),Me.intensity=.45+.6*o,Hn.color.copy(it).multiplyScalar(.5+.5*o),_n.forEach(s=>{const f=(Math.floor(t*2)+s.i)%4===0;s.m.color.copy(s.s<0?it:ft).multiplyScalar(f?1:.12)});const c=Je?.25:1;On.forEach(s=>{const f=s.k;s.g.rotation.x=(s.rear?-.95:.32)+Math.sin(t*Math.PI/4+f*.9)*.33*c,s.g.rotation.z=Math.sin(t*Math.PI/8+f*1.7)*.55*c+(s.rear?0:(f-1.5)*-.12);const h=(f+Math.floor(t/4))%2?it:ft;s.m.color.copy(h),s.lamp.material.color.copy(h),s.m.opacity=((s.rear?.07:.05)+.1*o)*(newScene?5:1),s.flare&&s.flare.material.color.copy(h)})}function Yi(t,e){
   const a=Math.min(1,e*4),beat=1-te(t),kickP=Math.pow(beat,3);
   U.forEach(o=>{
     const rl=o.role,ph=t+o.i*.35;
@@ -3946,6 +3957,7 @@ const t=_();let e=Math.min(.05,t-Va);Va=t,Ki(e),autoStep(t,e),surfUi(),n.landOn&
 const stage=window.mayo?.enabled?window.mayo.sample(U,_photo.st,Nt()):null,show=stage?.ownCamera;
 updateFistCue(stage);
 originalSet.visible=!stage;
+window.stageShow?.update(e);
 venue?.update(performance.now()/1e3,e,!stage);stageSet?.update();
 In.visible=!stage||window.__biliOn;
 const o=(t-Vt)/Nt(),c=Math.pow(1-te(o),2.2);{const p=Qn*n.power/ta;let g=0,y=!1;n.pre?(y=!0,g=n.pre.dur==null?t-n.pre.t0:n.pre.dur):n.ground||(g=n.lock?Math.min(n.lockT,t-n.launchT):n.simT!=null?n.simT:n.relT!=null?n.relT-n.launchT:n.live?t-n.launchT:0);const K=Math.round(Math.min(1,g/p)*50)*2*(y?-1:1);if(K!==ja){ja=K;const j=r("jg");j.style.setProperty("--jump",Math.abs(K)/100),j.classList.toggle("pre",y)}let X=-1,At="var(--hot)";n.init==="charge"?X=n.charge:n.nx&&(X=n.nx.c==null?Math.min(1,(t-n.nx.t0)/$e):n.nx.c,At="var(--cy)");const R=X<0?"":At+Math.round(X*100);if(R!==Ja){Ja=R;const j=Math.round(X*100),Ut=r("ig");Ut.classList.toggle("show",X>=0),X>=0&&(Ut.classList.toggle("q",At!=="var(--hot)"),r("igF").style.clipPath="inset("+(100-j)+"% 0 0 0)")}}if(Fi(),Yi(o,e),_photo.ejected?_setRigHide(ie,!0):(_setRigHide(ie,!1),ea(t,n,ie),surfPose(ie)),updateHeldUoLight(t),zi(t,e),audience.visible&&((window._cf=(window._cf||0)+1)%2===1||n.lift>.01||n.kg>.01)&&Qa(o),!stage&&Gi(o,c),!stage?.performing&&!show&&ua&&Bt[He]!==freeCamera.view){const p=Math.floor(o/pn);p!==_e&&(_e=p,Ne(!0))}

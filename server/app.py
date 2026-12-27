@@ -20,6 +20,7 @@ from .douyu import ALIAS_SLOTS
 from .lookups import LOOKUP_ROUTES, lookup_middleware
 from .mayoiuta import register_concerts
 from .realtime import DEFAULT_MAX_ROOM_PLAYERS, ROOM_CODE, RoomRelay
+from .shows import register_shows
 
 
 SITE_ROOT = Path(__file__).resolve().parents[1]
@@ -120,6 +121,8 @@ def create_app(
         song_files |= register_concerts(
             app, music / "playlist.js", Path(mayoiuta_dir), Path(tanebi_dir) if tanebi_dir else None,
         )
+    else:
+        song_files |= register_shows(app, music / "playlist.js", SITE_ROOT / "assets/local-shows")
     fixed_rooms = FixedRooms(fixed_rooms_path)
     admin = AdminAccess(admin_key if fixed_rooms.enabled else None, shared_key=shared_admin_key)
     if chat_db_path is None and fixed_rooms_path:

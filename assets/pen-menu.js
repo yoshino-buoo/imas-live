@@ -96,7 +96,8 @@
     return [...out];
   }
   const numbers = list => list.map(c => parseInt(c.slice(1), 16));
-  window.__crowdPalette = () => numbers(coloursOf(state.crowd));
+  // A stage show brings the crowd's colours along, unless others were chosen here.
+  window.__crowdPalette = show => show && state.crowd === 'brand' ? show : numbers(coloursOf(state.crowd));
   // Nothing means the built-in sets of colours.
   window.__stageLightPalette = () => state.lights === 'auto' ? null : numbers(state.lights === 'own' ? state.own : coloursOf(state.lights));
 

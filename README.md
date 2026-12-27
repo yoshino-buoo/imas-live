@@ -73,6 +73,24 @@ SideM LIVE ON ST@GE! 的角色文件（`ch编号_服装_名字….unity3d`）用
 
 输出在 `assets/local-models/`，已被 Git 忽略。服务器会公开 `assets/` 下的所有文件，对外部署前请确认模型允许分发。
 
+### 舞台演出
+
+不放视频时，可以让角色在台上跳一首歌。`scripts/export-mltd-show.py` 把自己已有的 Theater Days 资源包（舞蹈、台本、歌曲、服装和头部）转成一份演出，用法见脚本开头。需要 `numpy`、`Pillow`、`UnityPy` 和 `ffmpeg`。结果在 `assets/local-shows/`，Git 会忽略它，发布包也不含它；请只在本机使用。
+
+重启服务后，「背景视频」面板里会出现「舞台演出」按钮，歌曲也在背景音乐的歌单中，房间内由房主选歌，所有人同步。演出时：
+
+- 自动借用原舞台，结束或播放视频后恢复原来的选择。播放视频会停掉歌曲和演出。
+- 舞蹈、队形、表情、口型、灯色、大屏和观众荧光棒颜色按台本走，机位仍用页面已有的视角。「棒色」里另选过观众或舞台灯颜色时，以自己选的为准。
+- 台面有倒影和十字阴影，设置里的「场景细节」选轻量时省去倒影。
+- 开演前先加载，人物、舞台和音乐都就绪才开始，不倒数。
+
+演出不在角色模型包里，单独打包，默认写入 `dist/imas-shows.zip`。在另一台电脑的仓库目录导入后重启服务：
+
+```sh
+python3 scripts/shows-pack.py pack
+python3 scripts/shows-pack.py import imas-shows.zip
+```
+
 ### 在另一台电脑上使用角色模型
 
 Git 仓库不含角色模型。在已有模型的电脑上打包，默认写入 `dist/imas-models.zip`：
@@ -469,6 +487,8 @@ Cloudflare Tunnel 可以直接指向 `http://127.0.0.1:18743`。在服务器上�
 │   ├── background-video.js       # 视频源、投影与平面回退
 │   ├── concert-catalog.js        # 曲目映射、资源 URL 和应援时间窗
 │   ├── concert-assets.js         # 资源选择、下载、解压和重试
+│   ├── stage-show.js             # 舞台演出：跟随音乐、台本灯光、大屏和借用舞台
+│   ├── stage-dancers.js          # 演出角色：骨骼、舞蹈、裙摆与头发、表情、倒影
 │   ├── mayoiuta.js               # 共享舞台、按曲安装动作与切换机位
 │   ├── wotagei.js                # 地下艺动作、BPM 联动与开圈客户端；加载时由平面骨架还原前后深度（liftMotion）
 │   ├── wotagei.css               # 地下艺操作栏与 BPM 样式
@@ -484,6 +504,7 @@ Cloudflare Tunnel 可以直接指向 `http://127.0.0.1:18743`。在服务器上�
 │   ├── realtime.py               # WebSocket 多人房间中继（Phoenix 协议）与开圈仲裁
 │   ├── room_protocol.py          # 协议收发、消息编码与动作批次
 │   ├── circle_rules.py           # 开圈、动作、名单校验和时序计算
+│   ├── shows.py                  # 登记本机导出的舞台演出
 │   ├── mayoiuta.py               # 演出登记、歌单、音频与资源路由
 │   ├── concert_assets.py         # 按内容拆分舞台、提供分片与重建
 │   ├── concert_idle.py           # 保留待机和跨曲共用姿势

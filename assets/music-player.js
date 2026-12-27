@@ -6,7 +6,12 @@
     "正在连接房间…": "ルームに接続中…",
     "等待房主或管理员选歌": "ホストまたは管理者の選曲を待っています",
     "歌曲加载失败": "曲を読み込めませんでした",
-    "重试": "再試行"
+    "重试": "再試行",
+    "▶ 加载并开演": "▶ 読み込んで開演",
+    "↺ 从头开演": "↺ 最初から開演",
+    "加载中": "読み込み中",
+    "▶ 加载并 5 秒倒数播放": "▶ 読み込んで5秒後に再生",
+    "⏱ 重新 5 秒倒数": "⏱ もう一度5秒カウント"
   });
   const btn = $("bgmBtn"), panel = $("bgmPanel"), picker = $("bgmPicker"),
         selectBtn = $("bgmSel"), selectedLabel = $("bgmSelectedLabel"), options = $("bgmOptions"),
@@ -50,6 +55,7 @@
   let roomLoadError = false;
   let localLoadError = false;
   let ejectMuted = false;
+  let loadingShow = false;
   const syncBgmVol = () => { audio.volume = (Number(volEl.value) / 100) * (ejectMuted ? 0.14 : 1); };
 
   const roomState = () => window.RoomMedia?.state;
@@ -137,7 +143,7 @@
       playBtn.textContent = T("▶ もう一度再生");
     }
     if (curTrack && !cdWrap.hidden && cdWrap.classList.contains("show")) {
-      cdSong.textContent = curTrack.title;
+      cdSong.textContent = curTrack.title + (loadingShow ? " · " + T("加载中") : "");
     }
     if (roomLoadError) {
       statEl.hidden = false;
@@ -159,6 +165,25 @@
   }
   window.practiceMusic = {
     get performance() { return currentTrack()?.performance; },
+    // Start an installed song from the countdown. False where somebody else chooses the music.
+    start(file) {
+      const track = shownTracks.find(item => item.file === file);
+      if (!track || !canControl()) return false;
+      chooseOption(shownTracks.indexOf(track));
+      document.querySelectorAll(".sheet.open").forEach(sheet => sheet.classList.remove("open"));
+      loadSelectedAndCountdown();
+      return true;
+    },
+    stop() { if (canControl() && loadedKey) stopBtn.click(); },
+    // The stage show that belongs to the song in use: from the countdown until it is stopped or over.
+    get show() {
+      const track = currentTrack();
+      if (!track?.show) return null;
+      const staged = state === "countdown" || state === "playing" || state === "loading" || state === "paused" && this.time > 0;
+      return staged ? track : null;
+    },
+    // In a room everybody can fetch the show while the song still waits at its start.
+    get upcoming() { return roomJoined && roomSong?.position === 0 && curTrack?.show ? curTrack : null; },
     // Stop leaves the audio element paused at zero. A pause elsewhere
     // holds the requested frame, including when the host is scrubbing.
     get idle() {
@@ -185,6 +210,11 @@
   function updateControls() {
     const displayed = currentTrack();
     if (displayed?.performance) btn.textContent = "♫ " + displayed.title;
+    else if (displayed?.show && state !== "idle") {
+      const name = document.createElement("span"); // Cut off at its end where there is little room.
+      name.textContent = displayed.title;
+      btn.replaceChildren(name);
+    }
     else if (state === "idle") btn.textContent = "BGM";
     const editable = canControl();
     selectBtn.disabled = !editable || !shownTracks.length;
@@ -195,7 +225,10 @@
     seekEl.disabled = !editable;
     loopEl.disabled = !editable;
     nowEl.hidden = curTrack?.key === selectedKey;
-    cdCancel.hidden = !editable || state !== "countdown";
+    cdCancel.hidden = !editable || state !== "countdown" && !loadingShow;
+    const show = selectedTrack()?.show;
+    goBtn.textContent = show ? T("▶ 加载并开演") : T("▶ 加载并 5 秒倒数播放");
+    re5Btn.textContent = curTrack?.show ? T("↺ 从头开演") : T("⏱ 重新 5 秒倒数");
     listenBtn.hidden = !(roomJoined && roomSong?.playing && (needsGesture || roomLoadError));
     listenBtn.textContent = roomLoadError ? T("重试") : T("▶ 同步收听");
     primaryRow.hidden = goBtn.hidden && listenBtn.hidden;
@@ -243,7 +276,7 @@
     localLoadError = false;
     shownTracks = roomJoined ? tracks.filter(track => track.shared) : tracks;
     selectedKey = shownTracks.some(tr => tr.key === keepKey) ? keepKey : "";
-    if (!selectedKey) selectedKey = shownTracks.find(track => track.performance)?.key || "";
+    if (!selectedKey) selectedKey = shownTracks.find(track => track.performance || track.show)?.key || "";
     if (!selectedKey && shownTracks.length === 1 && canControl()) selectedKey = shownTracks[0].key;
     selectedLabel.textContent = shownTracks.find(tr => tr.key === selectedKey)?.title || T("曲を選択");
     options.replaceChildren();
@@ -349,7 +382,8 @@
 
   function clearCountdown() {
     if (cdTimer) { clearInterval(cdTimer); clearTimeout(cdTimer); cdTimer = 0; }
-    cdWrap.classList.remove("show");
+    cdWrap.classList.remove("show", "load");
+    loadingShow = false;
   }
 
   function stopAll(resetLoaded) {
@@ -393,7 +427,7 @@
 
   for (const event of ["playing", "seeked"]) {
     audio.addEventListener(event, () => {
-      if (loadedKey && curTrack?.performance && !audio.paused) window.__resetBeat(audio.currentTime);
+      if (loadedKey && (curTrack?.performance || curTrack?.show) && !audio.paused) window.__resetBeat(audio.currentTime);
     });
   }
 
@@ -460,6 +494,7 @@
       if (remaining < 1) {
         const showStart = cdWrap.classList.contains("show");
         clearCountdown();
+        if (curTrack.show) applyBeat();
         if (showStart) {
           cdWrap.classList.add("show");
           drawCountdown("START!", true);
@@ -467,7 +502,7 @@
           applyBeat();
         }
         syncRoomPlayback(true);
-      } else if (remaining !== lastShown) {
+      } else if (remaining !== lastShown && !curTrack.show) {
         lastShown = remaining;
         cdSec = remaining;
         cdSong.textContent = curTrack.title;
@@ -480,7 +515,7 @@
       panel.classList.remove("open");
       closePicker();
       btn.setAttribute("aria-expanded", "false");
-      cdWrap.classList.add("show");
+      if (!curTrack.show) cdWrap.classList.add("show");
       cdTimer = setInterval(countdown, 50);
       countdown();
     } else {
@@ -490,7 +525,7 @@
 
   function followRoomSong(song, reload = false) {
     const track = tracks.find(item => item.shared && item.file === song?.file);
-    clearCountdown();
+    if (!loadingShow || !track?.show || song.playing) clearCountdown(); // The host is still loading it.
     playAttempt = null;
     needsGesture = false;
     roomLoadError = false;
@@ -565,7 +600,83 @@
     followRoomSong(roomSong);
   }
 
+  function playFromStart() {
+    // Sync stage BPM (if specified) & beat phase right at song start!
+    applyBeat();
+    syncBgmVol();
+    audio.loop = loopEl.checked;
+    audio.currentTime = 0;
+    const p = audio.play();
+    state = "playing";
+    ctrlEl.hidden = false;
+    nowEl.textContent = curTrack.title;
+    updStatusText();
+    if (p && p.catch) {
+      p.catch(() => {
+        state = "paused";
+        panel.classList.add("open");
+        btn.setAttribute("aria-expanded", "true");
+        updStatusText();
+      });
+    }
+  }
+
+  // A show has far more to fetch than its song. Counting down meanwhile would only stutter,
+  // so this shows how far the loading is, and the song starts when everything is there.
+  function openLoading(track) {
+    clearCountdown();
+    loadingShow = true;
+    panel.classList.remove("open");
+    closePicker();
+    btn.setAttribute("aria-expanded", "false");
+    cdSong.textContent = track.title + " · " + T("加载中");
+    cdNum.textContent = "0%";
+    cdNum.classList.remove("pop");
+    cdWrap.classList.add("show", "load");
+    let shown = 0;
+    cdTimer = setInterval(() => {
+      shown = Math.max(shown, Math.floor((stageLoaded(track) * .75 + soundLoaded(track) * .25) * 100));
+      cdNum.textContent = Math.min(99, shown) + "%";
+    }, 60);
+  }
+  const stageLoaded = track => window.stageShow?.loaded(track) ?? 1;
+  const soundLoaded = track => loadedKey === track.key ? roomJoined ? Math.min(1, audio.readyState / 3) : 1 : Math.max(0, loadPct) / 101;
+
+  // True once the stage and the sound are ready, false if something else was started instead.
+  async function showLoaded(track, seq) {
+    const start = performance.now();
+    while (seq === loadSeq && loadingShow) {
+      if (soundLoaded(track) === 1 && (stageLoaded(track) === 1 || performance.now() - start > 60000)) return true; // Else the music alone.
+      await new Promise(resolve => setTimeout(resolve, 60));
+    }
+    return false;
+  }
+
+  async function startShow(seq) {
+    try { audio.pause(); audio.currentTime = 0; } catch {}
+    if (!loadingShow) openLoading(curTrack);
+    state = "loading";
+    updStatusText();
+    if (!await showLoaded(curTrack, seq)) return;
+    clearCountdown();
+    playFromStart();
+  }
+
+  // Everybody in the room fetches it first. The song starts for all when the host is ready.
+  async function startRoomShow(track) {
+    const seq = ++loadSeq;
+    setRoomSong(track, 0, false);
+    openLoading(track);
+    updStatusText();
+    const ready = await showLoaded(track, seq);
+    if (seq !== loadSeq) return;
+    clearCountdown();
+    if (ready) setRoomSong(track, 0, true, 1000);
+    updStatusText();
+  }
+
   function startFiveSecCountdown(seq) {
+    if (curTrack?.show) { startShow(seq); return; }
     if (seq !== loadSeq || !curTrack) return;
     clearCountdown();
     try { audio.pause(); audio.currentTime = 0; } catch {}
@@ -597,24 +708,7 @@
         cdTimer = 0;
         cdCancel.hidden = true;
         drawCountdown("START!", true);
-        // Sync stage BPM (if specified) & beat phase right at song start!
-        applyBeat();
-        syncBgmVol();
-        audio.loop = loopEl.checked;
-        audio.currentTime = 0;
-        const p = audio.play();
-        state = "playing";
-        ctrlEl.hidden = false;
-        nowEl.textContent = curTrack.title;
-        updStatusText();
-        if (p && p.catch) {
-          p.catch(() => {
-            state = "paused";
-            panel.classList.add("open");
-            btn.setAttribute("aria-expanded", "true");
-            updStatusText();
-          });
-        }
+        playFromStart();
         cdTimer = setTimeout(() => { cdWrap.classList.remove("show"); }, 480);
       }
     }, 50);
@@ -666,7 +760,8 @@
     }
     if (roomJoined) {
       unlockAudio(!loadedKey);
-      setRoomSong(tr, 0, true, 5000);
+      if (tr.show) startRoomShow(tr);
+      else setRoomSong(tr, 0, true, 5000);
       return;
     }
 
@@ -688,6 +783,7 @@
     state = "loading";
     loadPct = -1;
     goBtn.disabled = true;
+    if (tr.show) openLoading(tr);
     updStatusText();
 
     try {
@@ -776,13 +872,18 @@
     if (!canControl() || !loadedKey || !curTrack) return;
     unlockAudio();
     if (roomJoined) {
-      setRoomSong(curTrack, 0, true, 5000);
+      if (curTrack.show) startRoomShow(curTrack);
+      else setRoomSong(curTrack, 0, true, 5000);
       return;
     }
     startFiveSecCountdown(++loadSeq);
   });
   cdCancel.addEventListener("click", () => {
     if (!canControl()) return;
+    if (loadingShow) {
+      if (roomJoined) { loadSeq++; clearCountdown(); updStatusText(); } else stopAll(true);
+      return;
+    }
     if (roomJoined) {
       if (roomSong) setRoomSong(curTrack, roomSong.position, false);
       panel.classList.add("open");

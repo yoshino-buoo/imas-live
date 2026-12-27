@@ -22,6 +22,9 @@ __pycache__/
 # Audience avatars imported on this machine
 /assets/local-models/
 
+# Stage shows exported on this machine
+/assets/local-shows/
+
 # Release archives, and site builds made by other tools
 /dist/
 /.sites-livemas/

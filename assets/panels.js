@@ -141,6 +141,25 @@
     if (button && !['wotageiTempo', 'stageBtn', 'autoBeat', 'autoTempo', 'tempoOctave'].includes(button.id)) button.title = button.textContent.replace(/\s+/g, ' ').trim();
   });
 
+  // ---- One line of tools ----------------------------------------------------
+  // Phones held upright have rows of their own.
+  const groups = [...document.querySelectorAll('#bar .grp')], right = $('topR'), steps = ['fit1', 'fit2', 'fit3', 'fit4'];
+  function fit() {
+    const {classList} = document.body;
+    const room = () => $('bar').style.setProperty('--toolbar-right', Math.ceil(right.getBoundingClientRect().width + 20) + 'px');
+    classList.remove(...steps);
+    if (innerWidth < 700 || classList.contains('hud2')) return;
+    room();
+    for (const step of steps) {
+      if (groups[1].offsetTop < groups[0].offsetTop + groups[0].offsetHeight / 2) break;
+      classList.add(step);
+      room();
+    }
+  }
+  const watch = new ResizeObserver(fit);
+  for (const part of [$('bar'), right, ...groups]) watch.observe(part);
+  fit();
+
   // ---- Stage switch -------------------------------------------------------
   const stage = $('stageBtn');
   const stageName = mode => mode === 'deep' ? L('原舞台', '標準ステージ') : L('近屏舞台', '近距離ステージ');

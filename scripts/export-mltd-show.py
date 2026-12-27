@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""Turn a Theater Days song into a stage show for the page.
+
+    python3 -B scripts/export-mltd-show.py FOLDER hzwend hanazakari --costume sr018 \\
+        --cast c:041fuk:162 a:052kao:165 b:039kon:143 d:048rei:164 \\
+        --title "花ざかりWeekend✿" --bpm 137 --key NUMBER
+
+FOLDER holds bundles you already have: dan_CODE_01.imo, scrobj_CODE,
+song3_CODE.acb, facial_chara, the pictures the script names, and for each member
+cb_COSTUME_LETTER with ch_COSTUME_NUMBER. --cast lists the members in the order
+of their places, each with the letter of the costume and the height in cm. --key
+is the number the songs of the game are locked with; it is not kept here.
+Lyrics and cameras are left out. Needs numpy, Pillow, UnityPy and ffmpeg.
+
+The result goes to assets/local-shows/ID, which Git ignores. Keep it to yourself.
+"""
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import re
+import shutil
+import struct
+import subprocess
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import UnityPy
+from PIL import Image, ImageFilter
+from UnityPy.helpers.MeshHelper import MeshHandler
+
+HERE = Path(__file__).resolve().parent
+SHOWS = HERE.parent / "assets/local-shows"
+FPS = 30
+# Models are drawn for somebody of this height.
+STANDARD = 160
+MOUTHS = ["M_a", "M_i", "M_u", "M_e", "M_o"]
+CHANNELS = """M_a M_i M_u M_e M_o M_n M_egao M_shinken M_wide M_up M_n2 M_down M_odoroki M_narrow
+B_v_r B_v_l B_hati_r B_hati_l B_agari_r B_agari_l B_odoroki_r B_odoroki_l B_down B_yori
+E_metoji_r E_metoji_l E_wink_r E_wink_l E_open_r E_open_l EL_wide EL_up""".split()
+# Kinds of script events, and the lights they name.
+LIPS, FACE, STAGE, PLACES, SINGERS, STICKS, ORANGE = 43, 45, 51, 52, 59, 64, 65
+LAMPS, SCREEN = (8, 9), 20
+# One moving picture of the big screen, which is three to one.
+FRAME = (384, 126)
+
+
+def script(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), HERE / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def objects(path, *kinds):
+    for item in UnityPy.load(str(path)).objects:
+        if item.type.name in kinds:
+            yield item
+
+
+# ---- From Unity's left-handed space to ours: x changes sides ----------------
+def point(v):
+    return [-v[0], v[1], v[2]]
+
+
+def turn(q):
+    return [q[0], -q[1], -q[2], q[3]]
+
+
+def euler(x, y, z):
+    """Quaternions of Unity's angles: about z first, then x, then y."""
+    (sx, cx), (sy, cy), (sz, cz) = ((np.sin(a), np.cos(a)) for a in np.radians([x, y, z]) / 2)
+    return np.stack([cy * sx * cz + sy * cx * sz, sy * cx * cz - cy * sx * sz,
+                     cy * cx * sz - sy * sx * cz, cy * cx * cz + sy * sx * sz], -1)
+
+
+# ---- Dance -------------------------------------------------------------------
+def curve(record, times):
+    about = dict(line.split(" ", 1) for line in record["attribs"] if " " in line)
+    values, kind = np.array(record["values"], "f8"), about["key_type"]
+    if kind == "Const":
+        found = np.full(len(times), values[0])
+    elif kind == "FullFrame":
+        found = np.interp(times * 60, np.arange(len(values)), values)
+    elif kind == "Discreate":
+        found = np.interp(times, *values.reshape(-1, 2).T)
+    else:
+        raise SystemExit(f"Unknown curve: {kind}")
+    return record["path"].split("/")[-1], about.get("property_name") or about["property_type"], found
+
+
+def dance(path, out):
+    clip = next(data for item in objects(path, "MonoBehaviour") if (data := item.read_typetree())["m_Name"].split(".")[0].endswith("_dan"))
+    times = np.arange(int(clip["time_length"] * FPS) + 1) / FPS
+    channels = {}
+    for record in clip["curves"]:
+        bone, name, values = curve(record, times)
+        channels.setdefault(bone, {})[name] = values
+    root, base, zero = channels.pop("MODEL_00"), channels["BASE"], np.zeros(len(times))
+    channels.pop("POSITION", None)
+    channels.pop("SCALE_POINT", None)
+    get = lambda node, name: node.get(name, zero)
+    moves = np.stack([-get(root, "PositionX"), get(root, "PositionY"), get(root, "PositionZ"), -np.radians(get(root, "AngleY")),
+                      -get(base, "PositionX"), get(base, "PositionY"), get(base, "PositionZ")], 1).astype("<f4")
+    bones, turns = list(channels), []
+    for bone in bones:
+        q = euler(*(get(channels[bone], f"Angle{axis}") for axis in "XYZ")) * [1, -1, -1, 1]
+        # The same turn has two signs. Keep the one next to the frame before.
+        flips = np.cumprod(np.where((q[1:] * q[:-1]).sum(1) < 0, -1, 1))
+        q[1:] *= flips[:, None]
+        turns.append(q)
+    packed = (np.stack(turns, 1) * 32767).round().astype("<i2")
+    (out / "dance.bin").write_bytes(moves.tobytes() + packed.tobytes())
+    return {"fps": FPS, "frames": len(times), "bones": bones}
+
+
+# ---- Script ------------------------------------------------------------------
+def rgb(colour, scale=1):
+    return [round(min(4, colour[k] * scale), 3) for k in "rgb"]
+
+
+def cues(path, members, picture):
+    parts = {}
+    for item in objects(path, "MonoBehaviour"):
+        data = item.read_typetree()
+        if "scenario" in data:
+            parts[data["m_Name"].rsplit("scenario_", 1)[-1]] = data
+    common, wide = parts["sobj"], parts["yoko_sobj"]
+    # Layers above 0 belong to the special appeals.
+    events = sorted((e for part in (common, wide) for e in part["scenario"] if e["layer"] == 0), key=lambda e: e["absTime"])
+    of = lambda kind: (e for e in events if e["type"] == kind)
+    ticks = next(e for e in reversed(events) if e["tick"] > 0)
+    second = ticks["absTime"] / ticks["tick"]
+    at, last = lambda e: round(e["absTime"], 3), lambda e: round(e["duration"] * second, 3)
+    count = len(members)
+    idols = script("import-mltd-models")
+    paint, names = idols.colours(), {int(entry[0][:3]): entry[2] for entry in idols.ROSTER}
+    stick = lambda number: (paint.get(names.get(number)) or ("#ffffff",))[0]
+    lights = lambda target: [e for e in of(STAGE) if e["target"] == target]
+    lit = lambda e, scale=1: rgb(e["col"], scale) if e["on"] else [0, 0, 0]
+    screen, pictures = [], []
+    for e in lights(SCREEN):
+        name = common["texs"][e["texInx"]]["name"] if 0 <= e["texInx"] < len(common["texs"]) else None
+        flash = e["vjparam"]["color"]
+        if name and name not in pictures:
+            pictures.append(name)
+            picture(name, f"screen{len(pictures) - 1}.webp", e["vjparam"]["col"], e["vjparam"]["row"])
+        screen.append([at(e), last(e), pictures.index(name) if name else -1, lit(e), rgb(flash) + [round(flash["a"], 3)],
+                       e["vjparam"]["col"], e["vjparam"]["row"], e["vjparam"]["speed"]])
+    return {
+        "places": [[at(e), [[-v["x"], v["z"], -v["w"]] for v in e["formation"][:count]]] for e in of(PLACES) if len(e["formation"]) >= count],
+        "faces": [[[at(e), e["param"], int(bool(e["eyeclose"]))] for e in of(FACE) if e["idol"] == i] for i in range(count)],
+        "lips": [[at(e), e["param"] if e["param"] < len(MOUTHS) else -1] for e in of(LIPS)],
+        "singers": [[at(e), e["mute"][:count]] for e in of(SINGERS)],
+        "light": [[[at(e), last(e), lit(e, 2)] for e in lights(1 + i)] for i in range(count)],
+        "lamps": [[[at(e), last(e), lit(e)] for e in lights(target)] for target in LAMPS],
+        "screen": screen, "pictures": len(pictures),
+        "sticks": [[at(e), [stick(n) for n in e["clcols"]]] for e in of(STICKS)],
+        "orange": [[at(e), e["param"]] for e in of(ORANGE)],
+    }
+
+
+# ---- Members -----------------------------------------------------------------
+def sway(text):
+    """Springs and the shapes they bounce off, from the settings beside a model."""
+    shapes, springs, count = [], [], {}
+    for block in re.split(r"\n(?=\S)", text):
+        head, *lines = block.split("\n")
+        kind, _, path = head.partition(": ")
+        fields = dict(line.strip().split(": ", 1) for line in lines if ": " in line)
+        bone = path.strip().split("/")[-1]
+        if kind == "SwayCollider":
+            number = count[bone] = count.get(bone, -1) + 1
+            shapes.append({"key": f"{bone}#{number}", "bone": bone, "kind": fields["type"], "radius": float(fields["radius"]),
+                           "length": float(fields["distance"]) if fields["type"] == "Capsule" else 0, "axis": "XYZ".index(fields["axis"]),
+                           "offset": point([float(v) for v in fields["offset"].split(",")])})
+        elif kind == "SwayBone":
+            limits = [abs(float(fields[name])) for name in ("minYAngle", "maxYAngle", "minZAngle", "maxZAngle")]
+            springs.append({"bone": bone, "radius": float(fields["radius"]), "drag": float(fields["dragForce"]), "stiff": float(fields["stiffnessForce"]),
+                            "limit": max(limits) if fields["limitAngle"] == "True" else 180, "skirt": fields.get("isSkirt") == "True",
+                            "hits": [value.split("/")[-1] for name, value in fields.items() if name.isdigit()]})
+    return shapes, springs
+
+
+class Member:
+    def __init__(self):
+        self.bones, self.index, self.blob = [], {}, bytearray()
+        self.meshes, self.shapes, self.springs, self.faces = [], [], [], {}
+
+    def add(self, values):
+        self.blob += b"\0" * (-len(self.blob) % 4)
+        start = len(self.blob)
+        self.blob += values.tobytes()
+        return [start, values.size]
+
+    def read(self, path, out):
+        nodes, meshes = {}, []
+        for item in objects(path, "Transform", "SkinnedMeshRenderer", "TextAsset"):
+            if item.type.name == "Transform":
+                node = item.read()
+                nodes[item.path_id] = node.m_GameObject.read().m_Name, node.m_Father.path_id, node
+            elif item.type.name == "SkinnedMeshRenderer":
+                meshes.append(item.read())
+            else:
+                shapes, springs = sway(item.read().m_Script)
+                self.shapes += shapes
+                self.springs += springs
+
+        def bone(key):
+            """Number of a bone, added after its parents. The head brings its own neck."""
+            name, parent, node = nodes[key]
+            if name in self.index:
+                return self.index[name]
+            above = bone(parent) if parent in nodes else -1
+            p, r = node.m_LocalPosition, node.m_LocalRotation
+            self.index[name] = len(self.bones)
+            self.bones.append([name, above, [round(v, 5) for v in point([p.x, p.y, p.z])], [round(v, 6) for v in turn([r.x, r.y, r.z, r.w])]])
+            return self.index[name]
+
+        moving = {spring["bone"] for spring in self.springs}
+        for key, (name, parent, _) in nodes.items():
+            if name in moving or parent in nodes and nodes[parent][0] in moving or re.search(r"__(rot|slerp|twist)", name):
+                bone(key)
+        for renderer in meshes:
+            self.mesh(renderer, bone, out)
+
+    def mesh(self, renderer, bone, out):
+        mesh = renderer.m_Mesh.read()
+        handler = MeshHandler(mesh)
+        handler.process()
+        count, flip = handler.m_VertexCount, np.array([-1, 1, 1])
+        table = lambda values, width: np.array(values, "f8").reshape(count, -1)[:, :width]
+        bones = np.array([bone(b.path_id) for b in renderer.m_Bones])
+        slots = np.array(handler.m_BoneIndices, "i8").reshape(count, -1)
+        weights = np.array(handler.m_BoneWeights, "f8").reshape(count, -1) if handler.m_BoneWeights else (np.arange(slots.shape[1]) == 0) * np.ones((count, 1))
+        slots, weights = (np.pad(a, ((0, 0), (0, max(0, 4 - a.shape[1]))))[:, :4] for a in (slots, weights))
+        weights = weights / weights.sum(1, keepdims=True)
+        about = {
+            "name": renderer.m_GameObject.read().m_Name, "count": count,
+            "position": self.add((table(handler.m_Vertices, 3) * flip).astype("<f4")), "normal": self.add((table(handler.m_Normals, 3) * flip).astype("<f4")),
+            "uv": self.add(table(handler.m_UV0, 2).astype("<f4")), "joints": self.add(bones[slots].astype("<u2")), "weights": self.add(weights.astype("<f4")), "parts": []}
+        for i, triangles in enumerate(handler.get_triangles()):
+            order = np.array(triangles, "i8").reshape(-1, 3)[:, ::-1]
+            part = self.material(renderer.m_Materials[min(i, len(renderer.m_Materials) - 1)].read(), out)
+            about["parts"].append({**part, "index": self.add(order.ravel().astype("<u2"))})
+        if mesh.m_Shapes and mesh.m_Shapes.channels:
+            shapes = mesh.m_Shapes
+            for channel in shapes.channels:
+                shape = shapes.shapes[channel.frameIndex + channel.frameCount - 1]
+                moves = shapes.vertices[shape.firstVertex:shape.firstVertex + shape.vertexCount]
+                name = channel.name.split(".")[-1]
+                if moves and name in CHANNELS:
+                    self.faces[CHANNELS.index(name)] = [self.add(np.array([v.index for v in moves], "<u2")),
+                                                        self.add((np.array([[v.vertex.x, v.vertex.y, v.vertex.z] for v in moves]) * flip).astype("<f4"))]
+            about["face"] = True
+        self.meshes.append(about)
+
+    def material(self, source, out):
+        saved = source.m_SavedProperties
+        pictures = {name: t.m_Texture.read() for name, t in saved.m_TexEnvs if t.m_Texture.path_id and name in ("_MainTex", "_SubTex")}
+        colours, floats = dict(saved.m_Colors), dict(saved.m_Floats)
+        shader, main = source.m_Shader.read().m_ParsedForm.m_Name, pictures["_MainTex"]
+        image, eye = main.image.convert("RGBA"), shader.endswith("CharEye")
+        if eye and "_SubTex" in pictures:  # The light in the eye is a second layer.
+            image = Image.alpha_composite(image, pictures["_SubTex"].image.convert("RGBA").resize(image.size))
+        cut = floats.get("_IsCutOff", 0) > 0 or shader.endswith(("CutOff", "Alpha"))
+        if not cut:
+            image = image.convert("RGB")
+        file = f"{main.m_Name}.webp"
+        image.save(out / file, quality=92, method=6)
+        shade = colours.get("_AmbientColor")
+        kind = "eye" if eye else "skin" if "skin" in source.m_Name else next((k for k in ("face", "hair") if k in source.m_Name), "cloth")
+        return {"map": file, "kind": kind, "shade": rgb({k: getattr(shade, k) for k in "rgb"}) if shade and not eye else [1, 1, 1],
+                "cut": cut, "double": floats.get("_CullMode", 2) == 0, "line": not cut and not eye and "NoOutline" not in shader}
+
+
+# ---- Sound -------------------------------------------------------------------
+def sound(path, target, key):
+    data = next(objects(path, "TextAsset")).read().m_Script
+    data = data.encode("utf-8", "surrogateescape") if isinstance(data, str) else bytes(data)
+    bank = data[data.index(b"AFS2"):]
+    size, (width, count, align, subkey) = bank[5], struct.unpack_from("<HIHH", bank, 6)
+    start = 16 + count * width
+    begin, end = (int.from_bytes(bank[start + i * size:start + (i + 1) * size], "little") for i in (0, 1))
+    stream = bank[(begin + align - 1) // align * align:end]
+    blocks, delay, padding = struct.unpack_from(">IHH", stream, 16)
+    with tempfile.NamedTemporaryFile(suffix=".hca") as raw:
+        raw.write(stream)
+        raw.flush()
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-hca_lowkey", str(key & 0xffffffff), "-hca_highkey", str(key >> 32),
+                        "-hca_subkey", str(subkey), "-i", raw.name, "-map_metadata", "-1",
+                        "-af", f"atrim=start_sample={delay}:end_sample={blocks * 1024 - padding},asetpts=PTS-STARTPTS",
+                        "-c:a", "libmp3lame", "-q:a", "2", str(target)], check=True)
+    return round((blocks * 1024 - delay - padding) / 44100, 3)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("code")
+    parser.add_argument("id")
+    parser.add_argument("--costume", required=True)
+    parser.add_argument("--cast", nargs="+", required=True, metavar="LETTER:NUMBER:HEIGHT")
+    parser.add_argument("--title", required=True)
+    parser.add_argument("--bpm", type=float, required=True)
+    parser.add_argument("--key", type=int, required=True)
+    args = parser.parse_args()
+    if not re.fullmatch(r"[a-z0-9-]{1,32}", args.id):
+        parser.error("the id may use small letters, digits and hyphens")
+    bundle = lambda name: args.folder / f"{name}.unity3d"
+    members = [entry.split(":") for entry in args.cast]
+    roster = {entry[0]: entry for entry in script("import-mltd-models").ROSTER}
+    paint = script("import-mltd-models").colours()
+    out = Path(tempfile.mkdtemp(prefix="show"))
+
+    def picture(name, file, columns, rows):
+        """A sheet of frames for the screen, each 128 pixels wide in the game. Enlarged as they
+        are they show their pixels, so every frame is drawn larger and softened by itself."""
+        sheet = next(objects(bundle(name), "Texture2D")).read().image.convert("RGB")
+        w, h = sheet.width // columns, sheet.height // rows
+        if w < 16:  # One plain colour.
+            sheet.save(out / file, lossless=True)
+            return
+        tall, large = w * FRAME[1] / FRAME[0], Image.new("RGB", (columns * FRAME[0], rows * FRAME[1]))
+        for i in range(columns * rows):
+            x, y = i % columns, i // columns
+            top = y * h + (h - tall) / 2  # Leave out a little above and below.
+            frame = sheet.crop((x * w, y * h, (x + 1) * w, (y + 1) * h)).resize(FRAME, Image.LANCZOS, (0, top - y * h, w, top - y * h + tall))
+            large.paste(frame.filter(ImageFilter.GaussianBlur(FRAME[0] / w * 1.25)), (x * FRAME[0], y * FRAME[1]))
+        large.save(out / file, quality=86, method=6)
+
+    show = {"id": args.id, "title": args.title, "bpm": args.bpm, "file": f"{args.id}.mp3",
+            "length": sound(bundle(f"song3_{args.code}.acb"), out / f"{args.id}.mp3", args.key),
+            "dance": dance(bundle(f"dan_{args.code}_01.imo"), out), **cues(bundle(f"scrobj_{args.code}"), members, picture), "cast": []}
+    used = {face for line in show["faces"] for _, face, _ in line}
+    looks = next(objects(bundle("facial_chara"), "MonoBehaviour")).read_typetree()["charaParams"]
+    for letter, number, height in members:
+        member = Member()
+        member.read(bundle(f"cb_{args.costume}_{letter}"), out)
+        member.read(bundle(f"ch_{args.costume}_{number}"), out)
+        _, name, japanese, chinese = roster[number]
+        faces = next(entry["expressions"] for entry in looks if entry["cid"] == number)
+        sparse = lambda values: {i: round(v / 100, 3) for i, v in enumerate(values[:32]) if v}
+        about = {"id": name, "name": japanese, "zh": chinese, "color": paint[japanese][0], "scale": round(float(height) / STANDARD, 4),
+                 "bones": member.bones, "meshes": member.meshes, "shapes": member.shapes, "springs": member.springs, "morphs": member.faces,
+                 "looks": {n: [sparse(faces[n][f"param32{state}"]) for state in ("open", "close")] for n in sorted(used)}}
+        (out / f"{name}.json").write_text(json.dumps(about, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        (out / f"{name}.bin").write_bytes(member.blob)
+        show["cast"].append(name)
+        print(f"{japanese}: {sum(m['count'] for m in member.meshes)} vertices, {len(member.bones)} bones, {len(member.springs)} springs")
+    # Pages keep the files under this name until something in them changes.
+    show["made"] = hashlib.sha256(b"".join(path.read_bytes() for path in sorted(out.iterdir()))).hexdigest()[:12]
+    (out / "show.json").write_text(json.dumps(show, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    target = SHOWS / args.id
+    if target.exists():
+        shutil.rmtree(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(out, target)
+    target.chmod(0o755)
+    print(f"{args.title}: {show['length']} s, {sum(f.stat().st_size for f in target.iterdir()) / 1e6:.1f} MB in {target.relative_to(HERE.parent)}")
+
+
+if __name__ == "__main__":
+    main()
