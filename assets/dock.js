@@ -101,13 +101,23 @@
       (target.matches('.on,.pk,.riding') || target.getAttribute('aria-pressed') === 'true');
   }
 
+  // ---- Both hands at once ---------------------------------------------------
+  // While locked, a button of one hand also presses the same one of the other. Keys and
+  // controllers have a button for each hand within reach and stay as they are.
+  const SYNC_KEY = 'imas.hand-sync.v1';
+  let synced = read(SYNC_KEY) === '1';
+  const twins = {'wave-left':'wave-right', 'arm-left':'arm-right'};
+  for (const [left, right] of Object.entries(twins)) twins[right] = left;
+  const twin = id => synced ? twins[id] : undefined;
+  const twinButton = id => slots.find(button => button.dataset.action === twins[id]);
+
   // ---- Pressing -----------------------------------------------------------
   // A finger that lands on a button may be about to scroll the panel or swipe
   // across the screen. The dock waits a moment to see whether it moves. In the
   // panel a tap counts once the finger lifts, and a held call once it rests.
   const SLOP = 9, SETTLE = 55, REST = 170, TAP = 130;
   function bind(button) {
-    let pressed = null, waiting = null, lifting = 0;
+    let pressed = null, other = null, waiting = null, lifting = 0;
     const running = () => auto.running.includes(button.dataset.action);
     function forget() {
       clearTimeout(waiting?.timer);
@@ -118,14 +128,20 @@
       lifting = 0;
       button.classList.remove('down');
       if (pressed) ui.release(pressed, button);
-      pressed = null;
+      if (other) { ui.release(other, button); twinButton(pressed)?.classList.remove('down'); }
+      pressed = other = null;
     }
     function down() {
       const id = button.dataset.action;
       if (editing >= 0) { edit(button); return; }
-      if (running()) { auto.stop(id); return; }
+      const also = twin(id);
+      if (running()) { auto.stop(id); if (also && auto.running.includes(also)) auto.stop(also); return; }
       if (id.startsWith('technique:') && !ui.items().some(item => item.id === id)) engine()?.triggerTechnique(id.slice(10));
-      else if (ui.press(id, button)) pressed = id;
+      else if (ui.press(id, button)) {
+        pressed = id;
+        // One that already repeats by itself only gets company, or this press would end it.
+        if (also && !auto.running.includes(also) && ui.press(also, button)) { other = also; twinButton(id)?.classList.add('down'); }
+      }
       button.classList.add('down');
     }
     button.addEventListener('pointerdown', event => {
@@ -186,8 +202,9 @@
     button.dataset.action = id;
     button.style.gridArea = 'i' + side;
     button.append(make('i'), make('b'), make('kbd'));
-    button.addEventListener('click', () => ui.press(id, button));
-    return {button, source:$(source), label:$(label), id};
+    const hand = {button, source:$(source), label:$(label), id};
+    button.addEventListener('click', () => { ui.press(id, button); if (synced) match(hand); });
+    return hand;
   });
   const place = make('div', 'dkJump');
   // Three trays, so it is plain which calls share a hand.
@@ -210,6 +227,30 @@
   uoButton.addEventListener('pointerdown', event => event.preventDefault());
   uoButton.addEventListener('click', () => uo.press());
   trays[0].append(uoButton);
+  // ---- The lock ---------------------------------------------------------------
+  // Opposite the UO button, over the right hand.
+  const syncButton = make('button', 'dkSync'), syncText = make('b');
+  syncButton.append(make('i'), syncText);
+  syncButton.addEventListener('pointerdown', event => event.preventDefault());
+  syncButton.addEventListener('click', () => {
+    synced = !synced;
+    write(SYNC_KEY, synced ? '1' : '0');
+    // An empty hand takes what the other one holds. Otherwise the left hand sets the example.
+    if (synced) match(!holding(hands[0]) && holding(hands[1]) ? hands[1] : hands[0]);
+    paintSync();
+    window.__toast(synced ? L('双手同步：按一边，两只手一起', '両手を同期：片方を押すと両手が動きます') : L('双手分开操作', '左右を別々に操作します'));
+  });
+  trays[2].append(syncButton);
+  const holding = ({source}) => source.classList.contains('uo') ? 2 : source.classList.contains('on') ? 1 : 0;
+  // The peacock stick is for the right hand alone, so the left one keeps what it has.
+  function match(hand) {
+    if (!peacock(hand)) carry(hands.find(other => other !== hand), holding(hand));
+  }
+  function paintSync() {
+    syncText.textContent = L('双手同步', '両手同期');
+    syncButton.setAttribute('aria-pressed', String(synced));
+    syncButton.title = synced ? L('按一边，两只手一起动。再点一次分开操作', '片方を押すと両手が動きます。もう一度押すと別々に戻ります') : L('锁上后，按一边的持物、挥棒、举挥，两只手一起动', 'オンにすると、持ち物・振り・上げを片方押すだけで両手が動きます');
+  }
   function paintUo() {
     const {state, level} = uo;
     uoButton.dataset.state = state;
@@ -256,6 +297,7 @@
     techButton.lastChild.textContent = L('地下艺', 'ヲタ芸');
     more.setAttribute('aria-label', L('更多动作', 'その他のアクション'));
     paintUo();
+    paintSync();
     if (!more.hidden) paintMore();
     paintLit();
   }
@@ -268,7 +310,7 @@
   circleBox.append(...circles);
   // One press of the state button moves on by one: nothing, penlight, UO.
   function carry(hand, wanted) {
-    const {source, id} = hand, now = source.classList.contains('uo') ? 2 : source.classList.contains('on') ? 1 : 0;
+    const {id} = hand, now = holding(hand);
     const fan = peacock(hand);
     if (wanted === 'peacock') { if (!fan) ui.press('peacock', more); return; }
     for (let left = fan && now === wanted ? 3 : (wanted - now + 3) % 3; left; left--) ui.press(id, more);
@@ -284,7 +326,7 @@
       for (const [value, text] of choices) {
         const button = make('button', '', text);
         button.dataset.carry = value;
-        button.addEventListener('click', () => { carry(hand, value); paintCarry(); });
+        button.addEventListener('click', () => { carry(hand, value); if (synced) match(hand); paintCarry(); });
         box.append(button);
       }
       line.append(make('span', '', name), box);
@@ -294,8 +336,7 @@
   }
   function paintCarry() {
     more.querySelectorAll('.dkHand').forEach((line, i) => {
-      const source = hands[i].source;
-      const now = peacock(hands[i]) ? 'peacock' : source.classList.contains('uo') ? '2' : source.classList.contains('on') ? '1' : '0';
+      const now = peacock(hands[i]) ? 'peacock' : String(holding(hands[i]));
       for (const button of line.querySelectorAll('[data-carry]')) button.setAttribute('aria-pressed', String(button.dataset.carry === now));
     });
   }
@@ -412,6 +453,7 @@
     x = Math.max(0, Math.min(room.width - width, x));
     more.style.setProperty('--at', Math.round(x) + 'px');
     more.classList.toggle('over-uo', opener === techButton && x + width > uo.left - room.left);
+    more.classList.toggle('over-sync', x + width > syncButton.getBoundingClientRect().left - room.left);
   }
   window.addEventListener('resize', placeMore);
 
@@ -482,7 +524,7 @@
   moreButton.id = 'dockMoreBtn';
   function guide(step) {
     if (step === 1) return {target:'dockLeft', also:'dockRight', title:L('左手、身体、右手', '左手・からだ・右手'),
-      body:L('左边管左手，右边管右手。点一下打一次。想跟着 BPM 自动打，开顶部的「自动跟拍」。最外侧切换手里的应援棒。', '左側は左手、右側は右手です。タップで1回。BPMに合わせて続けるには、上の「自動モード」をオンにします。両端でペンライトを持ち替えます。')};
+      body:L('左边管左手，右边管右手。点一下打一次。想跟着 BPM 自动打，开顶部的「自动跟拍」。最外侧切换手里的应援棒。右上方的「双手同步」锁上后，按一边两只手一起动。', '左側は左手、右側は右手です。タップで1回。BPMに合わせて続けるには、上の「自動モード」をオンにします。両端でペンライトを持ち替えます。右上の「両手同期」をオンにすると、片方を押すだけで両手が動きます。')};
     if (step === 2) return {target:'dockMoreBtn', title:L('更多动作', 'その他のアクション'),
       body:L('分成动作、地下艺、圈和其他三页。中间的 4 个按钮可以在这里换成自己常用的。', '動作・ヲタ芸・その他の3ページです。中央の4つのボタンもここで変更できます。')};
     return null;

@@ -95,6 +95,16 @@
   opacity:calc(.55 + var(--level,0)*.45);transition:width .3s linear
 }
 #dock .dkUo:is([data-state=off],[data-state=spent]) u i{box-shadow:none}
+/* Both hands at once: as quiet as an unlit UO, and lit while it is locked */
+#dock .dkSync{
+  position:absolute;right:0;bottom:calc(100% + 10px);display:flex;flex-direction:row;align-items:center;gap:8px;width:auto;height:44px;padding:0 15px;border:1px solid var(--line);border-radius:999px;
+  background:var(--solid);color:var(--mute);white-space:nowrap;overflow:visible;pointer-events:auto;transition:color .15s,border-color .15s
+}
+#dock .dkSync i{flex:none;width:18px;height:18px;background:currentColor;-webkit-mask:var(--i-unlock) center/contain no-repeat;mask:var(--i-unlock) center/contain no-repeat}
+#dock .dkSync b{overflow:visible;font-size:13px;font-weight:700;line-height:1.1}
+#dock .dkSync[aria-pressed=true]{color:var(--text);border-color:var(--hot);background:linear-gradient(color-mix(in srgb,var(--hot) 26%,transparent),color-mix(in srgb,var(--hot) 26%,transparent)),var(--solid)}
+#dock .dkSync[aria-pressed=true] i{-webkit-mask-image:var(--i-lock);mask-image:var(--i-lock)}
+.dkMore.over-sync:not([hidden])~.dkRow .dkSync{visibility:hidden}
 /* The wotagei panel opens over this corner */
 .dkMore.over-uo:not([hidden])~.dkRow .dkUo{visibility:hidden}
 /* Jump is the largest and rises out of its tray */
@@ -199,6 +209,9 @@
   .dkMore.over-uo:not([hidden])~.dkRow .dkUo{visibility:visible}
   #dock .dkUo{bottom:calc(100% + 7px);height:40px;padding:0 13px}
   #dock .dkUo b{min-width:84px;font-size:12px}
+  .dkMore.over-sync:not([hidden])~.dkRow .dkSync{visibility:visible}
+  #dock .dkSync{bottom:calc(100% + 7px);height:40px;padding:0 13px}
+  #dock .dkSync b{font-size:12px}
   .dkTray button:where(:not(#bJ)){width:auto;background:var(--fill)}
   .dkTray .dkItem{margin:0!important;overflow:hidden!important}
   .dkItem::before{display:none}
