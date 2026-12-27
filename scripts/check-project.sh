@@ -60,4 +60,5 @@ node scripts/check-concert-catalog.cjs
 node scripts/check-auto-tempo.cjs
 node scripts/check-live-sound.cjs
 node scripts/check-glow-textures.cjs
+node scripts/check-gyro.cjs
 "$python" -B -m unittest discover -s tests

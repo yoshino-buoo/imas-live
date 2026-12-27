@@ -487,6 +487,7 @@ Cloudflare Tunnel 可以直接指向 `http://127.0.0.1:18743`。在服务器上�
 │   ├── background-video.js       # 视频源、投影与平面回退
 │   ├── concert-catalog.js        # 曲目映射、资源 URL 和应援时间窗
 │   ├── concert-assets.js         # 资源选择、下载、解压和重试
+│   ├── gyro.js                   # 陀螺仪：按手机朝向 1:1 转动视角
 │   ├── stage-show.js             # 舞台演出：跟随音乐、台本灯光、大屏和借用舞台
 │   ├── stage-dancers.js          # 演出角色：骨骼、舞蹈、裙摆与头发、表情、倒影
 │   ├── mayoiuta.js               # 共享舞台、按曲安装动作与切换机位

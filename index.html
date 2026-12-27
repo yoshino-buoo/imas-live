@@ -378,6 +378,7 @@
     <div class="row"><label for="fppStab" id="fppStabLbl">FPP 视角防抖</label>
       <select id="fppStab"><option value="high">强防抖（观演护眼）</option><option value="med" selected>标准防抖（推荐）</option><option value="off">关闭（原版剧烈）</option></select></div>
     <div class="row"><label for="gyro">陀螺仪控制视角</label><input id="gyro" type="checkbox"></div>
+    <div class="row" id="gyroRow" hidden><label for="gyroStrength">陀螺仪灵敏度</label><input id="gyroStrength" type="range" min="50" max="200" step="10" value="100"><span id="gyroStrengthV">100%</span></div>
   </div>
 
   <div class="tabp" data-tab="bami" role="tabpanel" data-nosnippet>
@@ -523,7 +524,7 @@
       <li><b>重置视角</b> 将滑动、陀螺仪或右摇杆偏转的镜头回正</li>
       <li><b>带视角链接</b> 切换视角时 URL 会附带 ?view=wide 等参数</li>
       <li><b>自动切镜</b> 按设定 BPM 拍数自动轮换机位</li>
-      <li><b>陀螺仪</b> 倾斜手机转动视角（以开启瞬间为基准）</li>
+      <li><b>陀螺仪</b> 转动手机看四周，画面和手机转同样的角度（以开启瞬间为正前方，点「重置视角」重新对正）</li>
       <li><b>站位</b> 指定栏杆前的左右方向与偏移距离（1~10）</li>
       <li><b>界面（H）</b> 在完整界面、仅显示玩家名字和全部隐藏之间循环切换。触屏可继续点右上角原位置。</li>
       <li><b>歌曲 BPM</b> 舞台灯光与观众动作随 BPM 同步</li>
@@ -671,7 +672,7 @@
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-33"></script>
+<script src="./assets/language-static.js?v=ui-34"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/venue.js?v=12"></script>
@@ -684,9 +685,10 @@
 <script src="./assets/room-chat.js?v=ui-1"></script>
 <script src="./assets/room-media.js?v=ui-1"></script>
 <script src="./assets/room-directory.js?v=ui-1"></script>
+<script src="./assets/gyro.js?v=1"></script>
 <script src="./assets/stage-dancers.js?v=1"></script>
 <script src="./assets/stage-show.js?v=1"></script>
-<script src="./assets/simulator.js?v=ui-70"></script>
+<script src="./assets/simulator.js?v=ui-71"></script>
 <script src="./assets/imas-colors.js?v=2026-12-23"></script>
 <script src="./assets/pen-menu.js?v=ui-4"></script>
 

@@ -1767,8 +1767,8 @@ window.practiceViews={
   options:Bt,
   get key(){return Bt[He].k},
   get stability(){return _fppStab},
-  get yaw(){return W.yaw+(m.yaw+m.cYaw)*yi},
-  get pitch(){return W.pitch+(m.pitch+m.cPitch)*yi},
+  get yaw(){return W.yaw+gyro.yaw},
+  get pitch(){return W.pitch+gyro.pitch},
   set(index,snap){
     W.yaw=W.pitch=0;
     if(index>=0){gi(index,true);if(snap)re=true}
@@ -1784,7 +1784,29 @@ function Ne(t){
   // Only manual cycling may enter the free camera.
   gi((He+1)%(t===true ? Bt.length-1 : Bt.length),t===true);
   if(window.mayo?.enabled)r("viewSelect").value=Bt[He].k;
-}{const t=new URLSearchParams(location.search).get("view"),e=Bt.findIndex(a=>a.k===t);e>0&&(He=e,re=!0,r("camName").textContent=__T(Bt[e].n))}const ma=()=>Math.floor((_()-Vt)/Nt()/pn);r("autoCam").addEventListener("change",t=>{ua=t.target.checked,_e=ma()}),r("autoN").addEventListener("change",t=>{pn=+t.target.value,_e=ma()}),r("camCut").addEventListener("change",t=>{ha=t.target.value==="1"}),r("bamiDir").addEventListener("change",hn),r("bamiN").addEventListener("input",hn),r("cam").addEventListener("click",Ne);const m={on:!1,yaw:0,pitch:0,tYaw:0,tPitch:0,cYaw:0,cPitch:0,oYaw:0,oPitch:0,mul:1,baseB:null,baseG:null},ga=.09,Oe=Math.PI/10,ya=3,yi=.35/.09;function ba(t){if(!m.on)return;const e=t.beta,a=t.gamma;if(e==null||a==null)return;if(m.baseB==null){m.baseB=e,m.baseG=a;return}const i=(e-m.baseB)*Math.PI/180*ga,o=(a-m.baseG)*Math.PI/180*ga;m.tPitch=Math.max(-Oe,Math.min(Oe,i)),m.tYaw=Math.max(-Oe,Math.min(Oe,o)),m.oPitch=i-m.tPitch,m.oYaw=o-m.tYaw}async function bi(t){if(t){try{if(typeof DeviceOrientationEvent<"u"&&typeof DeviceOrientationEvent.requestPermission=="function"&&await DeviceOrientationEvent.requestPermission()!=="granted"){r("gyro").checked=!1;return}}catch{r("gyro").checked=!1;return}m.on=!0,m.baseB=null,m.baseG=null,m.yaw=0,m.pitch=0,M("gyro"),addEventListener("deviceorientation",ba,!0)}else m.on=!1,m.yaw=0,m.pitch=0,m.cYaw=0,m.cPitch=0,m.oYaw=0,m.oPitch=0,m.mul=1,removeEventListener("deviceorientation",ba,!0)}r("gyro").addEventListener("change",t=>{bi(t.target.checked),E("gyro",t.target.checked?"on":"off")});function Ea(){if(freeCamera.active)freeCamera.reset();M("look_reset"),m.cYaw=m.cPitch=m.yaw=m.pitch=m.tYaw=m.tPitch=m.oYaw=m.oPitch=0,m.baseB=m.baseG=null,W.yaw=W.pitch=0}r("lookReset").addEventListener("click",Ea);let xa=!1;
+}{const t=new URLSearchParams(location.search).get("view"),e=Bt.findIndex(a=>a.k===t);e>0&&(He=e,re=!0,r("camName").textContent=__T(Bt[e].n))}const ma=()=>Math.floor((_()-Vt)/Nt()/pn);r("autoCam").addEventListener("change",t=>{ua=t.target.checked,_e=ma()}),r("autoN").addEventListener("change",t=>{pn=+t.target.value,_e=ma()}),r("camCut").addEventListener("change",t=>{ha=t.target.value==="1"}),r("bamiDir").addEventListener("change",hn),r("bamiN").addEventListener("input",hn),r("cam").addEventListener("click",Ne);const gyro=window.createGyro(()=>screen.orientation?.angle??window.orientation??0),GYRO_KEY="imas.gyro.v1",gyroStrength=r("gyroStrength");
+const readGyro=t=>gyro.reading(t.alpha,t.beta,t.gamma);
+let gyroWait=0;
+try{const kept=+localStorage.getItem(GYRO_KEY);if(kept>=50&&kept<=200)gyroStrength.value=kept}catch{}
+function paintGyro(){gyro.strength=gyroStrength.value/100;r("gyroStrengthV").textContent=gyroStrength.value+"%";r("gyroRow").hidden=!r("gyro").checked}
+gyroStrength.addEventListener("input",()=>{paintGyro();gyro.reset();try{localStorage.setItem(GYRO_KEY,gyroStrength.value)}catch{}});
+async function bi(on){
+  clearTimeout(gyroWait);
+  removeEventListener("deviceorientation",readGyro,!0);
+  gyro.stop();
+  if(on){
+    let refused=typeof DeviceOrientationEvent>"u";
+    try{if(!refused&&typeof DeviceOrientationEvent.requestPermission=="function")refused=await DeviceOrientationEvent.requestPermission()!=="granted"}catch{refused=!0}
+    if(refused){r("gyro").checked=!1;window.__toast(window.__I18N.lang==="ja"?"ジャイロの使用が許可されていません。ブラウザーの設定を確認してください":"没有获得陀螺仪权限，请在浏览器里允许「动作与方向」")}
+    else if(r("gyro").checked){
+      gyro.start();M("gyro");addEventListener("deviceorientation",readGyro,!0);
+      // Browsers keep the sensor from pages without HTTPS, and say nothing about it.
+      gyroWait=setTimeout(()=>{if(gyro.on&&!gyro.seen)window.__toast(window.__I18N.lang==="ja"?"センサーの値が届きません。スマートフォンで HTTPS のページを開いてください":"没有收到陀螺仪数据，请在手机上用 HTTPS 网址打开")},1500);
+    }
+  }
+  paintGyro();
+}
+paintGyro();r("gyro").addEventListener("change",t=>{bi(t.target.checked),E("gyro",t.target.checked?"on":"off")});function Ea(){if(freeCamera.active)freeCamera.reset();M("look_reset"),gyro.reset(),W.yaw=W.pitch=0}r("lookReset").addEventListener("click",Ea);let xa=!1;
 let hudMode=0;
 function mn(){
   M("hud_hide");
@@ -3976,7 +3998,7 @@ cameraGain+=(follow-cameraGain)*h;
 aimGain+=((s.t==="oshi"?1:follow)-aimGain)*d;
 ut.lerp(L,h);
 ce.lerp(Y,d);
-if(m.on){const p=Math.min(1,e*8);m.pitch+=(m.tPitch-m.pitch)*p,m.yaw+=(m.tYaw-m.yaw)*p,m.cPitch+=(m.oPitch||0)*ya*e,m.cYaw+=(m.oYaw||0)*ya*e}{const p=s.t==="fpp"?yi:1;m.mul+=(p-m.mul)*Math.min(1,e*5);const g=(m.pitch+m.cPitch)*m.mul,y=(m.yaw+m.cYaw)*m.mul;(y||g)&&(ot.subVectors(ce,ut),ot.applyAxisAngle(zt,y),N.copy(ot).normalize().cross(zt),N.lengthSq()>1e-6&&(N.normalize(),ot.applyAxisAngle(N,g)),ce.copy(ut).add(ot))}const _cc=!!window.mygoWotagei?.circleCameraOn?.(),k=!_cc&&(s.t==="fpp"||ut.distanceTo(We.position)<.45);We.visible=ni.visible=!_photo.ejected&&(show||!k);{const p=!show&&s.t==="oshi"&&ut.distanceTo(ae)<.6;const showBand=showStagePerformers();ke.visible=showBand;U.forEach((g,y)=>{g.g.visible=showBand&&!(p&&y===n.oshiI)})}const S=s.t==="fpp"?mi():pa();Math.abs(G.fov-S)>.05&&(G.fov+=(S-G.fov)*(re?1:Math.min(1,e*5)),G.updateProjectionMatrix()),re=!1,G.position.copy(ut),s.t==="fpp"?G.up.copy(da):G.up.set(0,1,0);{const p=freeCamera.moved||Math.abs(m.cYaw)+Math.abs(m.cPitch)+Math.abs(W.yaw)+Math.abs(W.pitch)>.002||m.on&&Math.abs(m.yaw)+Math.abs(m.pitch)>.004;p!==xa&&(xa=p,r("lookReset").hidden=!p)}vn.copy(ce),(W.yaw||W.pitch)&&(ot.subVectors(ce,ut).applyAxisAngle(zt,W.yaw),N.copy(ot).normalize().cross(zt),N.lengthSq()>1e-6&&ot.applyAxisAngle(N.normalize(),W.pitch),vn.copy(ut).add(ot)),_stepPhotoScene(t,e),G.lookAt(vn),window.mygoWotagei?.beforeRender(G,S,t*1000,stage?.views.label??__T(s.n),!show&&_photo.st===0),G.updateMatrixWorld(!0),fitVideoWithChat();
+gyro.step(e);const _cc=!!window.mygoWotagei?.circleCameraOn?.(),k=!_cc&&(s.t==="fpp"||ut.distanceTo(We.position)<.45);We.visible=ni.visible=!_photo.ejected&&(show||!k);{const p=!show&&s.t==="oshi"&&ut.distanceTo(ae)<.6;const showBand=showStagePerformers();ke.visible=showBand;U.forEach((g,y)=>{g.g.visible=showBand&&!(p&&y===n.oshiI)})}const S=s.t==="fpp"?mi():pa();Math.abs(G.fov-S)>.05&&(G.fov+=(S-G.fov)*(re?1:Math.min(1,e*5)),G.updateProjectionMatrix()),re=!1,G.position.copy(ut),s.t==="fpp"?G.up.copy(da):G.up.set(0,1,0);{const p=freeCamera.moved||Math.abs(W.yaw)+Math.abs(W.pitch)>.002||Math.abs(gyro.yaw)+Math.abs(gyro.pitch)>.06;p!==xa&&(xa=p,r("lookReset").hidden=!p)}vn.copy(ce);{const turn=W.yaw+gyro.yaw,tip=W.pitch+gyro.pitch;if(turn||tip){ot.subVectors(ce,ut).applyAxisAngle(zt,turn);N.copy(ot).normalize();const high=Math.asin(Math.max(-1,Math.min(1,N.y)));N.cross(zt);N.lengthSq()>1e-6&&ot.applyAxisAngle(N.normalize(),Math.max(-1.45,Math.min(1.45,high+tip))-high);vn.copy(ut).add(ot)}}_stepPhotoScene(t,e),G.lookAt(vn),window.mygoWotagei?.beforeRender(G,S,t*1000,stage?.views.label??__T(s.n),!show&&_photo.st===0),G.updateMatrixWorld(!0),fitVideoWithChat();
 if(stage)stage.draw(Yt,P,G,U,ke,audience,ie,t);
 else{
   const liteDpr=window.__renderRatio();
