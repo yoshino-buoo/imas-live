@@ -57,7 +57,7 @@
 <link rel="stylesheet" href="./assets/wotagei.css?v=dock-1">
 <link rel="stylesheet" href="./assets/mayoiuta.css?v=dock-1">
 <link rel="stylesheet" href="./assets/shortcuts.css?v=4">
-<link rel="stylesheet" href="./assets/ui.css?v=ui-37">
+<link rel="stylesheet" href="./assets/ui.css?v=ui-38">
 <link rel="stylesheet" href="./assets/dock.css?v=27">
 <link rel="stylesheet" href="./assets/character-select.css?v=4">
 </head>
@@ -218,10 +218,15 @@
         <span id="biliYV">0</span>
       </div>
     </details>
+    <button id="showOpen" type="button" aria-expanded="false" aria-controls="showPanel" hidden>舞台演出</button>
     <button id="bgmOpen" type="button" aria-controls="bgmPanel">背景音乐</button>
     <p class="hint" id="vidTip">可以直接点击画面操作 B 站 / YouTube 播放器。捕获标签页时，可以先打开原视频的网页全屏。</p>
     <p class="hint" id="biliLiveStatus" role="status" hidden></p>
   </div>
+</div>
+
+<div id="showPanel" class="sheet" data-nosnippet>
+  <div class="tabp on"><div id="showList"></div></div>
 </div>
 
 <div id="bgmPanel" class="sheet" data-nosnippet>
@@ -672,7 +677,7 @@
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-34"></script>
+<script src="./assets/language-static.js?v=ui-35"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/venue.js?v=12"></script>
@@ -686,9 +691,9 @@
 <script src="./assets/room-media.js?v=ui-1"></script>
 <script src="./assets/room-directory.js?v=ui-1"></script>
 <script src="./assets/gyro.js?v=1"></script>
-<script src="./assets/stage-dancers.js?v=1"></script>
-<script src="./assets/stage-show.js?v=1"></script>
-<script src="./assets/simulator.js?v=ui-71"></script>
+<script src="./assets/stage-dancers.js?v=2"></script>
+<script src="./assets/stage-show.js?v=2"></script>
+<script src="./assets/simulator.js?v=ui-72"></script>
 <script src="./assets/imas-colors.js?v=2026-12-23"></script>
 <script src="./assets/pen-menu.js?v=ui-4"></script>
 
@@ -708,7 +713,7 @@
 <script src="./assets/live-sound.js?v=2"></script>
 <script src="./assets/auto-tempo.js?v=5"></script>
 <script src="./assets/start-guide.js?v=ui-1"></script>
-<script src="./assets/panels.js?v=ui-15"></script>
+<script src="./assets/panels.js?v=ui-16"></script>
 
 <script src="./assets/fullscreen.js?v=ui-1"></script>
 

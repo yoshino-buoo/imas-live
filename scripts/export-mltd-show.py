@@ -8,8 +8,17 @@
 FOLDER holds bundles you already have: dan_CODE_01.imo, scrobj_CODE,
 song3_CODE.acb, facial_chara, the pictures the script names, and for each member
 cb_COSTUME_LETTER with ch_COSTUME_NUMBER. --cast lists the members in the order
-of their places, each with the letter of the costume and the height in cm. --key
-is the number the songs of the game are locked with; it is not kept here.
+of their places, each with the letter of the costume and the height in cm. --key is
+the number the songs of the game are locked with; it is not kept here.
+
+--stand gives each member one place for the whole song, as metres across (to the
+right as the audience sees it) and forwards: --stand=1:0,-1:0. Use it where the
+script moves them about behind its cuts.
+
+--lift, from 0 to 1, brightens the members, the boards and the big screen, dark
+passages most of all: some scripts are written for a camera close by. --wash, also
+from 0 to 1, keeps the lamps and the big screen glowing where the script turns them off.
+
 Lyrics and cameras are left out. Needs numpy, Pillow, UnityPy and ffmpeg.
 
 The result goes to assets/local-shows/ID, which Git ignores. Keep it to yourself.
@@ -29,7 +38,9 @@ from pathlib import Path
 import numpy as np
 import UnityPy
 from PIL import Image, ImageFilter
+from UnityPy.export import Texture2DConverter
 from UnityPy.helpers.MeshHelper import MeshHandler
+from UnityPy.helpers.ResourceReader import get_resource_data
 
 HERE = Path(__file__).resolve().parent
 SHOWS = HERE.parent / "assets/local-shows"
@@ -41,8 +52,10 @@ CHANNELS = """M_a M_i M_u M_e M_o M_n M_egao M_shinken M_wide M_up M_n2 M_down M
 B_v_r B_v_l B_hati_r B_hati_l B_agari_r B_agari_l B_odoroki_r B_odoroki_l B_down B_yori
 E_metoji_r E_metoji_l E_wink_r E_wink_l E_open_r E_open_l EL_wide EL_up""".split()
 # Kinds of script events, and the lights they name.
-LIPS, FACE, STAGE, PLACES, SINGERS, STICKS, ORANGE = 43, 45, 51, 52, 59, 64, 65
+LIPS, FACE, STAGE, PLACES, SINGERS, STICKS, ORANGE, PART = 43, 45, 51, 52, 59, 64, 65, 68
 LAMPS, SCREEN = (8, 9), 20
+# Newer songs have one light for all members, and more lamps that may come on long before the first two.
+TOGETHER, MORE_LAMPS = 29, (49, 50)
 # One moving picture of the big screen, which is three to one.
 FRAME = (384, 126)
 
@@ -121,7 +134,7 @@ def rgb(colour, scale=1):
     return [round(min(4, colour[k] * scale), 3) for k in "rgb"]
 
 
-def cues(path, members, picture):
+def cues(path, members, picture, stand=None):
     parts = {}
     for item in objects(path, "MonoBehaviour"):
         data = item.read_typetree()
@@ -140,6 +153,28 @@ def cues(path, members, picture):
     stick = lambda number: (paint.get(names.get(number)) or ("#ffffff",))[0]
     lights = lambda target: [e for e in of(STAGE) if e["target"] == target]
     lit = lambda e, scale=1: rgb(e["col"], scale) if e["on"] else [0, 0, 0]
+    # What falls on each member, how much of it shows on the floor, and the line of light along their edges.
+    own = [lights(1 + i) or lights(TOGETHER) for i in range(count)]
+
+    def lamp(first, other):
+        first = lights(first)
+        start = next((e["absTime"] for e in first if any(lit(e))), float("inf"))
+        found = [e for e in lights(other) if e["absTime"] < start] + [e for e in first if e["absTime"] >= start] or first
+        # Out for a moment only: on a whole hall that is a flicker, hard on the eyes. Stay lit.
+        return [e for i, e in enumerate(found) if any(lit(e)) or i + 1 == len(found) or found[i + 1]["absTime"] - e["absTime"] > .2]
+
+    def parts_of(i):
+        """The dance file is longer than the song: who dances which part of it, from when on, as seconds ahead of the song."""
+        found = [[0, 0]]
+        for e in of(PART):
+            if e["idol"] == 11 + i:
+                ahead = round((e["seekFrame"] - int(e["absTime"] * 60)) / 60, 4)
+                if e["absTime"] == 0:
+                    found[0][1] = ahead
+                elif abs(ahead - found[-1][1]) > .001:
+                    found.append([at(e), ahead])
+        return found
+
     screen, pictures = [], []
     for e in lights(SCREEN):
         name = common["texs"][e["texInx"]]["name"] if 0 <= e["texInx"] < len(common["texs"]) else None
@@ -150,12 +185,14 @@ def cues(path, members, picture):
         screen.append([at(e), last(e), pictures.index(name) if name else -1, lit(e), rgb(flash) + [round(flash["a"], 3)],
                        e["vjparam"]["col"], e["vjparam"]["row"], e["vjparam"]["speed"]])
     return {
-        "places": [[at(e), [[-v["x"], v["z"], -v["w"]] for v in e["formation"][:count]]] for e in of(PLACES) if len(e["formation"]) >= count],
+        "places": [[0, stand]] if stand else [[at(e), [[-v["x"], v["z"], -v["w"]] for v in e["formation"][:count]]] for e in of(PLACES) if len(e["formation"]) >= count],
+        "parts": [parts_of(i) for i in range(count)],
         "faces": [[[at(e), e["param"], int(bool(e["eyeclose"]))] for e in of(FACE) if e["idol"] == i] for i in range(count)],
         "lips": [[at(e), e["param"] if e["param"] < len(MOUTHS) else -1] for e in of(LIPS)],
         "singers": [[at(e), e["mute"][:count]] for e in of(SINGERS)],
-        "light": [[[at(e), last(e), lit(e, 2)] for e in lights(1 + i)] for i in range(count)],
-        "lamps": [[[at(e), last(e), lit(e)] for e in lights(target)] for target in LAMPS],
+        "light": [[[at(e), last(e), lit(e, 2) + [round(e["col"]["a"], 3)]] for e in one] for one in own],
+        "rim": [[[at(e), last(e), rgb(e["col2"]) if e["on2"] else [0, 0, 0]] for e in one] for one in own],
+        "lamps": [[[at(e), last(e), lit(e)] for e in lamp(*pair)] for pair in zip(LAMPS, MORE_LAMPS)],
         "screen": screen, "pictures": len(pictures),
         "sticks": [[at(e), [stick(n) for n in e["clcols"]]] for e in of(STICKS)],
         "orange": [[at(e), e["param"]] for e in of(ORANGE)],
@@ -163,6 +200,25 @@ def cues(path, members, picture):
 
 
 # ---- Members -----------------------------------------------------------------
+def around(cube):
+    """The six sides that metal mirrors, as one picture of everything around it."""
+    size, stream = cube.m_Width, cube.m_StreamData
+    data = bytes(cube.image_data or b"") or bytes(get_resource_data(stream.path, cube.object_reader.assets_file, stream.offset, stream.size))
+    one = len(data) // 6
+    sides = [np.asarray(Texture2DConverter.parse_image_data(data[i * one:(i + 1) * one], size, size, cube.m_TextureFormat, cube.object_reader.version,
+                                                            cube.object_reader.platform, flip=False).convert("RGB")) for i in range(6)]
+    wide, high = np.meshgrid((np.arange(64) + .5) / 64 * 2 * np.pi - np.pi, np.pi / 2 - (np.arange(32) + .5) / 32 * np.pi)
+    x, y, z = np.sin(wide) * np.cos(high), np.sin(high), np.cos(wide) * np.cos(high)
+    way, found = np.stack([x, y, z]), np.zeros((32, 64, 3), "u1")
+    main = np.abs(way).argmax(0)
+    for side, (axis, sign, across, down) in enumerate([(0, 1, -z, -y), (0, -1, z, -y), (1, 1, x, z), (1, -1, x, -z), (2, 1, x, -y), (2, -1, -x, -y)]):
+        here = (main == axis) & (way[axis] * sign > 0)
+        far = np.abs(way[axis][here])
+        u, v = (np.clip(((c[here] / far + 1) / 2 * size).astype(int), 0, size - 1) for c in (across, down))
+        found[here] = sides[side][v, u]
+    return Image.fromarray(found)
+
+
 def sway(text):
     """Springs and the shapes they bounce off, from the settings beside a model."""
     shapes, springs, count = [], [], {}
@@ -245,6 +301,8 @@ class Member:
             order = np.array(triangles, "i8").reshape(-1, 3)[:, ::-1]
             part = self.material(renderer.m_Materials[min(i, len(renderer.m_Materials) - 1)].read(), out)
             about["parts"].append({**part, "index": self.add(order.ravel().astype("<u2"))})
+        if any("sheen" in part for part in about["parts"]) and handler.m_UV1:
+            about["uv2"] = self.add(table(handler.m_UV1, 2).astype("<f4"))
         if mesh.m_Shapes and mesh.m_Shapes.channels:
             shapes = mesh.m_Shapes
             for channel in shapes.channels:
@@ -268,12 +326,33 @@ class Member:
         cut = floats.get("_IsCutOff", 0) > 0 or shader.endswith(("CutOff", "Alpha"))
         if not cut:
             image = image.convert("RGB")
-        file = f"{main.m_Name}.webp"
+        about, number = {}, lambda name: round(floats.get(name, 0), 3)
+        glows = shader.split("/")[-1].startswith("Chr_Glow") and "_SubTex" in pictures
+        cube = next((t.m_Texture.read() for name, t in saved.m_TexEnvs if name == "_Cube" and t.m_Texture.path_id), None) if number("_UseReflect") else None
+        if glows or cube:
+            # Which parts shine by themselves, or like metal. Kept in the upper half of the alpha, so that no colour gets lost.
+            mask = np.asarray(main.image.convert("RGBA"), "f4")[..., 3] / 255
+            if glows:
+                mask = mask * np.asarray(pictures["_SubTex"].image.convert("RGBA").resize(image.size), "f4")[..., 1] / 255 > .5
+                about["glow"] = 1
+            else:
+                about["shine"] = [f"{cube.m_Name}.webp", number("_Reflection")]
+                around(cube).save(out / about["shine"][0], quality=92, method=6)
+            if not cut:
+                image.putalpha(Image.fromarray((128 + 127 * mask).astype("u1")))
+        if shader.split("/")[-1].startswith("Chr_Hair") and "_SubTex" in pictures:
+            sheen = pictures["_SubTex"]
+            sheen.image.convert("RGBA").save(out / f"{sheen.m_Name}.webp", quality=92, method=6, exact=True)
+            about["sheen"] = [f"{sheen.m_Name}.webp", number("_SpecTex_Fade"), round(number("_SpecTex_Vector_X") / 10, 4), round(number("_SpecTex_Vector_Y") / 10, 4),
+                              round(number("_SpecTex_Move") * number("_SpecTex_Move2"), 4)]
+        # Two materials may use one picture in different ways.
+        file = f"{main.m_Name}{'_glow' if glows else '_shine' if cube and not cut else ''}.webp"
         image.save(out / file, quality=92, method=6)
-        shade = colours.get("_AmbientColor")
+        shade, ink = colours.get("_AmbientColor"), colours.get("_OutlineColor")
         kind = "eye" if eye else "skin" if "skin" in source.m_Name else next((k for k in ("face", "hair") if k in source.m_Name), "cloth")
         return {"map": file, "kind": kind, "shade": rgb({k: getattr(shade, k) for k in "rgb"}) if shade and not eye else [1, 1, 1],
-                "cut": cut, "double": floats.get("_CullMode", 2) == 0, "line": not cut and not eye and "NoOutline" not in shader}
+                "cut": cut, "double": floats.get("_CullMode", 2) == 0,
+                "line": rgb({k: getattr(ink, k) for k in "rgb"}) if ink and not cut and not eye and "NoOutline" not in shader else False, **about}
 
 
 # ---- Sound -------------------------------------------------------------------
@@ -303,12 +382,18 @@ def main():
     parser.add_argument("id")
     parser.add_argument("--costume", required=True)
     parser.add_argument("--cast", nargs="+", required=True, metavar="LETTER:NUMBER:HEIGHT")
+    parser.add_argument("--stand", type=lambda text: text.split(","), metavar="ACROSS:FORWARDS,...")
+    parser.add_argument("--lift", type=float, default=0, metavar="0 TO 1")
+    parser.add_argument("--wash", type=float, default=0, metavar="0 TO 1")
     parser.add_argument("--title", required=True)
     parser.add_argument("--bpm", type=float, required=True)
     parser.add_argument("--key", type=int, required=True)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9-]{1,32}", args.id):
         parser.error("the id may use small letters, digits and hyphens")
+    if args.stand and len(args.stand) != len(args.cast):
+        parser.error("--stand needs a place for every member")
+    stand = [[*map(float, place.split(":")), 0] for place in args.stand or []]
     bundle = lambda name: args.folder / f"{name}.unity3d"
     members = [entry.split(":") for entry in args.cast]
     roster = {entry[0]: entry for entry in script("import-mltd-models").ROSTER}
@@ -331,9 +416,9 @@ def main():
             large.paste(frame.filter(ImageFilter.GaussianBlur(FRAME[0] / w * 1.25)), (x * FRAME[0], y * FRAME[1]))
         large.save(out / file, quality=86, method=6)
 
-    show = {"id": args.id, "title": args.title, "bpm": args.bpm, "file": f"{args.id}.mp3",
-            "length": sound(bundle(f"song3_{args.code}.acb"), out / f"{args.id}.mp3", args.key),
-            "dance": dance(bundle(f"dan_{args.code}_01.imo"), out), **cues(bundle(f"scrobj_{args.code}"), members, picture), "cast": []}
+    length = sound(bundle(f"song3_{args.code}.acb"), out / f"{args.id}.mp3", args.key)
+    show = {"id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": args.wash, "file": f"{args.id}.mp3", "length": length,
+            "dance": dance(bundle(f"dan_{args.code}_01.imo"), out), **cues(bundle(f"scrobj_{args.code}"), members, picture, stand), "cast": []}
     used = {face for line in show["faces"] for _, face, _ in line}
     looks = next(objects(bundle("facial_chara"), "MonoBehaviour")).read_typetree()["charaParams"]
     for letter, number, height in members:

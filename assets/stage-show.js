@@ -20,54 +20,67 @@
   };
   // Colours that fade over from the one before: [time, seconds, [r, g, b]].
   const fade = list => {
-    const now = track(list.map((entry, i) => [entry[0], i])), out = [0, 0, 0];
+    const now = track(list.map((entry, i) => [entry[0], i])), out = [0, 0, 0, 0];
     return time => {
       const found = now(time);
       if (!found) return out.fill(0);
       const [start, seconds, to] = list[found[1]], from = found[1] ? list[found[1] - 1][2] : to, u = seconds > 0 ? Math.min(1, (time - start) / seconds) : 1;
-      for (let k = 0; k < 3; k++) out[k] = from[k] + (to[k] - from[k]) * u;
+      for (let k = 0; k < to.length; k++) out[k] = from[k] + (to[k] - from[k]) * u;
       return out;
     };
   };
 
   let scene, wanted = null, loading = null, stage = null, failed = null, files = 0;
 
+  // A show with "wash" keeps the hall lit between two beats: what the script switches off falls
+  // back to part of its last colour, and a deep blue or red turns a little paler.
+  const pale = (c, wash) => { const most = Math.max(...c); return c.map(v => v + (most - v) * .22 * wash); };
+  function kept(list, place, share, wash) {
+    let last = null;
+    return list.map(entry => {
+      const colour = entry[place].slice(0, 3), lit = Math.max(...colour) > .05, next = [...entry];
+      if (lit) last = pale(colour, wash);
+      if (last) next[place] = lit ? last : last.map(v => v * share * wash);
+      return next;
+    });
+  }
+
   function plan(show) {
+    const wash = show.wash || 0;
+    if (wash) show = {...show, lamps:show.lamps.map(lamp => kept(lamp, 2, .5, wash)), screen:kept(show.screen, 3, .6, wash)};
     return {
+      tints:show.screen.map(entry => entry[3]),
       faces:show.faces.map(track), lips:track(show.lips), singers:track(show.singers),
-      light:show.light.map(fade), lamps:show.lamps.map(fade), screen:track(show.screen.map((entry, i) => [entry[0], i])),
+      light:show.light.map(fade), rim:show.rim?.map(fade), lamps:show.lamps.map(fade), screen:track(show.screen.map((entry, i) => [entry[0], i])),
       sticks:track(show.sticks), orange:track(show.orange)
     };
   }
 
   // The game changes places behind a cut of the camera. Here everybody is seen all the time,
-  // so they walk over beforehand, arrive with the beat, and only move while their feet do.
-  const WALK = 3.6;
-  function walks(places, dancer) {
-    const steps = places.slice(1).map(([time], i) => {
-      const from = Math.max(places[i][0], time - WALK), pace = dancer.pace(from, time), sum = [0];
-      // The first and last moments count less, or they would start and stop with a jerk.
-      pace.forEach((v, k) => sum.push(sum[k] + v * Math.sin(Math.PI * (k + .5) / pace.length) ** .6));
-      return {from, time, sum};
-    });
+  // so each one moves over beforehand, a little with every step, and is there by the beat.
+  function walks(places, dancers) {
+    const turned = place => [place[0], 0, place[1], place[2] * Math.PI / 180];
+    const steps = places.slice(1).map(([time, next], i) => dancers.map((dancer, n) => {
+      const here = places[i][1][n], [old, far] = [here, next[n]].map(place => dancer.stand(time, turned(place)));
+      const metres = Math.max(...old.map((f, k) => Math.hypot(f[0] - far[k][0], f[2] - far[k][2])));
+      return dancer.steps(places[i][0], time, metres, true);
+    }));
     const now = track(places.map((entry, i) => [entry[0], i]));
     return time => {
-      const i = now(time)[1], here = places[i][1], step = steps[i];
-      if (!step || time <= step.from) return here;
-      const at = (time - step.from) / (step.time - step.from) * (step.sum.length - 1), k = Math.min(step.sum.length - 2, Math.floor(at));
-      const u = (step.sum[k] + (step.sum[k + 1] - step.sum[k]) * (at - k)) / step.sum[step.sum.length - 1];
-      return here.map((place, n) => place.map((v, c) => v + (places[i + 1][1][n][c] - v) * u));
+      const i = now(time)[1], here = places[i][1];
+      return steps[i] ? here.map((place, n) => { const u = steps[i][n](time); return place.map((v, c) => v + (places[i + 1][1][n][c] - v) * u); }) : here;
     };
   }
 
   const shadowMap = () => window.__glowTextures.radial(64, 64, [[0, 0, 0, 0, .62], [.35, 0, 0, 0, .42], [.75, 0, 0, 0, .1], [1, 0, 0, 0, 0]]);
 
   // As the game draws it: soft shades in the shape of an X, one for each corner's lights,
-  // thin at the feet, wide and gone an arm's length away.
+  // thin at the feet, wide and gone an arm's length away. They lie in a pool of the member's own light.
   const crossMaterial = () => new T.ShaderMaterial({
-    transparent:true, depthWrite:false, uniforms:{corners:{value:new T.Vector4()}},
+    transparent:true, depthWrite:false, blending:T.CustomBlending, blendSrc:T.OneFactor, blendDst:T.OneMinusSrcAlphaFactor,
+    uniforms:{corners:{value:new T.Vector4()}, pool:{value:new T.Vector3()}},
     vertexShader:'varying vec2 at;varying vec3 spot;void main(){at=uv*2.-1.;vec4 w=modelMatrix*vec4(position,1.);spot=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
-    fragmentShader:`varying vec2 at;varying vec3 spot;uniform vec4 corners;
+    fragmentShader:`varying vec2 at;varying vec3 spot;uniform vec4 corners;uniform vec3 pool;
       void main(){
         if(spot.z>-1.52||spot.z<-7.4||abs(spot.x)>6.1)discard;
         vec2 q=abs(at);
@@ -77,7 +90,8 @@
         vec2 side=smoothstep(-.06,.06,at);
         float weight=mix(mix(corners.x,corners.y,side.x),mix(corners.z,corners.w,side.x),side.y);
         float middle=.2*exp(-dot(at,at)*9.);
-        gl_FragColor=vec4(0.,0.,.012,arm*weight+middle*(1.-arm*weight));
+        float dark=arm*weight+middle*(1.-arm*weight),lit=1.-smoothstep(.1,1.,length(at));
+        gl_FragColor=vec4((pool*lit*lit*(1.-dark))+vec3(0.,0.,.012)*dark,dark);
       }`
   });
 
@@ -105,7 +119,7 @@
       const wide = new T.PlaneGeometry(2.3, 2.3).rotateX(-Math.PI / 2);
       const crosses = cast.dancers.map(() => { const mesh = new T.Mesh(wide, crossMaterial()); mesh.position.y = DECK + .005; mesh.renderOrder = -9; root.add(mesh); return mesh; });
       for (const dancer of cast.dancers) { dancer.uniforms.deck.value = DECK; for (const mesh of dancer.floor) mesh.visible = full; }
-      stage = {entry, show, root, cast, pictures, shadows, crosses, drawn:0, cue:{...plan(show), places:walks(show.places, cast.dancers[0])}, dispose() { cast.dispose(); map.dispose(); wide.dispose(); crosses.forEach(c => c.material.dispose()); plane.dispose(); dark.dispose(); scene.remove(root); }};
+      stage = {entry, show, root, cast, pictures, shadows, crosses, drawn:0, cue:{...plan(show), places:walks(show.places, cast.dancers)}, dispose() { cast.dispose(); map.dispose(); wide.dispose(); crosses.forEach(c => c.material.dispose()); plane.dispose(); dark.dispose(); scene.remove(root); }};
       root.visible = false;
       scene.add(root);
     } catch (error) {
@@ -132,6 +146,7 @@
     lent = on;
     window.__stageMode.lend(on ? 'deep' : null);
     document.body.classList.toggle('stage-show', on);
+    mark(on);
     window.__paintCrowd?.();
   }
 
@@ -173,31 +188,35 @@
     if (!on) { if (sticks) { sticks = null; crowd = ''; window.__paintCrowd?.(); } return; }
 
     stage.drawn++;
-    const {show, cue, cast, shadows, crosses} = stage, time = Math.min(show.length, music.time);
+    const {show, cue, cast, shadows, crosses} = stage, time = Math.min(show.length, music.time), lift = show.lift || 0, wash = show.wash || 0;
     const places = cue.places(time), singers = cue.singers(time)?.[1], vowel = cue.lips(time)?.[1] ?? -1;
     cue.lamps.forEach((lamp, i) => { const c = lamp(time); lamps[i].setRGB(...c); });
     lampsOn = true;
     // Each shade is as dark as the lamps opposite are bright. The front lights do not change.
     lamps.forEach((c, i) => { bright[i] += (Math.max(c.r, c.g, c.b) - bright[i]) * Math.min(1, dt * 9); });
     const turn = Math.sin(time * Math.PI * show.bpm / 480) * .09;
-    const upright = innerWidth < innerHeight * .8 ? .72 : 1, screen = window.__screenLight?.mid.value;
+    const upright = innerWidth < innerHeight * .8 ? .72 : 1;
     cast.dancers.forEach((dancer, i) => {
       const [wide, z, degrees] = places[i], x = wide * upright; // Nobody out of the picture on an upright phone.
       const face = cue.faces[i](time), light = cue.light[i](time);
       dancer.pose(time, dt, [x, DECK, DEPTH + z, degrees * Math.PI / 180]);
       dancer.express(face ? face[1] : 0, face?.[2], singers?.[i] ? vowel : -1, dt);
       const {uniforms} = dancer;
-      // Never a black figure: the hall's own lights are always on.
-      uniforms.light.value.set(...light.map(v => Math.min(1, .15 + v * .8)));
-      uniforms.glowA.value.set(lamps[0].r, lamps[0].g, lamps[0].b);
-      uniforms.glowB.value.set(lamps[1].r, lamps[1].g, lamps[1].b);
-      if (screen) uniforms.back.value.copy(screen);
+      // As the script has it, which is made for a camera close by. From the audience a strongly
+      // coloured light hides who is who and black figures vanish: a part of white is mixed in there.
+      const top = Math.max(...light.slice(0, 3)), gain = 1 + Math.max(0, 1 - top) * wash * .7 / Math.max(.05, top);
+      const [r, g, b] = light.map(v => v * gain), pool = light[3] || 0;
+      const most = Math.max(r, g, b), fill = Math.max(0, .72 + lift * .6 - most) * .7;
+      uniforms.light.value.set(...[r, g, b].map(v => (v + (most - v) * (.35 + wash * .2) + fill) * (1 + lift * .4)));
+      const rim = cue.rim?.[i](time);
+      uniforms.rim.value.set(...(rim ? rim.slice(0, 3) : [.5, .5, .5]));
       const cross = crosses[i], [middle, height, depth] = dancer.middle, held = Math.max(.35, 1 - Math.max(0, height - .95) * 1.2);
       cross.position.x = middle;
       cross.position.z = depth;
       cross.rotation.y = turn;
       // Front left, front right, back left, back right.
       cross.material.uniforms.corners.value.set(.26 + .42 * bright[1], .26 + .42 * bright[0], .44, .44).multiplyScalar(held);
+      cross.material.uniforms.pool.value.set(r, g, b).multiplyScalar(pool * .16);
       dancer.feet.forEach(([a, height, b], k) => {
         const near = Math.max(0, 1 - Math.max(0, height - DECK - .05) * 4);
         shadows.setMatrixAt(i * 2 + k, spot.makeScale(near, 1, near).setPosition(a, DECK + .008, b));
@@ -226,7 +245,7 @@
     context.fillStyle = '#04060c';
     context.fillRect(0, 0, width, height);
     if (found) {
-      const [start, seconds, sheet, tint, flash, columns, rows, speed] = show.screen[found[1]], image = pictures[sheet];
+      const [start, seconds, sheet, , flash, columns, rows, speed] = show.screen[found[1]], tint = cue.tints[found[1]], wash = show.wash || 0, image = pictures[sheet];
       const css = c => `rgb(${c.slice(0, 3).map(v => Math.round(Math.min(1, v) * 255)).join()})`, bright = Math.max(...tint);
       if (image && bright > .01) {
         if (image.width >= columns * 16) {
@@ -237,9 +256,24 @@
             context.drawImage(image, frame % columns * w + 1, Math.floor(frame / columns) * h + 1, w - 2, h - 2, 0, 0, width, height);
           }
           context.globalAlpha = 1;
-        } else { context.fillStyle = '#fff'; context.fillRect(0, 0, width, height); }
+        } else context.drawImage(image, 0, 0, width, height); // One plain colour.
         context.globalCompositeOperation = 'multiply';
-        context.fillStyle = css(tint.map(v => v * .6)); // White at full light would outshine the members.
+        context.fillStyle = css(tint.map(v => v * (.6 + (show.lift || 0) * .4))); // White at full light would outshine the members.
+        context.fillRect(0, 0, width, height);
+        context.globalCompositeOperation = 'source-over';
+      }
+      if (wash && bright > .01) {
+        // Coloured light rising from the foot of the screen, behind the members. Under a white
+        // picture it would be plain grey: there it takes the colour of the lamps, or a cool one.
+        const own = Math.min(1, (bright - Math.min(...tint)) / bright * 2), both = ['r', 'g', 'b'].map(k => lamps[0][k] + lamps[1][k]), most = Math.max(...both);
+        const vivid = most > .05 ? (most - Math.min(...both)) / most : 0, hue = [.4, .55, 1].map((cool, k) => vivid > .3 ? both[k] / most : cool);
+        const wall = tint.map((v, k) => (v * own + hue[k] * bright * (1 - own)) * wash);
+        const rise = context.createLinearGradient(0, height, 0, 0);
+        rise.addColorStop(0, css(wall.map(v => v * .62)));
+        rise.addColorStop(.55, css(wall.map(v => v * .3)));
+        rise.addColorStop(1, css(wall.map(v => v * .16)));
+        context.globalCompositeOperation = 'lighter';
+        context.fillStyle = rise;
         context.fillRect(0, 0, width, height);
         context.globalCompositeOperation = 'source-over';
       }
@@ -251,23 +285,34 @@
     return true;
   }
 
-  // One button for each show, beside the music in the video panel.
-  const opener = document.getElementById('bgmOpen'), buttons = new Map();
-  const list = () => { for (const track of window.BGM_LIST || []) {
-    if (!track.show || window.SITE_CONFIG?.concertPack) continue;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'showOpen';
-    button.addEventListener('click', () => {
-      if (window.__biliOn) { window.__toast(L('先停止视频，才能看舞台演出', '動画を止めるとステージを見られます')); return; }
-      if (!window.practiceMusic?.start(track.file)) window.__toast(L('由房主选歌', '曲はホストが選びます'));
-    });
-    buttons.set(button, track);
-    opener?.before(button);
-  } };
-  const label = () => buttons.forEach((track, button) => { button.textContent = L('舞台演出：', 'ステージ：') + track.title; });
-  document.addEventListener('DOMContentLoaded', () => { list(); label(); }); // The songs are listed further down the page.
-  window.addEventListener('langchange', label);
+  // The songs have a page of their own behind the video panel (panels.js), however many there are.
+  const opener = document.getElementById('showOpen'), box = document.getElementById('showList'), buttons = new Map();
+  const list = () => {
+    for (const track of window.BGM_LIST || []) {
+      if (!track.show || window.SITE_CONFIG?.concertPack) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'showItem';
+      button.textContent = track.title;
+      button.addEventListener('click', () => {
+        if (window.__biliOn) { window.__toast(L('先停止视频，才能看舞台演出', '動画を止めるとステージを見られます')); return; }
+        if (window.practiceMusic?.start(track.file)) window.panels?.closeOthers();
+        else window.__toast(L('由房主选歌', '曲はホストが選びます'));
+      });
+      buttons.set(button, track);
+    }
+    box.append(...buttons.keys());
+    opener.hidden = !buttons.size;
+  };
+  function mark(on) {
+    const playing = on ? window.practiceMusic?.show?.file : null;
+    for (const [button, track] of buttons) {
+      if (track.file === playing) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
+    }
+  }
+  opener.addEventListener('click', () => mark(lent));
+  document.addEventListener('DOMContentLoaded', list); // The songs are listed further down the page.
 
   window.stageShow = {
     start(into) { scene = into; },
@@ -282,6 +327,8 @@
     },
     get on() { return lent; },
     get lamps() { return lampsOn ? lamps : null; },
+    // White light that stays on the boards when the lamps go out, in a show that is dark for long.
+    get white() { return (stage?.show.lift || 0) * 2; },
     get sticks() { return sticks; }
   };
 })();

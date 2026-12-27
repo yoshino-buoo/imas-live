@@ -6,13 +6,13 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const L = (zh, ja) => window.__I18N?.lang === 'ja' ? ja : zh;
-  const toggles = {vidPanel:'vidBtn', bgmPanel:'bgmBtn', roomPanel:'roomBtn', panel:'setBtn', avatarPanel:'audienceAvatar'};
+  const toggles = {vidPanel:'vidBtn', bgmPanel:'bgmBtn', showPanel:'showOpen', roomPanel:'roomBtn', panel:'setBtn', avatarPanel:'audienceAvatar'};
   const titles = {
-    vidPanel:['背景视频','背景動画'], bgmPanel:['背景音乐','BGM'], roomPanel:['联机房间','オンラインルーム'],
+    vidPanel:['背景视频','背景動画'], bgmPanel:['背景音乐','BGM'], showPanel:['舞台演出','ステージ'], roomPanel:['联机房间','オンラインルーム'],
     panel:['设置','設定'], avatarPanel:['选择人物','キャラクター']
   };
-  // Music has no button of its own until it plays, and belongs to the video panel.
-  const trigger = id => { const button = $(toggles[id] || 'cPenCol'); return id === 'bgmPanel' && button.hidden ? $('vidBtn') : button; };
+  // Music has no button of its own until it plays, and belongs to the video panel. So do the stage shows.
+  const trigger = id => { const button = $(toggles[id] || 'cPenCol'); return id === 'showPanel' || id === 'bgmPanel' && button.hidden ? $('vidBtn') : button; };
   const isOpen = id => !!$(id)?.classList.contains('open');
   // The toolbar button also resets that panel's own state.
   const close = id => { if (isOpen(id)) $(toggles[id]).click(); };
@@ -50,16 +50,28 @@
   // The colour menu is older than these panels and does not know their buttons.
   for (const button of Object.values(toggles)) $(button).addEventListener('click', () => { if (!closing && isOpen('penColPop')) $('pcClose').click(); });
   window.panels = {decorate, closeOthers};
-  // From the video panel to music and back.
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.className = 'shBack';
-  $('bgmPanel').querySelector('.shHead').prepend(back);
-  const labelBack = () => back.setAttribute('aria-label', L('返回背景视频', '背景動画に戻る'));
+  $('showOpen').addEventListener('click', () => {
+    const open = !isOpen('showPanel');
+    if (open) closeOthers('showPanel');
+    $('showPanel').classList.toggle('open', open);
+    $('showOpen').setAttribute('aria-expanded', open);
+    if (open) $('showPanel').querySelector('.shBack').focus({preventScroll:true});
+  });
+  // The other panels close each other, but do not know this one.
+  for (const id of ['vidBtn', 'bgmBtn', 'roomBtn', 'setBtn', 'hudBtn']) $(id).addEventListener('click', () => { if (!closing) close('showPanel'); });
+  // From the video panel to music or the stage shows, and back.
+  const backs = ['bgmPanel', 'showPanel'].map(id => {
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'shBack';
+    $(id).querySelector('.shHead').prepend(back);
+    back.addEventListener('click', () => $('vidBtn').click());
+    return back;
+  });
+  const labelBack = () => backs.forEach(back => back.setAttribute('aria-label', L('返回背景视频', '背景動画に戻る')));
   labelBack();
   window.addEventListener('langchange', labelBack);
-  back.addEventListener('click', () => $('vidBtn').click());
-  $('bgmOpen').addEventListener('click', () => { $('bgmBtn').click(); back.focus({preventScroll:true}); });
+  $('bgmOpen').addEventListener('click', () => { $('bgmBtn').click(); backs[0].focus({preventScroll:true}); });
 
   const occupied = 'button, a, input, select, textarea, label, summary, dialog, [role="dialog"], [role="listbox"], .sheet, #chatBox, #tut, #hero, #toast, #bgmCd';
   document.addEventListener('pointerdown', event => {
@@ -94,6 +106,7 @@
     panel.style.setProperty('--room', Math.round(above >= USEFUL ? above : innerHeight - GAP - top) + 'px');
   }
   const placeOpen = () => { for (const id of Object.keys(popups)) if (isOpen(id)) place(id); };
+  window.addEventListener('load', placeOpen); // One is open from the start, before the dock is there.
   for (const id of Object.keys(popups)) new MutationObserver(() => {
     if (isOpen(id)) place(id);
     // The tutorial closes panels without telling their buttons.
@@ -116,7 +129,7 @@
       motion.onfinish = motion.oncancel = () => { motion = null; last = panel.offsetHeight; };
     }).observe(panel);
   }
-  for (const id of ['vidPanel', 'bgmPanel', 'roomPanel']) glide($(id));
+  for (const id of ['vidPanel', 'bgmPanel', 'showPanel', 'roomPanel']) glide($(id));
   window.panels.glide = glide;
 
   const viewport = window.visualViewport;

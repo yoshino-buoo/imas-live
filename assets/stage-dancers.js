@@ -5,6 +5,7 @@
   const T = window.THREE;
   const MOUTHS = 14; // The first shapes of a face move the mouth, the others eyes and brows.
   const STEP = 1 / 60;
+  const CHANGE = .3; // Seconds to go over to another part of the dance.
 
   // ---- Small sums on plain numbers, as [x, y, z, w] and [x, y, z] ------------
   const mul = (a, b, o) => {
@@ -39,7 +40,9 @@
     return norm([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0], 1 + d]);
   };
 
-  // ---- Look: painted colours in two flat tones, as the audience avatars -------
+  // ---- Look: painted colours in two tones, lit as the game lights its members ----
+  // Each member has a light of their own, which the script colours, and a thin line of another
+  // light along the edges. The lamps and the screen do not reach them.
   const VERTEX = `
     #include <common>
     #include <skinning_pars_vertex>
@@ -47,8 +50,14 @@
     #ifdef LINE
       uniform float width;
     #endif
+    #ifdef SHEEN
+      attribute vec2 uv2;varying vec2 at2;
+    #endif
     void main(){
       at=uv;
+      #ifdef SHEEN
+        at2=uv2;
+      #endif
       #include <beginnormal_vertex>
       #include <skinbase_vertex>
       #include <skinnormal_vertex>
@@ -67,7 +76,17 @@
     }`;
   const FRAGMENT = `
     varying vec2 at;varying vec3 side,seen;varying float high;
-    uniform sampler2D map;uniform vec3 shadeColour,light,glowA,glowB,back,front;uniform float deck;
+    uniform sampler2D map;uniform vec3 shadeColour,light,rim,front;
+    #ifdef SHEEN
+      varying vec2 at2;uniform sampler2D sheen;uniform vec4 sheenWay;uniform vec3 crown;
+    #endif
+    #ifdef SHINE
+      uniform sampler2D around;uniform float shine;
+    #endif
+    #ifdef LINE
+      uniform vec3 ink;
+    #endif
+    const vec3 LIGHT=vec3(.268,.358,.894); // From beside the eye, wherever that is.
     void main(){
       // The view from the stage is in their midst. An arm right before the lens is left out.
       if(dot(seen,seen)<.3)discard;
@@ -75,37 +94,51 @@
       #ifdef CUT
         if(paint.a<.5)discard;
       #endif
-      vec3 n=normalize(side);
+      vec3 n=normalize(side),eye=normalize(-seen);
       #ifdef DOUBLE
         if(!gl_FrontFacing)n=-n;
       #endif
       #ifdef FACE
         // One plane that turns with the head: a drawn nose has no shade line of its own.
         vec3 plain=normalize(mix(n,normalize(mat3(viewMatrix)*front),.86));
-        float facing=dot(plain,vec3(.268,.358,.894));
+        float facing=dot(plain,LIGHT);
       #else
-        float facing=dot(n,vec3(.268,.358,.894));
+        float facing=dot(n,LIGHT);
       #endif
       vec3 base=paint.rgb;
-      #ifndef EYE
-        base*=mix(shadeColour,vec3(1.),smoothstep(EDGE,EDGE+SOFT,facing));
+      #ifdef SHEEN
+        // The bright band in the hair slips a little as the head nods.
+        vec4 band=texture2D(sheen,at2+sheenWay.yz-vec2(0.,dot(eye,normalize(mat3(viewMatrix)*crown))*sheenWay.w));
+        base=mix(base,band.rgb,band.a*clamp(n.z*n.z*n.z+sheenWay.x,0.,1.));
       #endif
-      // Brightest from the chest up, as under a real rig; the feet are nearer the dark floor.
-      vec3 colour=base*light*(.72+.28*smoothstep(0.,1.15,high-deck));
-      // The hue of the lamps lies over everything they reach.
-      vec3 both=glowA+glowB;float most=max(max(both.r,both.g),max(both.b,.001));
-      colour*=mix(vec3(1.),.55+.45*both/most,min(1.,most)*(.3+.12*n.y));
-      // The lamps and the screen are behind the members, one lamp colour on each side.
-      float edge=1.-abs(dot(n,normalize(seen)));
-      edge*=edge;
-      #ifdef FACE
-        edge*=.4; // No bright line along the nose either.
-        n=plain;
+      #ifdef EYE
+        vec3 colour=base*light;
+      #else
+        base=max(base-.04,0.);
+        vec3 colour=base*mix(shadeColour,vec3(1.),smoothstep(EDGE,EDGE+SOFT,facing))*light;
+        float edge=1.-abs(dot(n,eye));
+        edge*=edge*edge*edge*edge*clamp((dot(n,LIGHT)-.25)*2.,0.,1.);
+        #ifdef FACE
+          edge*=.4; // No bright line along the nose either.
+        #endif
+        colour+=rim*edge;
       #endif
-      vec3 lamps=glowA*max(0.,-n.x+.25)+glowB*max(0.,n.x+.25);
-      colour+=(lamps*.62+back*.5)*edge*(.25+.75*base);
+      #if defined(SHINE)||defined(GLOW)
+        #ifdef CUT
+          float part=1.;
+        #else
+          float part=clamp(paint.a*2.-1.,0.,1.);
+        #endif
+      #endif
+      #ifdef SHINE
+        vec3 way=reflect(-eye,n)*mat3(viewMatrix);
+        colour+=texture2D(around,vec2(atan(way.x,way.z)*.15915+.5,asin(clamp(way.y,-1.,1.))*.31831+.5)).rgb*part*shine*min(1.,max(light.r,max(light.g,light.b)));
+      #endif
+      #ifdef GLOW
+        colour=mix(colour,base,step(.5,part));
+      #endif
       #ifdef LINE
-        colour=paint.rgb*vec3(.5,.41,.39)*light;
+        colour=ink*light;
       #endif
       gl_FragColor=vec4(min(colour,vec3(1.)),1.);
     }`;
@@ -134,7 +167,7 @@
   const ON_DECK = 'if(spot.z>-1.52||spot.z<-7.4||abs(spot.x)>6.1)discard;';
   const IMAGE = `
     varying vec2 at;varying vec3 spot;varying float high;
-    uniform sampler2D map;uniform vec3 light,glowA,glowB;uniform float strength;
+    uniform sampler2D map;uniform vec3 light;uniform float strength;
     void main(){
       ${ON_DECK}
       vec4 paint=texture2D(map,at);
@@ -142,13 +175,14 @@
         if(paint.a<.5)discard;
       #endif
       // Boards, not glass: the picture is clear at the feet and gone at the shoulders.
-      gl_FragColor=vec4(paint.rgb*(light*.8+(glowA+glowB)*.12)*strength*exp(-high*1.9),1.);
+      gl_FragColor=vec4(paint.rgb*light*strength*exp(-high*1.9),1.);
     }`;
 
   class Dancer {
-    constructor(about, buffer, picture, dance, root) {
+    constructor(about, buffer, picture, dance, parts, root) {
       this.about = about;
       this.dance = dance;
+      this.parts = parts.map(entry => entry.slice()); // [from second, how far ahead in the dance]
       const bones = about.bones, n = bones.length, names = new Map(bones.map((bone, i) => [bone[0], i]));
       this.names = names;
       this.parent = bones.map(bone => bone[1]);
@@ -198,7 +232,7 @@
       this.sprung = new Map(this.springs.map(s => [s.i, s]));
 
       // Meshes. Everything is placed in world space by the bones alone.
-      this.uniforms = {light:{value:new T.Vector3(1, 1, 1)}, glowA:{value:new T.Vector3()}, glowB:{value:new T.Vector3()}, back:{value:new T.Vector3()}, front:{value:new T.Vector3(0, 0, 1)}, width:{value:.0015},
+      this.uniforms = {light:{value:new T.Vector3(1, 1, 1)}, rim:{value:new T.Vector3()}, front:{value:new T.Vector3(0, 0, 1)}, crown:{value:new T.Vector3(0, 1, 0)}, width:{value:.0015},
         deck:{value:1}, eye:{value:new T.Vector3(0, 9, 0)}, strength:{value:.3}};
       this.floor = [];
       this.meshes = [];
@@ -209,6 +243,7 @@
         set('position', mesh.face ? read(mesh.position, Float32Array).slice() : read(mesh.position, Float32Array), 3);
         set('normal', read(mesh.normal, Float32Array), 3);
         set('uv', read(mesh.uv, Float32Array), 2);
+        if (mesh.uv2) set('uv2', read(mesh.uv2, Float32Array), 2);
         set('skinIndex', read(mesh.joints, Uint16Array), 4);
         set('skinWeight', read(mesh.weights, Float32Array), 4);
         const index = new Uint16Array(mesh.parts.reduce((sum, p) => sum + p.index[1], 0));
@@ -217,14 +252,20 @@
         g.setIndex(new T.BufferAttribute(index, 1));
         const material = (p, line) => {
           if (line && !p.line) return new T.MeshBasicMaterial({visible:false});
-          const defines = {EDGE:p.kind === 'cloth' ? '.36' : p.kind === 'hair' ? '.27' : p.kind === 'face' ? '.08' : '.26', SOFT:p.kind === 'face' ? '.4' : '.075'};
+          const defines = {EDGE:p.kind === 'face' ? '.08' : '.25', SOFT:p.kind === 'face' ? '.4' : '.2'};
           if (p.kind === 'face') defines.FACE = 1;
           if (p.cut) defines.CUT = 1;
           if (p.double) defines.DOUBLE = 1;
           if (p.kind === 'eye') defines.EYE = 1;
-          if (line) defines.LINE = 1;
+          const own = {map:{value:picture(p.map)}, shadeColour:{value:new T.Vector3(...p.shade)}};
+          if (line) { defines.LINE = 1; own.ink = {value:new T.Vector3(...(p.line === true ? [.353, .235, .118] : p.line))}; }
+          else {
+            if (p.glow) defines.GLOW = 1;
+            if (p.shine) { defines.SHINE = 1; own.around = {value:picture(p.shine[0])}; own.shine = {value:p.shine[1]}; }
+            if (p.sheen && mesh.uv2) { defines.SHEEN = 1; own.sheen = {value:picture(p.sheen[0])}; own.sheenWay = {value:new T.Vector4(...p.sheen.slice(1))}; }
+          }
           return new T.ShaderMaterial({vertexShader:VERTEX, fragmentShader:FRAGMENT, defines, skinning:true, side:line ? T.BackSide : p.double ? T.DoubleSide : T.FrontSide,
-            uniforms:{...this.uniforms, map:{value:picture(p.map)}, shadeColour:{value:new T.Vector3(...p.shade)}}});
+            uniforms:{...this.uniforms, ...own}});
         };
         for (const line of [false, true]) {
           if (line && !mesh.parts.some(p => p.line)) continue;
@@ -265,6 +306,80 @@
       this.hip = names.get('BASE');
       this.head = names.get('ATAMA');
       this.time = null;
+      this.legs = new Set(); // From the root down to both feet.
+      for (const foot of this.ankles) for (let i = foot; i >= 0; i = this.parent[i]) this.legs.add(i);
+      this.legOrder = this.order.filter(i => this.legs.has(i));
+      this.holds = [];
+      this.join();
+    }
+
+    // Two parts are danced at different places, which the game hides behind a cut. Going over
+    // from one to the other would push a member sideways on both feet. So the new part starts
+    // where the feet are, and the difference goes away later, a little with every step.
+    join() {
+      const {parts} = this, still = [0, 0, 0, 0];
+      const floor = Math.min(...this.ankles.map(i => this.rests[i].p[1])) * this.scale;
+      const stands = f => Math.exp(-Math.max(0, f[1] - floor) * 25); // The foot that stands counts, not the one in the air.
+      for (let i = 1; i < parts.length; i++) {
+        // Try every moment within a fifth of a second, and take the one where the feet slip least.
+        const planned = parts[i][0], next = parts[i + 1]?.[0] ?? Infinity;
+        let best = null;
+        for (let k = -6; k <= 6; k++) {
+          const time = planned + k / 30;
+          if (k && (time < parts[i - 1][0] + CHANGE * 1.5 || time > next - CHANGE * 1.5)) continue;
+          const old = this.stand(time, still, i - 1), now = this.stand(time, still, i), weight = old.map((f, n) => stands(f) * stands(now[n]) + 1e-6);
+          const from = [0, 2].map(c => old.reduce((sum, f, n) => sum + (f[c] - now[n][c]) * weight[n], 0) / (weight[0] + weight[1]));
+          parts[i][0] = time;
+          this.holds[i] = {from};
+          let lost = Math.abs(k) * .003, before = null;
+          for (let t = -CHANGE / 2; t <= CHANGE / 2 + .001; t += CHANGE / 8) {
+            const feet = this.stand(time + t, still);
+            if (before) {
+              const way = feet.map((f, n) => Math.hypot(f[0] - before[n][0], f[2] - before[n][2]));
+              lost += Math.min(...way) + .4 * Math.max(...way.map((v, n) => v * stands(feet[n])));
+            }
+            before = feet;
+          }
+          if (!best || lost < best.lost) best = {lost, time, from};
+        }
+        parts[i][0] = best.time;
+        const {time, from} = best, end = Math.min(parts[i + 1]?.[0] ?? Infinity, this.dance.frames / this.dance.fps - parts[i][1]);
+        this.holds[i] = {from, gone:null};
+        this.holds[i].gone = this.steps(time + CHANGE / 2, end - CHANGE / 2, Math.hypot(...from), false, i);
+      }
+    }
+
+    // How far a part is still away from its own place.
+    away(i, time) {
+      const hold = this.holds[i];
+      return hold ? hold.from.map(v => v * (1 - (hold.gone?.(time) || 0))) : [0, 0];
+    }
+
+    // Moving somebody on by that many metres without gliding: only in moments when neither foot
+    // stands still, and slower than the slower foot. As a share of the way over the time,
+    // from the beginning of the stretch, or so that it is done by its end (back).
+    steps(from, to, metres, back, only) {
+      const rate = 1 / this.dance.fps, count = Math.floor((to - from) / rate), sum = [0], still = [0, 0, 0, 0];
+      if (count < 1 || metres < .005) return time => time > from ? 1 : 0;
+      let before = null;
+      for (let k = 0; k <= count && sum[sum.length - 1] < metres; k++) {
+        const feet = this.stand(back ? to - k * rate : from + k * rate, still, only);
+        if (before) sum.push(sum[sum.length - 1] + .6 * Math.min(...feet.map((f, i) => Math.hypot(f[0] - before[i][0], f[2] - before[i][2]))));
+        before = feet;
+      }
+      // Whoever has to arrive may need larger steps. Without a goal the rest waits.
+      const whole = back ? sum[sum.length - 1] || 1 : metres;
+      return time => {
+        const at = Math.max(0, Math.min(sum.length - 1, (back ? to - time : time - from) / rate)), k = Math.min(sum.length - 2, Math.floor(at));
+        const part = Math.min(1, (sum[k] + (sum[k + 1] - sum[k]) * (at - k)) / whole);
+        return back ? 1 - part : part;
+      };
+    }
+
+    // Where the feet are, without clothes and hair.
+    stand(time, stand, only) {
+      this.pose(time, null, stand, only);
+      return this.feet;
     }
 
     // Where every bone is, from the turns at the joints.
@@ -285,48 +400,55 @@
         this.joints[i].matrixWorld.compose(p.fromArray(this.place[i]).multiplyScalar(scale), q.fromArray(this.turn[i]), s);
     }
 
-    // stand: [x, y, z, turn] on the stage.
-    pose(time, dt, stand) {
-      const {dance, local, rest, shift} = this, at = Math.max(0, Math.min(dance.frames - 1.001, time * dance.fps)), f = Math.floor(at), u = at - f;
-      const size = dance.bones.length * 4, a = f * size, b = a + size, turns = dance.turns;
+    // stand: [x, y, z, turn] on the stage. only: that part of the dance alone. dt: null for the bones only.
+    pose(time, dt, stand, only) {
+      const {dance, local, rest, shift, parts} = this, size = dance.bones.length * 4, turns = dance.turns;
+      // Members take different parts of the dance, and change over while the game cuts to
+      // another camera. Nothing hides that here: go over from one pose to the other.
+      let now = parts.length - 1;
+      while (now > 0 && time < parts[now][0] - CHANGE / 2) now--;
+      if (only != null) now = only;
+      const frame = ahead => { const at = Math.max(0, Math.min(dance.frames - 1.001, (time + ahead) * dance.fps)), f = Math.floor(at); return [f, at - f]; };
+      const [f, u] = frame(parts[now][1]), mix = now && only == null ? Math.min(1, (time - parts[now][0]) / CHANGE + .5) : 1, old = mix < 1 && frame(parts[now - 1][1]);
+      const share = mix * mix * (3 - 2 * mix), before = [0, 0, 0, 0];
+      const read = (q, k, [f, u]) => {
+        const a = f * size + k * 4, b = a + size;
+        for (let c = 0; c < 4; c++) q[c] = turns[a + c] * (1 - u) + turns[b + c] * u;
+        return norm(q);
+      };
       this.driven.forEach((i, k) => {
-        if (i == null) return;
-        const q = local[i];
-        for (let c = 0; c < 4; c++) q[c] = turns[a + k * 4 + c] * (1 - u) + turns[b + k * 4 + c] * u;
+        if (i == null || (dt === null && !this.legs.has(i))) return;
+        const q = read(local[i], k, [f, u]);
+        if (!old) return;
+        read(before, k, old);
+        const sign = q[0] * before[0] + q[1] * before[1] + q[2] * before[2] + q[3] * before[3] < 0 ? -1 : 1;
+        for (let c = 0; c < 4; c++) q[c] = q[c] * share + before[c] * (1 - share) * sign;
         norm(q);
       });
-      const m = k => dance.moves[f * 7 + k] * (1 - u) + dance.moves[(f + 1) * 7 + k] * u;
+      const step7 = (k, [f, u]) => dance.moves[f * 7 + k] * (1 - u) + dance.moves[(f + 1) * 7 + k] * u;
+      const m = k => old ? step7(k, [f, u]) * share + step7(k, old) * (1 - share) : step7(k, [f, u]);
       shift[this.hip] = [m(4), m(5), m(6)];
-      this.assist();
+      if (dt !== null) this.assist();
 
       // The whole figure: steps in the dance are taken from the place on the stage.
-      const turned = about(1, stand[3]), step = rot(turned, [m(0), m(1), m(2)], [0, 0, 0]), way = mul(turned, about(1, m(3)), [0, 0, 0, 1]);
+      const here = this.away(now, time), aside = old ? this.away(now - 1, time).map((v, k) => v * (1 - share) + here[k] * share) : here;
+      const turned = about(1, stand[3]), step = rot(turned, [m(0) + aside[0], m(1), m(2) + aside[1]], [0, 0, 0]), way = mul(turned, about(1, m(3)), [0, 0, 0, 1]);
       const top = this.order[0], s = this.scale;
       const base = this.base ||= {q:rest[top].slice(), p:this.offset[top].slice()};
       local[top] = mul(way, base.q, [0, 0, 0, 1]);
       shift[top] = [(stand[0] + step[0]) / s + base.p[0], stand[1] / s + step[1] + base.p[1], (stand[2] + step[2]) / s + base.p[2]];
-      this.solve();
+      this.solve(dt === null && this.legOrder);
+      if (dt === null) { this.feet = this.ankles.map(i => this.place[i].map(v => v * s)); return; }
       this.panels();
       this.swing(dt, this.time == null || Math.abs(time - this.time) > .4);
       this.time = time;
       this.write(s);
-      this.uniforms.front.value.set(...rot(mul(this.turn[this.head], inv(this.rests[this.head].q), [0, 0, 0, 1]), [0, 0, 1], [0, 0, 0]));
+      const nod = mul(this.turn[this.head], inv(this.rests[this.head].q), [0, 0, 0, 1]);
+      this.uniforms.front.value.set(...rot(nod, [0, 0, 1], [0, 0, 0]));
+      this.uniforms.crown.value.set(...rot(nod, [0, 1, 0], [0, 0, 0]));
       this.spot = [stand[0] + step[0], stand[2] + step[2]];
       this.middle = [this.place[this.hip][0] * s, this.place[this.hip][1] * s - stand[1], this.place[this.hip][2] * s];
       this.feet = this.ankles.map(i => this.place[i].map(v => v * s));
-    }
-
-    // How fast the feet move in every frame of a stretch of the dance.
-    pace(from, to) {
-      const count = Math.max(2, Math.round((to - from) * this.dance.fps)), pace = [];
-      for (let k = 0, before; k <= count; k++) {
-        this.pose(from + (to - from) * k / count, 0, [0, 0, 0, 0]);
-        const now = this.feet;
-        if (before) pace.push(.004 + now.reduce((sum, foot, i) => sum + Math.hypot(foot[0] - before[i][0], foot[1] - before[i][1], foot[2] - before[i][2]), 0));
-        before = now;
-      }
-      this.time = null;
-      return pace;
     }
 
     assist() {
@@ -381,6 +503,16 @@
       this.solve(this.below ||= this.order.filter(i => { for (let k = i; k >= 0; k = this.parent[k]) if (list.some(f => f.i === k)) return true; return false; }));
     }
 
+    // The leg beside a strip of a coat, and which way is outwards there.
+    outer(s) {
+      if (s.leg === undefined) {
+        const {p} = this.rests[s.i], hip = this.rests[this.hip].p, [l, r] = this.thighs;
+        s.out = norm([p[0] - hip[0], 0, p[2] - hip[2]]);
+        s.leg = Math.abs(s.out[0]) < .2 ? null : this.rests[l].p[0] * p[0] > 0 ? l : r;
+      }
+      return s.leg;
+    }
+
     // Skirt, chain and hair: every strand trails behind, is drawn back to its shape, and
     // rests on the legs or the head.
     swing(dt, reset) {
@@ -395,6 +527,8 @@
         balls.push([shape, {centre, way, half:shape.length / 2}]);
       }
       const where = new Map(balls);
+      // A coat over bare legs: each strip stays on its own outer side of the leg next to it.
+      const hip = this.parent[this.thighs[0]], coat = !this.sheet && hip != null && mul(this.turn[hip], inv(this.rests[hip].q), [0, 0, 0, 1]);
       do {
         for (const i of this.looseOrder) {
           const p = this.parent[i], home = mul(this.turn[p], this.rest[i], [0, 0, 0, 1]), start = this.place[i], arm = rot(this.turn[p], this.shift[i], [0, 0, 0]);
@@ -423,6 +557,16 @@
                 const spot = share === 1 ? tip : start.map((v, k) => v + (tip[k] - v) * share);
                 const t = half ? Math.max(-half, Math.min(half, (spot[0] - centre[0]) * along[0] + (spot[1] - centre[1]) * along[1] + (spot[2] - centre[2]) * along[2])) : 0;
                 const away = spot.map((v, k) => v - centre[k] - along[k] * t), far = Math.hypot(...away), need = hit.radius + s.radius * thick;
+                if (coat && s.skirt && this.outer(s) === hit.i) {
+                  const out = rot(coat, s.out, [0, 0, 0]), lean = out[0] * along[0] + out[1] * along[1] + out[2] * along[2];
+                  const flat = out.map((v, k) => v - along[k] * lean), size = Math.hypot(...flat);
+                  if (size > .4) {
+                    const depth = (away[0] * flat[0] + away[1] * flat[1] + away[2] * flat[2]) / size, wide = Math.sqrt(Math.max(0, far * far - depth * depth));
+                    const lack = wide < need ? Math.sqrt(need * need - wide * wide) - depth : 0;
+                    if (lack > 0) tip = tip.map((v, k) => v + flat[k] / size * lack / share);
+                    continue;
+                  }
+                }
                 if (far < need && far > 1e-5) tip = tip.map((v, k) => v + away[k] / far * (need - far) / share);
               }
             }
@@ -503,8 +647,8 @@
     };
     const [data, ...members] = await Promise.all([get('dance.bin').then(r => r.arrayBuffer()), ...show.cast.map(id =>
       Promise.all([get(id + '.json').then(r => r.json()), get(id + '.bin').then(r => r.arrayBuffer())]))]);
-    const {frames, bones, fps} = show.dance, dance = {frames, bones, fps, moves:new Float32Array(data, 0, frames * 7), turns:new Int16Array(data, frames * 28)};
-    const dancers = members.map(([about, buffer]) => new Dancer(about, buffer, picture, dance, root));
+    const {frames, bones, fps} = show.dance, dance = {frames, bones, fps, moves:new Float32Array(data, 0, frames * 7), turns:new Int16Array(data, frames * 28, frames * bones.length * 4)};
+    const dancers = members.map(([about, buffer], i) => new Dancer(about, buffer, picture, dance, show.parts?.[i] || [[0, 0]], root));
     const dispose = () => { dancers.forEach(d => d.dispose()); pictures.forEach(map => map.dispose()); };
     try { await Promise.all(waiting); } catch (error) { dispose(); throw error; }
     if (signal?.aborted) { dispose(); throw new DOMException('Aborted', 'AbortError'); }
