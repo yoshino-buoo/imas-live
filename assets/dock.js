@@ -263,7 +263,7 @@
   // ---- Everything else ------------------------------------------------------
   // Circle buttons change with the room and answer to long presses, so the real
   // ones are shown, like the jump button with its swipes.
-  const circles = ['wotageiCircle', 'wotageiDissolve', 'wotageiWall'].map($).filter(Boolean);
+  const circles = ['wotageiCircle', 'wotageiFollow', 'wotageiDissolve', 'wotageiWall'].map($).filter(Boolean);
   const circleBox = make('div', 'dkGrid');
   circleBox.append(...circles);
   // One press of the state button moves on by one: nothing, penlight, UO.

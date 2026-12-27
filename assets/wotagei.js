@@ -193,6 +193,7 @@ function start(id) {
 
 function advance(now) {
   if (!active || now <= lastUpdate) return;
+  if (active.led && active.category !== 'call') return; // followLeader keeps it on the leader's clock.
   if (active.category === 'call') {
     if (active.releasedAfter == null || now - active.pressedAt < active.releasedAfter + active.returnMs) return;
     elapsedBeats = 0;
@@ -632,6 +633,7 @@ function callPose(motion, elapsed, releasedAfter, tempo, x, elevation, z) {
 }
 
 function pose(now, x, elevation, z) {
+  followLeader(now);
   advance(now);
   if (active?.category === 'call') {
     return callPose(active, Math.max(0, now - active.pressedAt), active.releasedAfter, active.bpm, x, elevation, z);
@@ -678,6 +680,11 @@ function releaseTechnique(id) {
 }
 
 function triggerTechnique(id) {
+  // One's own press comes before the leader's technique, at once.
+  if (active?.led && !Object.hasOwn(CALL_POSES, id) && (!poses || Object.hasOwn(poses, id))) {
+    interruptTechnique(id);
+    return true;
+  }
   if (Object.hasOwn(CALL_POSES, id)) {
     if (!pressTechnique(id)) return false;
     const pressed = active;
@@ -718,7 +725,7 @@ actions.addEventListener('click', event => {
 });
 
 function releaseCallOnBlur() {
-  if (active?.category === 'call') releaseTechnique(active.id);
+  if (active?.category === 'call' && !active.led) releaseTechnique(active.id);
 }
 window.addEventListener('blur', releaseCallOnBlur);
 document.addEventListener('visibilitychange', () => {
@@ -726,6 +733,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function stopTechnique() {
+  if (active?.led) passed = circleMotion()?.at; // Sit this one out and join in with the next.
   const had = !!(active || queued || requested);
   active = undefined;
   queued = undefined;
@@ -808,8 +816,8 @@ function publishMotion(phaseTime = performance.now()) {
   const call = active?.category === 'call' ? active : null;
   localMotion = { at: motionVersion = Math.max(motionVersion + 1, now),
     id: active?.id || null,
-    start: now - (call ? Math.max(0, phaseTime - call.pressedAt) : elapsedBeats * 60_000 / bpm),
-    bpm: call?.bpm ?? bpm,
+    start: now - (call ? Math.max(0, phaseTime - call.pressedAt) : elapsedBeats * 60_000 / (active?.led ?? bpm)),
+    bpm: call?.bpm ?? active?.led ?? bpm,
     ...(call?.releasedAfter != null ? { releasedAfter: call.releasedAfter } : {}),
     next: active ? queued : undefined,
     circleId: roomRound?.owner === selfPid() ? roomRound.id : undefined };
@@ -894,9 +902,69 @@ function peerPose(pid, x, elevation, z) {
 // non-members keep their normal seat.
 // ---------------------------------------------------------------------------
 const circleEnabled = true;
+// ---- Following the leader ------------------------------------------------
+// A member of somebody else's circle can let the leader choose: the same technique, on
+// the leader's own clock and tempo, so both strike together however long it lasts.
+const FOLLOW_KEY = 'imas.circle-follow.v1';
+let follow = false;
+try { follow = localStorage.getItem(FOLLOW_KEY) === '1'; } catch {}
+let seen, passed; // The leader's last transition taken over, and the one left out.
+
+const canFollow = () => !!(window.__inRoom?.() && session.active && roomRound?.id && roomRound.owner !== selfPid() && session.members.has(selfPid()));
+
+function followLeader(now) {
+  const motion = follow && canFollow() && !roomRound.walking?.includes(selfPid()) ? circleMotion() : null;
+  if (active && !active.led) { seen = undefined; return; } // Come back to the leader when this is over.
+  if (!motion || motion.at === passed) {
+    if (active?.led && !motion) endFollowed();
+    return;
+  }
+  if (motion.id && !poses && !Object.hasOwn(CALL_POSES, motion.id)) { ensurePoses(); return; }
+  const playing = motionFrame(motion, Date.now());
+  if (!playing) {
+    if (active?.led) endFollowed();
+    return;
+  }
+  const id = playing.motion === (CALL_POSES[motion.id] ?? poses?.[motion.id]) ? motion.id : motion.next;
+  const call = playing.motion.category === 'call';
+  if (motion.at !== seen || active?.id !== id) {
+    seen = motion.at;
+    requested = undefined;
+    queued = id === motion.id ? motion.next : undefined;
+    active = { id, ...playing.motion, led: motion.bpm };
+    if (call) Object.assign(active, { pressedAt: now - playing.elapsed, bpm: motion.bpm, releasedAfter: motion.releasedAfter });
+    elapsedBeats = call ? 0 : playing.elapsed;
+    lastUpdate = now;
+    publishMotion(now);
+    updateActions();
+  } else if (!call) {
+    elapsedBeats = playing.elapsed;
+    lastUpdate = now;
+  }
+}
+
+function endFollowed() {
+  active = queued = undefined;
+  elapsedBeats = 0;
+  publishMotion();
+  updateActions();
+}
+
+function toggleFollow() {
+  follow = !follow;
+  passed = seen = undefined;
+  try { localStorage.setItem(FOLLOW_KEY, follow ? '1' : '0'); } catch {}
+  if (!follow && active?.led) endFollowed();
+  circleLabel();
+  const ja = japanese();
+  window.__toast?.(follow ? (ja ? 'リーダーと同じ技を同じ拍で打ちます' : '已跟随圈主：圈主打什么，你就在同一拍打什么')
+    : (ja ? '自分で技を選びます' : '已取消跟随，动作由自己选'));
+}
+
 const circleButton = circleEnabled ? document.createElement('button') : null;
 const dissolveButton = circleEnabled ? document.createElement('button') : null;
 const wallButton = circleEnabled ? document.createElement('button') : null;
+const followButton = circleEnabled ? document.createElement('button') : null;
 if (circleButton) {
   circleButton.id = 'wotageiCircle';
   circleButton.type = 'button';
@@ -917,6 +985,11 @@ if (circleButton) {
   wallButton.hidden = true;
   wallButton.addEventListener('click', toggleDeathwall);
   dissolveButton.insertAdjacentElement('afterend', wallButton);
+  followButton.type = 'button';
+  followButton.id = 'wotageiFollow';
+  followButton.hidden = true;
+  followButton.addEventListener('click', toggleFollow);
+  wallButton.insertAdjacentElement('afterend', followButton);
 }
 
 const NEUTRAL_POSE = [
@@ -1111,7 +1184,7 @@ circleCss.textContent = [
   '#wotageiDissolve[hidden]{display:none}',
   '#wotageiWall[hidden]{display:none}',
   '#wotageiWall:disabled{opacity:.45;cursor:not-allowed}',
-  '#wotageiCircle[aria-pressed="true"]{border-color:#e22b30;color:#e22b30;box-shadow:inset 0 -2px #e22b30}',
+  '#wotageiCircle[aria-pressed="true"],#wotageiFollow[aria-pressed="true"]{border-color:#e22b30;color:#e22b30;box-shadow:inset 0 -2px #e22b30}',
   '#circleInvite{position:fixed;left:50%;top:80px;transform:translateX(-50%);z-index:80;display:none;',
   'background:rgba(14,10,26,.96);border:1px solid #e22b30;border-radius:12px;padding:12px 16px;',
   'color:#eef6ff;font-size:13px;box-shadow:0 10px 30px #0009;text-align:center}',
@@ -1632,6 +1705,10 @@ function circleLabel() {
     wallStart: ja ? 'デスウォール' : '死墙',
   }[op] ?? (phase === 'scattering' ? (ja ? '散開中' : '散开中') : (ja ? 'デスウォール' : '死墙'));
   wallButton.title = wallButton.textContent;
+  followButton.hidden = !canFollow();
+  followButton.textContent = ja ? 'リーダーに合わせる' : '跟随圈主';
+  followButton.title = ja ? 'リーダーと同じ技を同じ拍で打つ' : '圈主打什么技，你就在同一拍打什么';
+  followButton.setAttribute('aria-pressed', String(follow));
   circleButton.textContent = label;
   circleButton.setAttribute('aria-pressed', String(member));
   circleButton.title = !session.active

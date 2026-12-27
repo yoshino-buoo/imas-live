@@ -1500,6 +1500,8 @@ const sceneActions = [
     targetId: 'wotageiCircle', press: () => callAction('wotageiCircle') },
   { id: 'leave-circle', category: 'room', zh: '退圈', ja: 'サークルから退出',
     press: () => window.mygoWotagei?.activateCircleButton?.(true) },
+  { id: 'follow-circle', category: 'room', zh: '跟随圈主', ja: 'リーダーに合わせる', targetId: 'wotageiFollow',
+    press: () => callAction('wotageiFollow') },
   { id: 'dissolve-circle', category: 'room', zh: '散圈', ja: 'サークルを解散', targetId: 'wotageiDissolve',
     press: () => callAction('wotageiDissolve') },
   { id: 'deathwall', category: 'room', zh: '死墙', ja: 'デスウォール', targetId: 'wotageiWall',
