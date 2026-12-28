@@ -9,14 +9,19 @@ reads the bundles: use files you already have, and keep the result to yourself.
 """
 
 import argparse
+import importlib.util
 import json
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
 import UnityPy
 from PIL import Image
 from UnityPy.helpers.MeshHelper import MeshHandler
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fan_cloth  # noqa: E402
 
 BONES = {"BASE": "Hips", "MUNE1": "Spine1", "MUNE2": "Spine2", "KUBI": "Neck", "ATAMA": "Head"}
 for s, side in (("L", "Left"), ("R", "Right")):
@@ -35,6 +40,13 @@ HELPER = re.compile(r".+__(?:slerp_(\w+?)__i(\d+)_x\d+|rot_(\w+?)__z(\d+))")
 HEM = (.03, .07, .06)  # Metres above and below the hip joint, and across, over which that happens.
 
 
+def script(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), Path(__file__).with_name(name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class Bundle:
     def __init__(self, path):
         self.objects = list(UnityPy.load(str(path)).objects)
@@ -50,6 +62,7 @@ class Bundle:
                 "t": [p.x, p.y, p.z], "r": [r.x, r.y, r.z, r.w], "s": [s.x, s.y, s.z]}
         # The body also holds a second, unused control rig with other names.
         self.by_name = {name: key for key, name in self.names.items() if name in BONES}
+        self.swinging = set()  # The bones that springs move, see springs().
 
     def renderers(self):
         for o in self.objects:
@@ -73,6 +86,78 @@ def hangs(bundle, key):
             return False
         key = bundle.transforms[key]["parent"]
     return bool(key)
+
+
+def swings(bundle, key):
+    while key:
+        if bundle.names[key] in bundle.swinging:
+            return True
+        key = bundle.transforms[key]["parent"]
+    return False
+
+
+# Fringes, tufts and small things sway too little to be worth a bone here.
+STILL = re.compile("OPAI|hair_(mae|aho)|headphone|bracelet")
+
+
+def clear(point, body, bundle):
+    """How far a point lies outside a body, with everything in the T pose."""
+    key = next(key for key, name in bundle.names.items() if name == body["bone"])
+    reach = np.zeros(3)
+    reach[body["axis"]] = body["length"] / 2
+    middle = np.array([-body["offset"][0], *body["offset"][1:]])
+    a, b = ((world(bundle, key) @ [*(middle + sign * reach), 1])[:3] for sign in (-1, 1))
+    line = b - a
+    near = a + line * np.clip((point - a) @ line / max(line @ line, 1e-9), 0, 1)
+    return np.linalg.norm(point - near) - body["radius"]
+
+
+def springs(*bundles):
+    """All loose cloth and hair with the game's own numbers, for fan_cloth.py."""
+    shapes, found, place, names = {}, [], {}, {}
+    for bundle in bundles:
+        for o in bundle.objects:
+            if o.type.name != "TextAsset":
+                continue
+            bodies, bones = script("export-mltd-show").sway(o.read().m_Script)
+            shapes.update({body["key"]: body for body in bodies})
+            found += [(bundle, bone) for bone in bones if not STILL.search(bone["bone"])]
+    after, bones, bodies = {}, [], []
+    for bundle in bundles:
+        for key, node in bundle.transforms.items():
+            after.setdefault((bundle, node["parent"]), []).append(key)
+    trunk = [key for key, body in shapes.items() if body["bone"] in ("MUNE1", "MUNE2", "KUBI") and body["kind"] in ("Capsule", "Sphere")]
+    for bundle, bone in found:
+        key = next((key for key, name in bundle.names.items() if name == bone["bone"]), None)
+        # Now and then something lies right on the bone, and tells nothing about its way.
+        ends = [end for end in after.get((bundle, key), []) if np.linalg.norm(world(bundle, end)[:3, 3] - world(bundle, key)[:3, 3]) > .001] if key else []
+        if not ends:
+            continue
+        bundle.swinging.add(bone["bone"])
+        depth, above = 0, key
+        while above := bundle.transforms[above]["parent"]:
+            depth += 1
+        names[bone["bone"]] = depth
+        hits, skirt = [], "skirt" in bone["bone"]
+        # A head file only knows the head. Long hair also has to stay out of the back.
+        wanted, tip = list(bone["hits"]), world(bundle, ends[0])[:3, 3]
+        if bundle is bundles[-1]:
+            wanted += [key for key in trunk if clear(tip, shapes[key], bundles[0]) > bone["radius"]]
+        for hit in wanted:
+            body = shapes.get(hit)
+            if not body or body["kind"] == "Plane":
+                continue
+            if hit not in place:
+                place[hit] = len(bodies)
+                middle, reach = [-body["offset"][0], *body["offset"][1:]], [0, 0, 0]
+                reach[body["axis"]] = max(body["length"] / 2, 0)
+                ends_ = [[m + sign * r for m, r in zip(middle, reach)] for sign in (-1, 1)]
+                bodies.append({"bone": BONES.get(body["bone"], body["bone"]), "from": ends_[0], "to": ends_[1], "radius": round(body["radius"], 3)})
+            hits.append(place[hit])
+        bones.append({"bone": bone["bone"], "tip": bundle.names[ends[0]], "stiffness": round(max(bone["stiff"], .003), 4), "drag": round(min(bone["drag"], .95), 3),
+                      "gravity": round(-bone["gravity"], 5), "radius": round(bone["radius"], 3), "hits": hits,
+                      "follow": round(bone["follow"], 3), "limit": round(min(bone["limit"], 30 if skirt else 75), 1)})
+    return fan_cloth.arrange(bones, bodies, names.get)
 
 
 def skinning(bundle, renderer, mesh, handler):
@@ -99,9 +184,8 @@ def skinning(bundle, renderer, mesh, handler):
         if target:
             share(target, np.where(slots == slot, weights * int(match[2] or match[4]) / 100, 0))
 
-    # The game swings skirts clear of the legs with springs. There are none
-    # here, so let the cloth below the hips follow the nearer thigh.
-    loose = [slot for slot, bone in enumerate(bones) if hangs(bundle, bone)]
+    # Springs hold the skirt off the legs. What has none follows the nearer thigh.
+    loose = [slot for slot, bone in enumerate(bones) if hangs(bundle, bone) and not swings(bundle, bone)]
     if loose:
         thighs = [bundle.by_name[name] for name in ("MOMO_L", "MOMO_R")]
         left, right = (world(bundle, thigh)[:3, 3] for thigh in thighs)
@@ -219,6 +303,7 @@ def main():
 
 def unpack(body_file, head_file, out):
     body, head = Bundle(body_file), Bundle(head_file)
+    loose = springs(body, head)
     name, meshes = body_file.stem.removeprefix("cb_"), list(head.renderers())
     face = [r for r in meshes if r.m_Mesh.read().m_Shapes.channels]
     if len(face) != 1:
@@ -226,6 +311,7 @@ def unpack(body_file, head_file, out):
     export(body, body.renderers(), out / f"{name}_body", "body")
     export(head, [r for r in meshes if r is not face[0]], out / f"{name}_hair", "hair")
     export(head, face, out / f"{name}_face", "face")
+    fan_cloth.write(out, loose)
 
 
 if __name__ == "__main__":

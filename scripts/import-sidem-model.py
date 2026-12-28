@@ -14,6 +14,7 @@ import argparse
 import importlib.util
 import json
 import re
+import sys
 import tempfile
 from pathlib import Path
 
@@ -21,6 +22,9 @@ import numpy as np
 import UnityPy
 from PIL import Image
 from UnityPy.helpers.MeshHelper import MeshHandler
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fan_cloth  # noqa: E402
 
 BONES = {"j_hip": "Hips", "j_waist": "Spine", "j_spine_00": "Spine1", "j_spine_01": "Spine2", "j_neck": "Neck", "j_head": "Head"}
 for s, side in (("L", "Left"), ("R", "Right")):
@@ -36,6 +40,11 @@ SPARE = re.compile(r"line$|^g_(ase|cheek|shy|grin|great|closeeye)|h[igh]*light_?
 GLINT = re.compile("h[igh]*light")
 FACE = re.compile(r"^g_(face|shirome|eye(?!patch)|h[igh]*light|mayu|matsuge|miken|teeth|tooth|bero|ha(_|$))")
 HAIR = re.compile(r"^g_(hair|incom)")
+# What the loose bones carry, by name. Collars, ears of hoods and trouser legs stay still.
+KINDS = (("hair", "hair|ribbon<j_hair|ribon"), ("sleeve", "sode|sleeve"), ("coat", "cloak|suso.*<j_hip|dress|loincloth"),
+         ("ribbon", "himo|hachi|hati|scarf|tie|chief|cloth|ribbon|flower|chain|bandana|tail|hatEar|frill|munekazari|kneebelt"))
+# The game has a ball or two for some. These round bodies do for everybody: from, to, radius.
+SOLIDS = (("Hips", "Hips", .11), ("Spine1", "Spine2", .1), ("Spine2", "Neck", .08), ("Neck", "Head", .055), ("LeftUpLeg", "LeftLeg", .075), ("RightUpLeg", "RightLeg", .075))
 LIDS, LIPS = re.compile("upper_eye|under_eye"), re.compile("mouth|tooth|bero")
 
 
@@ -74,6 +83,25 @@ class Model:
                              "t": [p.x, p.y, p.z], "r": [r.x, r.y, r.z, r.w], "s": [s.x, s.y, s.z]}
             queue += [(child.path_id, i) for child in node.m_Children]
         self.by_name = {name: i for i, name in self.names.items()}
+
+    def swinging(self):
+        """The loose bones and the round parts of the body, for fan_cloth.py."""
+        loose, seen = [], set()
+        for o in self.objects:
+            if o.type.name != "MonoBehaviour" or o.read().m_Script.read().m_ClassName != "OlClothBone":
+                continue
+            name = o.read().m_GameObject.read().m_Name
+            if name in seen or name not in self.by_name:  # Every copy of the character has its own.
+                continue
+            seen.add(name)
+            i = self.by_name[name]
+            held = self.names[self.nodes[i]["parent"]]
+            kind = next((kind for kind, known in KINDS if re.search(known, f"{name}<{held}")), None)
+            tip = next((j for j, node in self.nodes.items() if node["parent"] == i), None)
+            if kind and tip:
+                loose.append({"bone": self.nodes[i]["name"], "tip": self.nodes[tip]["name"], "kind": kind, "limit": None, "radius": .01, "groups": 1})
+        at = {node["name"]: self.world(i)[:3, 3].tolist() for i, node in self.nodes.items() if node["name"] in BONES.values()}
+        return loose, [{"bone": a, "a": at[a], "b": at[b], "radius": radius, "group": 1} for a, b, radius in SOLIDS]
 
     def meshes(self):
         """The T pose's meshes, each with the picture its copies in the scenes wear."""
@@ -262,6 +290,7 @@ def convert(bundle, name_id, japanese, chinese, colour, order, fail):
     with tempfile.TemporaryDirectory() as folder:
         for kind, meshes in (("body", body), ("hair", hair), ("face", face)):
             write(Path(folder) / f"{name_id}_{kind}", model, meshes, kind, moves, tone)
+        fan_cloth.write_loose(Path(folder), *model.swinging())
         script("import-fan-model").build(argparse.Namespace(
             source=Path(folder), id=name_id, body=None, hair=None, face=None, name=japanese, name_zh=chinese, color=colour,
             group="sidem", type=None, order=order, blink="blink", rest="cheer=0", cheer="cheer", texture_size=1024), fail)

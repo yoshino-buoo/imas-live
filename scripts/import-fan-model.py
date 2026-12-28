@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import fan_cloth
 import fan_figure
 import fan_grip
 import fan_hair
@@ -223,8 +224,9 @@ def build(args, fail):
     if swing.is_file():
         strands, most = fan_hair.settle(rig, json.loads(swing.read_text(encoding="utf-8")))
         print(f"{strands} hair bones hang down, turned by up to {most:.0f} degrees")
+        args.springs = fan_hair.springs(rig, json.loads(swing.read_text(encoding="utf-8")))
     # Hair, skirts and sleeves may keep their bones and swing on the page.
-    springs = getattr(args, "springs", None) or {"bones": [], "bodies": []}
+    springs = getattr(args, "springs", None) or fan_cloth.read(args.source, rig) or {"bones": [], "bodies": []}
     rig.swinging = {spring["bone"]: f"Cloth{i}" for i, spring in enumerate(springs["bones"])}
     joints = [*JOINTS.values(), *rig.swinging.values()]
     index = {name: i for i, name in enumerate(joints)}
@@ -446,13 +448,30 @@ def build(args, fail):
     # mouth is always a little open, and never wide.
     if getattr(args, "rest", None):
         about["cheer"] = [0, 1]
+
+    def ends(body):
+        """Both ends of a body, given in its bone or already in the place of the whole figure."""
+        if "ends" in body:
+            return {key: (np.array(end) * MIRROR).round(5).tolist() for key, end in zip(("from", "to"), body["ends"])}
+        return {key: rig.position(body["bone"], body[key]) for key in ("from", "to")}
+
+    def swinging(spring):
+        """Where a strand is held. A coat hangs from the back, but its hem lies on the hips."""
+        held = rig.joint(rig.nodes[rig.by_name[spring["bone"]]]["parent"])
+        above, tip = held, rig.position(spring["tip"])
+        while above.startswith("Cloth"):
+            above = parents[above]
+        parents[rig.swinging[spring["bone"]]] = held
+        low = sum(rig.position(name)[1] for name in ("Hips", "Spine2")) / 2
+        return {"parent": held, "tip": tip, **({"on": "Hips"} if above.startswith("Spine") and tip[1] < low else {})}
+
+    parents = {}
     if springs["bones"]:
         about["cloth"] = {
-            "springs": [{"joint": rig.swinging[spring["bone"]], "parent": rig.joint(rig.nodes[rig.by_name[spring["bone"]]]["parent"]),
-                         "tip": rig.position(spring["tip"]), **{key: spring[key] for key in ("stiffness", "drag", "gravity", "radius", "hits")}}
+            "springs": [{"joint": rig.swinging[spring["bone"]], **swinging(spring),
+                         **{key: spring[key] for key in ("stiffness", "drag", "gravity", "radius", "hits", "follow", "limit") if key in spring}}
                         for spring in springs["bones"]],
-            "bodies": [{"joint": rig.joint(rig.by_name[body["bone"]]), "from": rig.position(body["bone"], body["from"]),
-                        "to": rig.position(body["bone"], body["to"]), "radius": body["radius"]} for body in springs["bodies"]]}
+            "bodies": [{"joint": rig.joint(rig.by_name[body["bone"]]), **ends(body), "radius": body["radius"]} for body in springs["bodies"]]}
     (out / "model.json").write_text(json.dumps({
         **about, "bytes": len(blob), "neck": rig.position("Neck"),
         "joints": {**{name: rig.position(source) for source, name in JOINTS.items()},

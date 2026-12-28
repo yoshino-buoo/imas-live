@@ -1011,12 +1011,14 @@ window.createAudienceAvatars = function (T, cast, options) {
         const slips = /ForeArm$/.test(s.parent) && s.gravity>=s.stiffness;
         const weight = hair.has(s.joint) && !s.gravity ? WEIGHT : 0, still = arm.divideScalar(length);
         const walls = new Set(hair.has(s.joint) ? s.hits.filter(h => bodies[h].radius>=WALL && !hair.has(bodies[h].joint)) : []);
-        return {...s, walls, weight, falls:hair.has(s.joint) ? FALL : 0, pull:still.clone().setY(still.y+weight), above:order.get(s.parent) ?? -1, still, length, slips, keeps:Math.log(1-Math.min(.99,s.drag))};
+        const end = V().fromArray(s.tip), out = s.on && end.clone().sub(rest[s.on]).setY(0).normalize();
+        // Some games carry a strand along with the body by a share, and say how far it may turn.
+        return {...s, end, out, follow:s.follow || 0, open:s.limit ? Math.cos(s.limit*Math.PI/180) : -1, walls, weight, falls:hair.has(s.joint) ? FALL : 0, pull:still.clone().setY(still.y+weight), above:order.get(s.parent) ?? -1, still, length, slips, keeps:Math.log(1-Math.min(.99,s.drag))};
       }),
       bodies:bodies.map(b => ({...b, from:V().fromArray(b.from), to:V().fromArray(b.to)}))
     };
   }
-  const pin = V(), still = V(), way = V(), line = V(), near = V(), along = V(), flatA = V(), flatB = V();
+  const pin = V(), still = V(), hem = V(), lain = V(), outward = V(), way = V(), line = V(), near = V(), along = V(), flatA = V(), flatB = V();
   const columnX = V(), columnY = V(), columnZ = V(), spinFrame = new T.Matrix4(), bodyTurn = Q(), bent = Q();
   const clothQ = Array.from({length:CLOTHS}, Q), bodyFrom = [], bodyTo = [];
   // How a joint is turned, without the stretch along its length.
@@ -1041,8 +1043,8 @@ window.createAudienceAvatars = function (T, cast, options) {
   }
   function swing(avatar, {cloth:{springs, bodies}}) {
     let state = avatar.cloth;
-    if (state?.springs!==springs) state = avatar.cloth = {springs, tips:new Float32Array(springs.length*3), speeds:new Float32Array(springs.length*3), slip:{L:0,R:0}, clock:-1};
-    const {tips, speeds} = state, passed = now-state.clock;
+    if (state?.springs!==springs) state = avatar.cloth = {springs, tips:new Float32Array(springs.length*3), speeds:new Float32Array(springs.length*3), pins:new Float32Array(springs.length*3), slip:{L:0,R:0}, clock:-1};
+    const {tips, speeds, pins} = state, passed = now-state.clock;
     // Someone new, or out of sight for a while: no swing left over from before.
     const fresh = passed<0 || passed>.4;
     if (!fresh && passed<.002) return replace(state);
@@ -1055,7 +1057,8 @@ window.createAudienceAvatars = function (T, cast, options) {
     const slipped = {L:false,R:false};
     const upright = T.MathUtils.smoothstep(columnY.setFromMatrixColumn(pose.Head,1).normalize().y,.6,.95);
     for (let step=0; step<steps; step++) for (let i=0; i<springs.length; i++) {
-      const s = springs[i], j = 3*i, reach = s.length*size;
+      const s = springs[i], j = 3*i, above = springs[s.above];
+      let reach = s.length*size;
       if (s.above<0) {
         turnOf(bodyTurn,s.parent);
         if (s.slips) {
@@ -1066,13 +1069,26 @@ window.createAudienceAvatars = function (T, cast, options) {
           bodyTurn.premultiply(bent.setFromAxisAngle(along,state.slip[side]));
         }
       } else bodyTurn.copy(clothQ[s.above]);
-      pin.copy(rest[s.joint]).applyMatrix4(pose[s.parent]);
+      if (above?.on) pin.fromArray(tips,3*s.above); else pin.copy(rest[s.joint]).applyMatrix4(pose[s.parent]);
       still.copy(s.still).applyQuaternion(bodyTurn);
-      if (fresh && !step) {
-        tip.copy(pin).addScaledVector(still,reach).toArray(tips,j);
-        speeds[j]=speeds[j+1]=speeds[j+2]=0;
+      // The hem of a coat lies on the hips, wherever the back above it leans, and gives a little for that.
+      let aim = still;
+      if (s.on) {
+        lain.copy(s.end).applyMatrix4(pose[s.on]);
+        outward.copy(s.out).applyQuaternion(turnOf(bent,s.on));
+        aim = hem.subVectors(lain,pin);
+        reach = T.MathUtils.clamp(aim.length(),reach*.8,reach*1.35);
+        aim.normalize();
       }
-      way.copy(s.pull).applyQuaternion(bodyTurn);
+      if (fresh && !step) {
+        tip.copy(pin).addScaledVector(aim,reach).toArray(tips,j);
+        speeds[j]=speeds[j+1]=speeds[j+2]=0;
+      } else if (s.follow && !step) {
+        const led = s.on ? lain : pin;
+        tips[j]+=(led.x-pins[j])*s.follow; tips[j+1]+=(led.y-pins[j+1])*s.follow; tips[j+2]+=(led.z-pins[j+2])*s.follow;
+      }
+      if (!step) (s.on ? lain : pin).toArray(pins,j);
+      if (s.on) way.copy(aim); else way.copy(s.pull).applyQuaternion(bodyTurn);
       const stay = Math.exp(s.keeps*k);
       let push = s.stiffness*size*k;
       if (s.falls) {
@@ -1082,6 +1098,15 @@ window.createAudienceAvatars = function (T, cast, options) {
       }
       const vx = speeds[j]*stay+way.x*push, vy = speeds[j+1]*stay+(way.y-s.weight)*push-s.gravity*size*k, vz = speeds[j+2]*stay+way.z*push;
       way.set(tips[j]+vx*k,tips[j+1]+vy*k,tips[j+2]+vz*k).sub(pin).setLength(reach);
+      if (s.open>-1) {
+        // Turned too far: back to the edge of the cone around where it belongs. A leg may still push it further.
+        const share = way.dot(aim)/reach;
+        if (share<s.open) {
+          line.copy(way).addScaledVector(aim,-share*reach);
+          const across = line.length();
+          if (across>1e-6) way.copy(aim).multiplyScalar(s.open*reach).addScaledVector(line,Math.sqrt(1-s.open*s.open)*reach/across);
+        }
+      }
       for (const hit of s.hits) {
         tip.addVectors(pin,way);
         const b = bodies[hit], from = bodyFrom[hit], wide = (b.radius+s.radius)*size;
@@ -1095,6 +1120,11 @@ window.createAudienceAvatars = function (T, cast, options) {
         const firm = s.walls.has(hit) ? upright*(1-T.MathUtils.smoothstep(wide-far,DEEP*.4*size,DEEP*size)) : 1;
         way.addScaledVector(diff,firm*(wide-far)/far).setLength(reach);
       }
+      if (s.on) {
+        // What it lies on is below: it may lift off, but not sink in.
+        const deep = diff.addVectors(pin,way).sub(lain).dot(outward);
+        if (deep<0) way.addScaledVector(outward,-deep).setLength(reach);
+      }
       tip.addVectors(pin,way);
       // Never faster than a thrown sleeve, or a jump across the hall would whirl everything up.
       diff.set(tip.x-tips[j],tip.y-tips[j+1],tip.z-tips[j+2]).divideScalar(k).clampLength(0,.16);
@@ -1107,8 +1137,11 @@ window.createAudienceAvatars = function (T, cast, options) {
     for (let i=0; i<springs.length; i++) clothQ[i].toArray(state.turns,4*i);
   }
   // Drawn again within the same moment, as for the big screen: the cloth has not moved on.
-  function replace({springs, turns}) {
-    for (const [i,s] of springs.entries()) place(s.joint,pin.copy(rest[s.joint]).applyMatrix4(pose[s.parent]),clothQ[i].fromArray(turns,4*i));
+  function replace({springs, tips, turns}) {
+    for (const [i,s] of springs.entries()) {
+      if (springs[s.above]?.on) pin.fromArray(tips,3*s.above); else pin.copy(rest[s.joint]).applyMatrix4(pose[s.parent]);
+      place(s.joint,pin,clothQ[i].fromArray(turns,4*i));
+    }
   }
 
   function emit(batch, brightness, showHead, parent, clock, phase, cheer) {

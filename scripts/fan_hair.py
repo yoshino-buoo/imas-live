@@ -6,7 +6,11 @@ strand sinks once under its own weight, held back by its springs and turning lim
 and kept out of the head and body, all as described by the model's swing.json.
 """
 
+import re
+
 import numpy as np
+
+import fan_cloth
 
 WEIGHT = .01  # Pull of gravity on a strand of mass 1, in metres per step.
 
@@ -116,3 +120,34 @@ def settle(rig, swing):
         rig.world[key] = matrix
         moved = max(moved, float(np.degrees(np.arccos(np.clip((np.trace(frame.T @ turn) - 1) / 2, -1, 1)))))
     return len(strands), moved
+
+
+# What a Gakuen strand is, by the names of its bones. The rest is skin and tight clothes.
+KINDS = (("skirt", re.compile("Skirt")), ("coat", re.compile("Jacket|Gown|Poncho|Cloth|^(Left|Right)Sleeve")), ("ribbon", re.compile("Ribbon")))
+
+
+def springs(rig, swing):
+    """The long hair, skirts, coats and ribbons, to go on swinging on the page."""
+    loose = []
+    for tag in "hb":
+        parts = {tag + part["node"]: part for part in swing.get(tag, ()) if part["cls"] == "ActorSwingDynamicBone" and part["m_Enabled"] and tag + part["node"] in rig.nodes}
+        after = {}
+        for key in parts:
+            after.setdefault(rig.nodes[key]["parent"], key)
+        for key, part in parts.items():
+            kind = "hair" if tag == "h" else next((kind for kind, name in KINDS if name.search(part["name"])), None)
+            if not kind or key not in after:
+                continue
+            limits = part["limitInfo"]
+            turns = [abs(limits[axis][side]) for axis in ("axisY", "axisZ") for side in "xy"]
+            # Where a strand begins, it is held. Then the next one says how far it goes.
+            loose.append({"bone": key, "tip": after[key], "kind": kind, "limit": max(turns) if limits["useLimit"] and max(turns) else None,
+                          "radius": min(max(part["dynamicCollider"]["float_A"], .008), .03), "groups": part["dynamicCollider"]["collisionMask"]})
+    return fan_cloth.prepare(rig, loose, solids(rig, swing))
+
+
+def solids(rig, swing):
+    found, keys = bodies(rig, swing), []
+    for tag, parts in swing.items():
+        keys += [tag + part["node"] for part in parts if part["cls"] == "ActorSwingStaticBone" and part["m_Enabled"] and tag + part["node"] in rig.nodes]
+    return [{"bone": key, "a": a, "b": b, "radius": (wide + narrow) / 2, "group": group} for key, (a, b, wide, narrow, group) in zip(keys, found, strict=True)]

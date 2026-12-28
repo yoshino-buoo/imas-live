@@ -8,6 +8,7 @@ RIG.json holds bones and meshes in Unity space, with materials.json beside it, a
 TEXTURES the PNG files those materials name. Only reads files you already have.
 A ring.json beside the rig says where the light on the hair lies, as the game's
 AngelRingController has it: offset, tilt and radius, and the cube picture.
+A cloth.json lists the MagicaCloth groups and capsules, for skirts and hair that swing.
 Needs numpy and Pillow. The result stays in assets/local-models/, which Git ignores.
 """
 
@@ -15,6 +16,7 @@ import argparse
 import base64
 import importlib.util
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -24,6 +26,7 @@ from PIL import Image, ImageFilter
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import fan_cloth  # noqa: E402
 
 # Mesh of the head -> its material. Clothes are matched by name in cloth().
 FACE = {"face_close": "M_face", "faceline": "M_faceline", "mouthline": "M_mouthline", "eyelash_L": "M_eyelash",
@@ -98,9 +101,51 @@ def from_hips(bones, bone):
     return False
 
 
-def hang(mesh, bones):
-    """Springs hold the skirt off the legs in the game. Here it follows the nearer thigh."""
-    loose = [slot for slot, bone in enumerate(mesh.bones) if from_hips(bones, bone)]
+# What the game's cloth groups are. Breasts, earrings, hoods, collars and tight cuffs stay still.
+KINDS = (("skirt", "sk[ia]rt"), ("coat", "coat|cardigan|jac?ket|jamper|outer"), ("sleeve", "^sode$"), ("ribbon", "ribbon|necktie|string|^sleeve$"), ("hair", "^hair"))
+
+
+def swinging(bones, cloth):
+    """The loose bones and the round parts of the body, for fan_cloth.py."""
+    names, after = {}, {}
+    for i, bone in enumerate(bones):
+        names.setdefault(bone["name"], i)
+        after.setdefault(bone["parent"], []).append(i)
+    loose, solids = [], []
+    for item in cloth:
+        data = item["data"]
+        if item["script"] == "MagicaCloth":
+            kind = next((kind for kind, name in KINDS if re.search(name, item["on"].strip(), re.I)), None)
+            cloth = data["serializeData"]
+            limit = cloth["angleLimitConstraint"]
+            for root in cloth["rootBones"] if kind else ():
+                bone = names.get(root)
+                while bone in after:
+                    tip = after[bone][0]
+                    loose.append({"bone": bones[bone]["name"], "tip": bones[tip]["name"], "kind": kind, "groups": 1,
+                                  "limit": limit["limitAngle"]["value"] if limit["useAngleLimit"] else None, "radius": min(cloth["radius"]["value"], .03)})
+                    bone = tip
+        elif item["script"] == "MagicaCapsuleCollider" and item["on"] in names and not item["on"].startswith("Hair"):
+            place, size = world(bones, names[item["on"]]), data["size"]
+            middle, way = np.array([data["center"][axis] for axis in "xyz"]), np.eye(3)[data["direction"]] * (1 if data["reverseDirection"] else -1)
+            wide, narrow = (size["x"], size["y"]) if data["radiusSeparation"] else (size["x"], size["x"])
+            long = max(size["z"] - wide - narrow, 0)
+            first = middle - way * long / 2 if data["alignedOnCenter"] else middle
+            a, b = ((place @ [*end, 1])[:3] for end in (first, first + way * long))
+            solids.append({"bone": item["on"], "a": a.tolist(), "b": b.tolist(), "radius": (wide + narrow) / 2, "group": 1})
+    return loose, solids
+
+
+def hang(mesh, bones, swung):
+    """What has no springs of its own follows the nearer thigh, to stay clear of the legs."""
+    def held(bone):
+        while bone is not None:
+            if bones[bone]["name"] in swung:
+                return True
+            bone = bones[bone]["parent"]
+        return False
+
+    loose = [slot for slot, bone in enumerate(mesh.bones) if from_hips(bones, bone) and not held(bone)]
     if not loose:
         return
     names = [bone["name"] for bone in bones]
@@ -369,6 +414,8 @@ def main():
     materials = json.loads((args.rig.parent / "materials.json").read_text(encoding="utf-8"))
     bones, costume = data["bones"], data["meshes"][0]["prefab"].split("_")[2:4]
     own = {key: value for key, value in materials.items() if "_".join(costume).lower() in key.lower()}
+    springs = args.rig.parent / "cloth.json"  # Written by the exporter, see KINDS.
+    loose, solids = swinging(bones, json.loads(springs.read_text(encoding="utf-8"))) if springs.is_file() else ([], [])
     meshes, swaps = {}, {}
     for record in data["meshes"]:
         name, prefab = record["name"], record["prefab"]
@@ -387,7 +434,7 @@ def main():
             continue  # Named like a material, a mesh is only there to carry it.
         given = mesh.given and [mesh.given[min(i, len(mesh.given) - 1)] for i in range(len(mesh.parts))]
         if prefab.startswith("m_dress"):
-            hang(mesh, bones)
+            hang(mesh, bones, {item["bone"] for item in loose})
             body.append((mesh, given or [cloth(name, own)] * len(mesh.parts)))
         elif prefab.startswith(("m_hair", "m_acce")):
             hair.append((mesh, given or ["M_hair_00"] * len(mesh.parts)))
@@ -432,6 +479,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         for kind, chosen in (("body", body), ("hair", hair), ("face", face)):
             write(Path(folder) / f"{args.id}_{kind}", bones, chosen, kind, pictures, skin)
+        fan_cloth.write_loose(Path(folder), loose, solids)
         importer = script("import-fan-model")
         importer.build(argparse.Namespace(source=Path(folder), id=args.id, body=None, hair=None, face=None, name=args.name,
                                           name_zh=args.name_zh, color=args.color, group="shiny", type=None, order=args.order, blink=BLINK,
