@@ -1004,6 +1004,14 @@ window.createAudienceAvatars = function (T, cast, options) {
   function strands({springs, bodies}, rest) {
     const order = new Map(springs.map((s,i) => [s.joint,i])), hair = new Set(['Head']);
     for (const s of springs) if (hair.has(s.parent)) hair.add(s.joint);
+    // Cloth between two bones goes along when a leg pushes one of them, and so does a second layer.
+    const level = s => order.has(s.parent) ? level(springs[order.get(s.parent)])+1 : 0;
+    const round = s => Math.atan2(s.tip[0]-rest.Hips.x,s.tip[2]-rest.Hips.z);
+    const beside = s => s.skirt ? springs.flatMap((o,i) => {
+      if (o===s || !o.skirt || level(o)!==level(s) || Math.abs(o.tip[1]-s.tip[1])>.1) return [];
+      const far = Math.abs(Math.atan2(Math.sin(round(o)-round(s)),Math.cos(round(o)-round(s))));
+      return far<1.1 ? [[3*i,1-far/3]] : [];
+    }) : [];
     return {
       springs:springs.map(s => {
         const arm = V().fromArray(s.tip).sub(rest[s.joint]), length = arm.length();
@@ -1011,14 +1019,24 @@ window.createAudienceAvatars = function (T, cast, options) {
         const slips = /ForeArm$/.test(s.parent) && s.gravity>=s.stiffness;
         const weight = hair.has(s.joint) && !s.gravity ? WEIGHT : 0, still = arm.divideScalar(length);
         const walls = new Set(hair.has(s.joint) ? s.hits.filter(h => bodies[h].radius>=WALL && !hair.has(bodies[h].joint)) : []);
-        const end = V().fromArray(s.tip), out = s.on && end.clone().sub(rest[s.on]).setY(0).normalize();
+        const end = V().fromArray(s.tip), out = (s.on || s.skirt) && end.clone().sub(rest[s.on || 'Hips']).setY(0).normalize();
+        // A ribbon lies on the slope of the chest: it may only rise from that.
+        if (s.on && s.on!=='Hips') out.addScaledVector(still,-out.dot(still)).normalize();
         // Some games carry a strand along with the body by a share, and say how far it may turn.
-        return {...s, end, out, follow:s.follow || 0, open:s.limit ? Math.cos(s.limit*Math.PI/180) : -1, walls, weight, falls:hair.has(s.joint) ? FALL : 0, pull:still.clone().setY(still.y+weight), above:order.get(s.parent) ?? -1, still, length, slips, keeps:Math.log(1-Math.min(.99,s.drag))};
+        // How far each quarter of a skirt's bone is from a leg at rest. It is never asked for more.
+        const rooms = s.hits.map(h => {
+          const b = bodies[h], from = V().fromArray(b.from), leg = V().fromArray(b.to).sub(from);
+          return s.skirt && b.end ? [.25,.5,.75,1].map(part => {
+            const at = end.clone().addScaledVector(still,(part-1)*length).sub(from);
+            return at.addScaledVector(leg,-T.MathUtils.clamp(at.dot(leg)/leg.lengthSq(),0,1)).length();
+          }) : null;
+        });
+        return {...s, end, out, rooms, beside:beside(s), follow:s.follow || 0, open:s.limit ? Math.cos(s.limit*Math.PI/180) : -1, walls, weight, falls:hair.has(s.joint) ? FALL : 0, pull:still.clone().setY(still.y+weight), above:order.get(s.parent) ?? -1, still, length, slips, keeps:Math.log(1-Math.min(.99,s.drag))};
       }),
       bodies:bodies.map(b => ({...b, from:V().fromArray(b.from), to:V().fromArray(b.to)}))
     };
   }
-  const pin = V(), still = V(), hem = V(), lain = V(), outward = V(), way = V(), line = V(), near = V(), along = V(), flatA = V(), flatB = V();
+  const pin = V(), still = V(), hem = V(), free = V(), clear = V(), lain = V(), outward = V(), way = V(), line = V(), near = V(), along = V(), flatA = V(), flatB = V();
   const columnX = V(), columnY = V(), columnZ = V(), spinFrame = new T.Matrix4(), bodyTurn = Q(), bent = Q();
   const clothQ = Array.from({length:CLOTHS}, Q), bodyFrom = [], bodyTo = [];
   // How a joint is turned, without the stretch along its length.
@@ -1043,8 +1061,8 @@ window.createAudienceAvatars = function (T, cast, options) {
   }
   function swing(avatar, {cloth:{springs, bodies}}) {
     let state = avatar.cloth;
-    if (state?.springs!==springs) state = avatar.cloth = {springs, tips:new Float32Array(springs.length*3), speeds:new Float32Array(springs.length*3), pins:new Float32Array(springs.length*3), slip:{L:0,R:0}, clock:-1};
-    const {tips, speeds, pins} = state, passed = now-state.clock;
+    if (state?.springs!==springs) state = avatar.cloth = {springs, tips:new Float32Array(springs.length*3), speeds:new Float32Array(springs.length*3), pins:new Float32Array(springs.length*3), pushed:new Float32Array(springs.length*3), slip:{L:0,R:0}, clock:-1};
+    const {tips, speeds, pins, pushed} = state, passed = now-state.clock;
     // Someone new, or out of sight for a while: no swing left over from before.
     const fresh = passed<0 || passed>.4;
     if (!fresh && passed<.002) return replace(state);
@@ -1073,9 +1091,9 @@ window.createAudienceAvatars = function (T, cast, options) {
       still.copy(s.still).applyQuaternion(bodyTurn);
       // The hem of a coat lies on the hips, wherever the back above it leans, and gives a little for that.
       let aim = still;
+      if (s.out) outward.copy(s.out).applyQuaternion(turnOf(bent,s.on || 'Hips'));
       if (s.on) {
         lain.copy(s.end).applyMatrix4(pose[s.on]);
-        outward.copy(s.out).applyQuaternion(turnOf(bent,s.on));
         aim = hem.subVectors(lain,pin);
         reach = T.MathUtils.clamp(aim.length(),reach*.8,reach*1.35);
         aim.normalize();
@@ -1107,18 +1125,47 @@ window.createAudienceAvatars = function (T, cast, options) {
           if (across>1e-6) way.copy(aim).multiplyScalar(s.open*reach).addScaledVector(line,Math.sqrt(1-s.open*s.open)*reach/across);
         }
       }
-      for (const hit of s.hits) {
-        tip.addVectors(pin,way);
-        const b = bodies[hit], from = bodyFrom[hit], wide = (b.radius+s.radius)*size;
+      if (s.skirt) free.copy(way);
+      for (let n=0; n<s.hits.length; n++) {
+        const hit = s.hits[n], b = bodies[hit], from = bodyFrom[hit];
         line.subVectors(bodyTo[hit],from);
         const long = line.lengthSq();
-        near.copy(from);
-        if (long>1e-8) near.addScaledVector(line,T.MathUtils.clamp(diff.subVectors(tip,from).dot(line)/long,0,1));
+        // A knee may come up in the middle of a long bone, where its tip does not feel it.
+        for (let part=s.skirt && b.end ? reach>.16*size ? .25 : .5 : 1; part<=1; part+=.25) {
+        tip.copy(pin).addScaledVector(way,part);
+        const share = long>1e-8 ? T.MathUtils.clamp(diff.subVectors(tip,from).dot(line)/long,0,1) : 0;
+        let wide = b.radius+((b.end ?? b.radius)-b.radius)*share+(part<1 ? Math.min(s.radius,.02) : s.radius);
+        if (s.rooms[n]) wide = Math.min(wide,s.rooms[n][part*4-1]);
+        wide *= size;
+        near.copy(from).addScaledVector(line,share);
         diff.subVectors(tip,near);
         const far = diff.length();
+        if (s.skirt && b.end) {
+          // A leg moves a skirt away from the body, even if it is past the middle already. Aside, it would bare the thigh.
+          clear.copy(outward).addScaledVector(line,-outward.dot(line)/long);
+          if (clear.lengthSq()>.1) {
+            const past = diff.dot(clear.normalize()), aside = far*far-past*past;
+            if ((far<wide || past<0) && aside<wide*wide) way.addScaledVector(clear,(Math.sqrt(wide*wide-aside)-past)/Math.max(part,.5)).setLength(reach);
+            continue;
+          }
+        }
         if (far>=wide || far<1e-5) continue;
         const firm = s.walls.has(hit) ? upright*(1-T.MathUtils.smoothstep(wide-far,DEEP*.4*size,DEEP*size)) : 1;
-        way.addScaledVector(diff,firm*(wide-far)/far).setLength(reach);
+        way.addScaledVector(diff,firm*(wide-far)/far/Math.max(part,.5)).setLength(reach);
+        }
+      }
+      if (s.skirt) {
+        free.subVectors(way,free);
+        let most = 1e-10, from = -1, share = 0; // Whatever it was pushed itself, it takes the rest of its neighbour's way.
+        for (const [o,part] of s.beside) {
+          const much = (pushed[o]**2+pushed[o+1]**2+pushed[o+2]**2)*part*part;
+          if (much>most) { most = much; from = o; share = part; }
+        }
+        if (from>=0) {
+          diff.fromArray(pushed,from).multiplyScalar(share);
+          way.addScaledVector(diff,1-T.MathUtils.clamp(diff.dot(free)/most,0,1)).setLength(reach);
+        }
+        free.toArray(pushed,j);
       }
       if (s.on) {
         // What it lies on is below: it may lift off, but not sink in.

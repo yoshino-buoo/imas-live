@@ -17,6 +17,7 @@ import re
 import numpy as np
 
 ROOM = .015  # Between a strand at rest and what it may touch, or breathing alone would push it.
+WIDE = .045  # Skirts keep this far off the legs if they can: between two bones the cloth is flat, and closer.
 TOUCH = 5  # Bodies one bone looks at, the nearest ones.
 MOST = 56  # As many as the page has room for, see CLOTHS in audience-avatars.js.
 
@@ -74,29 +75,36 @@ def strands(bones):
 
 
 def thin(chains, most, even=False):
-    """Leave out every second bone of the longest chains until there are few enough.
+    """Give the longest chains fewer and longer bones until there are few enough.
 
     A coat has to bend at the hips: that bone stays. Even thins all chains of one kind and
     length alike, or one side of a skirt would swing unlike the other.
     """
     chains = [list(chain) for chain in chains]
-    bends = lambda chain: any(bone.get("bend") for bone in chain[1:])
-    while sum(map(len, chains)) > most:
-        longest = max(range(len(chains)), key=lambda i: len(chains[i]) - bends(chains[i]))
-        chain = chains[longest]
-        if len(chain) - bends(chain) == 1:
-            chains.remove(min(chains, key=lambda chain: (bends(chain), chain[0]["long"])))
+    count = [len(chain) for chain in chains]
+    least = [1 + any(bone.get("bend") for bone in chain[1:]) for chain in chains]
+    while sum(count) > most:
+        longest = max(range(len(chains)), key=lambda i: count[i] - least[i])
+        if count[longest] == least[longest]:
+            out = min(range(len(chains)), key=lambda i: (least[i], chains[i][0]["long"]))
+            for given in (chains, count, least):
+                del given[out]
             continue
-        like = [i for i, other in enumerate(chains) if i == longest or even and (other[0]["kind"], len(other)) == (chain[0]["kind"], len(chain))]
+        like = [i for i in range(len(chains)) if i == longest or even and (chains[i][0]["kind"], count[i]) == (chains[longest][0]["kind"], count[longest])]
         for i in like:
-            chain = chains[i]
-            kept = [bone for n, bone in enumerate(chain) if n % 2 == 0 or bone.get("bend")]
-            if len(kept) == len(chain):
-                kept = [bone for n, bone in enumerate(chain) if n == 0 or bone.get("bend")]
-            for bone, following in zip(kept, [*kept[1:], None]):
-                bone["tip"] = following["bone"] if following else chain[-1]["tip"]
-            chains[i] = kept
-    return chains
+            count[i] -= 1
+    found = []
+    for chain, wanted, held in zip(chains, count, least):
+        places = [round(len(chain) * i / wanted) for i in range(wanted)]
+        if held > 1:
+            bend = next(i for i, bone in enumerate(chain) if i and bone.get("bend"))
+            if bend not in places:
+                places[min(range(1, wanted), key=lambda i: abs(places[i] - bend))] = bend
+        kept, last = [chain[i] for i in sorted(places)], chain[-1]["tip"]
+        for bone, following in zip(kept, [*kept[1:], None]):
+            bone["tip"] = following["bone"] if following else last
+        found.append(kept)
+    return found
 
 
 # How the page's solver is set for games whose own numbers are made for another one: the usual
@@ -106,7 +114,55 @@ USUAL = {"hair": {"stiffness": .012, "drag": .45, "follow": .3, "limit": 50}, "s
          "sleeve": {"stiffness": .004, "drag": .4, "gravity": .005, "limit": 180}}
 
 
-def prepare(rig, loose, solids, most=MOST, hair=32):
+def legs(rig, folder, part):
+    """Thighs and shins as thick as the mesh has them, for prepare().
+
+    Games give their dancers thinner ones, made for their own poses. Here the legs would
+    come through the front of a skirt.
+    """
+    points, share = [], []
+    limbs = [side + bone for side in ("Left", "Right") for bone in ("UpLeg", "Leg")]
+
+    def limb(key):
+        while key:
+            name = rig.nodes[key]["name"]
+            if name in limbs:
+                return limbs.index(name)
+            if name in ("LeftFoot", "RightFoot"):
+                return -1
+            key = rig.nodes[key]["parent"]
+        return -1
+
+    for renderer in part["renderers"]:
+        data = np.load(folder / f"{renderer['mesh']}.npz")
+        keys = ["b" + str(bone) for bone in renderer["bones"]]
+        skin = np.stack([rig.matrix(key) @ bind for key, bind in zip(keys, data["bindpose"].transpose(0, 2, 1))])
+        blend = np.einsum("vk,vkij->vij", data["bw"].astype("f8"), skin[data["bi"]])
+        points.append(np.einsum("vij,vj->vi", blend, np.c_[data["pos"], np.ones(len(data["pos"]))])[:, :3])
+        of = np.array([limb(key) for key in keys])[data["bi"]]
+        share.append(np.stack([(data["bw"] * (of == i)).sum(1) for i in range(len(limbs))], 1))
+    points, share = np.concatenate(points), np.concatenate(share)
+    found = []
+    for i, name in enumerate(limbs):
+        top = rig.matrix(rig.by_name[name])[:3, 3]
+        end = rig.matrix(rig.by_name[name.replace("UpLeg", "Leg") if "UpLeg" in name else name.replace("Leg", "Foot")])[:3, 3]
+        mine, rounds = points[share[:, i] > .7], []
+        for t in np.linspace(.2, .85, 8):
+            middle = top + (end - top) * t
+            near = mine[np.abs(mine[:, 1] - middle[1]) < .03][:, [0, 2]]
+            if len(near) < 6:
+                continue
+            low, high = near.min(0), near.max(0)
+            rounds.append([t, (low[0] + high[0]) / 2, middle[1], (low[1] + high[1]) / 2, (high - low).max() / 2])
+        if len(rounds) > 1:
+            rounds = np.array(rounds)
+            # Thighs taper. Measured clear of the trunk, they are drawn on up to the joint.
+            middle, wide = (np.array([np.polyval(np.polyfit(rounds[:, 0], rounds[:, i], 1), [0, 1]) for i in columns]).T for columns in ((1, 2, 3), (4,)))
+            found.append({"bone": rig.by_name[name], "a": middle[0], "b": middle[1], "radius": min(float(wide[0, 0]), .12), "end": max(min(float(wide[1, 0]), .12), .02), "group": -1, "leg": True})
+    return found
+
+
+def prepare(rig, loose, solids, most=MOST, hair=24):
     """Springs for a Rig from what a game says is loose.
 
     loose   bone and tip (keys of the rig), kind, limit in degrees or None, radius, and groups, the
@@ -117,6 +173,9 @@ def prepare(rig, loose, solids, most=MOST, hair=32):
         above = rig.nodes[key]["parent"]
         return 1 + deep(above) if above else 0
 
+    measured = getattr(rig, "legs", None)
+    if measured:
+        solids = [solid for solid in solids if not rig.joint(solid["bone"]).endswith("Leg")] + measured
     place = lambda key: rig.matrix(key)[:3, 3]
     name = lambda key: rig.nodes[key]["name"]
     found, seen = [], set()
@@ -127,7 +186,7 @@ def prepare(rig, loose, solids, most=MOST, hair=32):
         found.append(item)
     chains = strands(found)
     chin = rig.matrix(rig.by_name["Neck"])[1, 3] + .06
-    waist, coat, needed = place(rig.by_name["Hips"])[1], 0, []
+    waist, needed = place(rig.by_name["Hips"])[1], []
     for chain in chains:
         points = [place(bone["bone"]) for bone in chain] + [place(chain[-1]["tip"])]
         chain[0]["long"] = sum(np.linalg.norm(b - a) for a, b in zip(points, points[1:]))
@@ -136,30 +195,40 @@ def prepare(rig, loose, solids, most=MOST, hair=32):
             needed.append(chain)
         if chain[0]["kind"] == "coat" and points[0][1] > waist + .05 and points[-1][1] < waist - .05:
             chain[min(range(1, len(chain)), key=lambda i: abs(points[i][1] - waist), default=0)]["bend"] = True
-            coat += 1
-    if coat > 3:
-        hair -= 6
     locks, rest = [c for c in needed if c[0]["kind"] == "hair"], [c for c in needed if c[0]["kind"] != "hair"]
     rest = thin(rest, most - min(hair, sum(map(len, locks))), even=True)
     locks = thin(locks, most - sum(map(len, rest)))
     # Arms swing through long hair all the time, and would push it apart.
     arms = [bool(re.search("Arm|Hand", name(solid["bone"]))) for solid in solids]
+
+    def touched(hits):
+        """The nearest bodies, but for a skirt all of the legs."""
+        order = [i for _, i in sorted(hits)]
+        return [i for n, i in enumerate(order) if n < TOUCH or solids[i].get("leg")]
+
     bones, depth = [], {}
     for chain in [*locks, *rest]:
         for number, item in enumerate(chain):
             tip, usual = place(item["tip"]), USUAL[item["kind"]]
+            if item["kind"] in ("skirt", "coat"):
+                item["radius"] = WIDE
             hits = []
             for i, solid in enumerate(solids):
                 if arms[i] and item["kind"] == "hair":
                     continue
                 line = solid["b"] - solid["a"]
-                near = solid["a"] + line * np.clip((tip - solid["a"]) @ line / max(line @ line, 1e-9), 0, 1)
-                room = np.linalg.norm(tip - near) - solid["radius"] - ROOM
+                share = np.clip((tip - solid["a"]) @ line / max(line @ line, 1e-9), 0, 1)
+                near, wide = solid["a"] + line * share, solid["radius"] + (solid.get("end", solid["radius"]) - solid["radius"]) * share
+                room = np.linalg.norm(tip - near) - wide - (.002 if solid.get("leg") else ROOM)
                 if solid["group"] & item["groups"] and room > 0:
                     hits.append((room, i))
             depth[name(item["bone"])] = deep(item["bone"])
+            # As far as the hips go, a skirt lies on them. Below, only the legs hold it off.
+            on = {"on": "Hips"} if item["kind"] == "skirt" and rig.joint(rig.nodes[chain[0]["bone"]]["parent"]) == "Hips" and tip[1] > waist - .13 else {}
             limit = min(item["limit"] or 180, usual["limit"])
-            bones.append({"bone": name(item["bone"]), "tip": name(item["tip"]), "gravity": 0, **usual, "stiffness": round(usual["stiffness"] * .85 ** number, 4),
-                          "radius": round(min([item["radius"], *(room for room, _ in hits)]), 3), "hits": [i for _, i in sorted(hits)[:TOUCH]], "limit": round(max(limit, usual["limit"] * .5), 1)})
-    bodies = [{"bone": name(solid["bone"]), "ends": [solid["a"].tolist(), solid["b"].tolist()], "radius": round(solid["radius"], 3)} for solid in solids]
+            if item["kind"] in ("skirt", "coat"):
+                on["skirt"] = True  # Legs push it out, and never through to the inside.
+            bones.append({**on, "bone": name(item["bone"]), "tip": name(item["tip"]), "gravity": 0, **usual, "stiffness": round(usual["stiffness"] * .85 ** number, 4),
+                          "radius": round(min([item["radius"], *(room for room, _ in hits)]), 3), "hits": touched(hits), "limit": round(max(limit, usual["limit"] * .5), 1)})
+    bodies = [{"bone": name(solid["bone"]), "ends": [solid["a"].tolist(), solid["b"].tolist()], "radius": round(solid["radius"], 3), **({"end": round(solid["end"], 3)} if "end" in solid else {})} for solid in solids]
     return arrange(bones, bodies, depth.get, most)

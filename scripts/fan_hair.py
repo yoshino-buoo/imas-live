@@ -149,5 +149,9 @@ def springs(rig, swing):
 def solids(rig, swing):
     found, keys = bodies(rig, swing), []
     for tag, parts in swing.items():
-        keys += [tag + part["node"] for part in parts if part["cls"] == "ActorSwingStaticBone" and part["m_Enabled"] and tag + part["node"] in rig.nodes]
+        for part in parts:
+            key = tag + part["node"]
+            if part["cls"] == "ActorSwingStaticBone" and part["m_Enabled"] and key in rig.nodes:
+                # What reaches from a bone to its parent is the limb above, and moves with that.
+                keys.append(rig.nodes[key]["parent"] if part["staticCollider"]["type"] == 2 else key)
     return [{"bone": key, "a": a, "b": b, "radius": (wide + narrow) / 2, "group": group} for key, (a, b, wide, narrow, group) in zip(keys, found, strict=True)]

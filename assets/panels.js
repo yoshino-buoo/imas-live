@@ -79,13 +79,21 @@
     if (event.target === $('hero')) { $('heroSkip').click(); return; }
     if (!event.target.closest(occupied)) closeOthers();
   });
+  // A press leaves its button focused, and browsers would frame it from the next game key on.
+  // Who gets about with Tab keeps the frame.
+  let byHand = false;
+  document.addEventListener('pointerdown', () => { byHand = true; }, true);
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Tab') byHand = false;
+    if (byHand && event.key !== 'Enter' && document.activeElement?.matches('#bar button, #topR button, #dock button, #pad button')) document.activeElement.blur();
+  }, true);
   window.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
     const open = [...Object.keys(toggles), 'penColPop'].find(isOpen);
     if (!open) return;
     event.preventDefault();
     closeOthers();
-    trigger(open).focus({preventScroll:true});
+    if (!byHand) trigger(open).focus({preventScroll:true});
   });
 
   // ---- Where panels open ---------------------------------------------------

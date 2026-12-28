@@ -37,7 +37,8 @@ class FanClothTests(unittest.TestCase):
 
     def test_a_skirt_is_thinned_evenly(self):
         chains = fan_cloth.thin([chain(name, 4, "skirt") for name in "abcdef"], 20, even=True)
-        self.assertEqual({len(strand) for strand in chains}, {2})
+        self.assertEqual({len(strand) for strand in chains}, {3})
+        self.assertTrue(all(map(linked, chains)))
 
     def test_a_coat_keeps_its_bend_at_the_hips(self):
         chains = fan_cloth.thin([chain(name, 5, "coat", bend=3) for name in "abcd"], 8, even=True)

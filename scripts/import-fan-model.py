@@ -221,6 +221,8 @@ def build(args, fail):
     folders = {"b": folder("body"), "h": folder("hair"), "f": folder("face")}
     parts = {tag: json.loads((folder / "model.json").read_text(encoding="utf-8")) for tag, folder in folders.items()}
     rig = Rig(parts)
+    if any((args.source / name).is_file() for name in ("swing.json", "loose.json")):
+        rig.legs = fan_cloth.legs(rig, folders["b"], parts["b"])
     swing = args.source / "swing.json"
     if swing.is_file():
         strands, most = fan_hair.settle(rig, json.loads(swing.read_text(encoding="utf-8")))
@@ -230,6 +232,8 @@ def build(args, fail):
     springs = getattr(args, "springs", None) or fan_cloth.read(args.source, rig) or {"bones": [], "bodies": []}
     rig.swinging = {spring["bone"]: f"Cloth{i}" for i, spring in enumerate(springs["bones"])}
     joints = [*JOINTS.values(), *rig.swinging.values()]
+    belt = max((rig.position(spring["bone"])[1] for spring in springs["bones"]
+                if spring.get("skirt") and rig.joint(rig.nodes[rig.by_name[spring["bone"]]]["parent"]) == "Hips"), default=None)
     index = {name: i for i, name in enumerate(joints)}
     out = ROOT / "assets/local-models" / args.id
     out.mkdir(parents=True, exist_ok=True)
@@ -336,6 +340,9 @@ def build(args, fail):
                 "b": (index["Hips"], index["Spine2"], points[:, 1], thigh, thigh + (rig.position("Spine2")[1] - thigh) * .85),
                 "h": (index["Spine2"], index["Head"], points[:, 1], neck - .16, neck + .02),
             }.get(tag)
+            if tag == "b" and belt:
+                # A skirt with springs hangs from the hips alone. So must the shirt tucked into it.
+                shared = (*shared[:3], belt, max(shared[4], belt + .06))
             if tag == "h":
                 # A short lock belongs to the head to its very tip. Shared with the body it
                 # would be dragged across the jaw with every nod.
@@ -457,22 +464,23 @@ def build(args, fail):
         return {key: rig.position(body["bone"], body[key]) for key in ("from", "to")}
 
     def swinging(spring):
-        """Where a strand is held. A coat hangs from the back, but its hem lies on the hips."""
+        """Where a strand is held. A coat hangs from the back, but its hem lies on the hips.
+        What it lies on is not to be sunk into: the hips, or the chest for ribbons and ties."""
         held = rig.joint(rig.nodes[rig.by_name[spring["bone"]]]["parent"])
         above, tip = held, rig.position(spring["tip"])
         while above.startswith("Cloth"):
             above = parents[above]
         parents[rig.swinging[spring["bone"]]] = held
         low = sum(rig.position(name)[1] for name in ("Hips", "Spine2")) / 2
-        return {"parent": held, "tip": tip, **({"on": "Hips"} if above.startswith("Spine") and tip[1] < low else {})}
+        return {"parent": held, "tip": tip, **({"on": "Hips" if tip[1] < low else "Spine2"} if above.startswith("Spine") else {})}
 
     parents = {}
     if springs["bones"]:
         about["cloth"] = {
             "springs": [{"joint": rig.swinging[spring["bone"]], **swinging(spring),
-                         **{key: spring[key] for key in ("stiffness", "drag", "gravity", "radius", "hits", "follow", "limit") if key in spring}}
+                         **{key: spring[key] for key in ("stiffness", "drag", "gravity", "radius", "hits", "follow", "limit", "on", "skirt") if key in spring}}
                         for spring in springs["bones"]],
-            "bodies": [{"joint": rig.joint(rig.by_name[body["bone"]]), **ends(body), "radius": body["radius"]} for body in springs["bodies"]]}
+            "bodies": [{"joint": rig.joint(rig.by_name[body["bone"]]), **ends(body), **{key: body[key] for key in ("radius", "end") if key in body}} for body in springs["bodies"]]}
     (out / "model.json").write_text(json.dumps({
         **about, "bytes": len(blob), "version": hashlib.sha256(blob).hexdigest()[:10], "neck": rig.position("Neck"),
         "joints": {**{name: rig.position(source) for source, name in JOINTS.items()},
