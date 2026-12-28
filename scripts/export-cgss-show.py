@@ -61,6 +61,7 @@ show, idol = script("export-mltd-show"), script("import-cgss-model")
 
 HIP = 1.019  # How high the hip of the middle of the three builds is. All dances are made for that one.
 RATE = 60  # The script counts sixty frames a second.
+STILL = 12  # Who turns the joints by less than that many degrees a second only waits. Dancing takes about 45.
 # The page moves these bones itself and knows them by the names of the first shows.
 NAMES = {"Root": "BASE", "Head": "ATAMA"} | {f"{a}_{side}": f"{b}_{side}" for side in "LR" for a, b in (("Thigh", "MOMO"), ("Knee", "HIZA"), ("Ankle", "TSUMASAKI"))}
 JOINTS = {name: bone for bone, name in idol.BONES.items()}
@@ -148,6 +149,10 @@ def passages(data, folder, song, moves, turns):
             start, first, count = seconds(key), round(-key["motionHeadTime"] * RATE), round(key["playLength"] * RATE)
             # The page melts one into the other, for which each goes on for a moment. Beyond its end lies something else.
             own = np.clip(np.arange(first - RATE // 2, first + count + RATE // 2), first, first + count - 1)
+            # Some only stand and wait while the game shows another member. Here all are seen, so they dance on.
+            turned = np.abs((whole[2][own[1:]] * whole[2][own[:-1]]).sum(-1)).clip(0, 1)
+            if np.degrees(2 * np.arccos(turned)).mean() * RATE < STILL:
+                continue
             if found[-1][0] >= start:
                 found.pop()
             found += [[start, round((sum(map(len, moves)) + RATE // 2) / RATE - start, 4)], [round(start + key["playLength"], 3), 0]]
