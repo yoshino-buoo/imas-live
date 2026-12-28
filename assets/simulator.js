@@ -91,22 +91,26 @@ function stickShader(program){
     // tube, and the clear outer wall shows as a thin darker edge.
     float along=clamp((vStickPart-2.)/.9,0.,1.);
     float white=mix(.46,.16,smoothstep(0.,.75,along))*pow(face,3.);
-    float light=0.;
+    float light=0.,rim=.5;
     #ifdef HELD_STICK
+      // The wall is about a millimetre thick. From where that is no more than a pixel it
+      // would be an outline, so there the light goes on to the very edge, into the glow.
+      float px=length(fwidth(vStickView.xy))*.75,close=1.-smoothstep(.00025,.0008,px);
+      rim=mix(.95,.5,close);
       light=smoothstep(.3,.6,tint.r+tint.g+tint.b-max(tint.r,max(tint.g,tint.b))-min(tint.r,min(tint.g,tint.b)));
     #endif
-    diffuseColor.rgb=mix(tint*.5,tint*1.04,smoothstep(.1,.42,face))+(1.-tint)*white*(1.-light);
+    diffuseColor.rgb=mix(tint*rim,tint*1.04,smoothstep(.1,.42,face))+(1.-tint)*white*(1.-light);
     #ifdef HELD_STICK
       // Its own glow, strongest in the middle. In a light colour that is more than the
       // screen can show in every channel, which came out white all over: bring all three
       // down together, deepen the walls, and leave the white to a core down the middle.
       vec3 lit=diffuseColor.rgb+tint*(.38+.18*face*face*face);
       vec3 held=lit/max(1.,max(lit.r,max(lit.g,lit.b)));
-      held=mix(pow(held,vec3(1.45)),held,smoothstep(.2,.9,face));
+      held=mix(pow(held,vec3(mix(1.2,1.45,close))),held,smoothstep(.2,.9,face));
       held=mix(held,vec3(1.),mix(.66,.40,smoothstep(0.,.8,along))*pow(face,5.));
       held=mix(min(lit,1.),held,light);
       // The film. What is too small to be seen from here is left out, or it would flicker.
-      float px=length(fwidth(vStickView.xy))*.75,film=smoothstep(.34,.5,face);
+      float film=smoothstep(.34,.5,face);
       vec2 on=vec2(atan(vStickAt.x,vStickAt.z)/6.2831853+.5,vStickAt.y*.38);
       vec3 turn=vStickAxis*34.+stickN*9.;
       // It is quieter in the middle, where the light itself shines through.
@@ -119,10 +123,10 @@ function stickShader(program){
       held=mix(held,vec3(1.),.85*grain);
       // The clear wall outside it: thick at the sides, with the room's lamps along it.
       float across=dot(stickN,normalize(cross(vStickAxis,normalize(vStickView))));
-      held=mix(held,tint*.42,.6*(1.-smoothstep(.26,.42,face)));
+      held=mix(held,tint*.42,.6*close*(1.-smoothstep(.26,.42,face)));
       held+=(tint*.55+.12)*(1.-smoothstep(.07,.2,face))*(1.-smoothstep(.0002,.0005,px));
-      float shine=.46*smoothstep(-.70,-.62,across)*(1.-smoothstep(-.55,-.45,across))
-        +.2*smoothstep(.70,.75,across)*(1.-smoothstep(.80,.86,across));
+      float shine=.46*smoothstep(-.70,-.62,across)*(1.-smoothstep(-.55,-.45,across))*(1.-.5*smoothstep(.0018,.0036,px))
+        +.2*smoothstep(.70,.75,across)*(1.-smoothstep(.80,.86,across))*(1.-smoothstep(.0006,.0018,px));
       diffuseColor.rgb=mix(held,vec3(1.),shine*smoothstep(0.,.05,along)*(1.-smoothstep(.93,.99,along))*mix(.65,1.,along));
     #endif
   }else if(vStickPart>.6){
