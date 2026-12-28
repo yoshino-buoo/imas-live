@@ -42,7 +42,7 @@ ROSTER = [
     ("jsna", "sena", "十王星南", "十王星南", "#f9c584", SMILE, JOY),
     ("atbm", "tsubame", "雨夜燕", "雨夜燕", "#a093f3", "b_brow.brow_003,b_brow.brow_014=.7," + FLAT + "=.7", QUIET_JOY),
     ("krnh", "rinha", "賀陽燐羽", "贺阳燐羽", None, FLAT, QUIET_JOY),
-    ("hkne", "kanae", "氷渡香名江", "冰渡香名江", None, FLAT, QUIET_JOY),
+    ("hkne", "kanae", "氷渡香名江", "冰渡香名江", "#008969", FLAT, QUIET_JOY),
     ("nasr", "asari", "根緒亜紗里", "根绪亚纱里", None, SMILE, JOY),
 ]
 

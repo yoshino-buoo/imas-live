@@ -1,3 +1,4 @@
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -29,6 +30,14 @@ class ImasColorTests(unittest.TestCase):
         colours += [group.get("c") for brand in self.data["brands"] for group in brand["groups"]]
         for colour in filter(None, colours):
             self.assertRegex(colour, re.compile(r"^#[0-9a-f]{6}$"))
+
+    def test_colours_found_elsewhere_are_in_the_data(self):
+        spec = importlib.util.spec_from_file_location("update_imas_colors", ROOT / "scripts/update-imas-colors.py")
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        known = {idol["id"]: idol["c"] for idol in self.idols}
+        self.assertEqual({name: known.get(name) for name in script.OVERRIDES},
+                         {name: "#" + colour for name, colour in script.OVERRIDES.items()})
 
     def test_default_lineup_matches_the_colour_data(self):
         simulator = (ROOT / "assets/simulator.js").read_text(encoding="utf-8")

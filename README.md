@@ -123,7 +123,7 @@ python3 scripts/models-pack.py import imas-models.zip
 python3 -B scripts/update-imas-colors.py
 ```
 
-数据来自社区维护的 [im@sparql](https://github.com/imas/imasparql)（MIT 许可），不是官方色表。库里没有颜色的偶像会标为「暂无应援色」。确认过来源的颜色可以写进脚本的 `OVERRIDES`。
+数据来自社区维护的 [im@sparql](https://github.com/imas/imasparql)（MIT 许可），不是官方色表。能找到官方颜色的，以脚本里 `OVERRIDES` 记录的官方来源为准，例如 346 的 190 人取自「シンデレラガール総選挙2026」官网。两处都没有的偶像会标为「暂无应援色」。
 
 ---
 
