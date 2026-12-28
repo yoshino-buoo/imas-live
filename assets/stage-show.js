@@ -75,27 +75,40 @@
     };
   }
 
-  const shadowMap = () => window.__glowTextures.radial(64, 64, [[0, 0, 0, 0, .62], [.35, 0, 0, 0, .42], [.75, 0, 0, 0, .1], [1, 0, 0, 0, 0]]);
-
-  // As the game draws it: soft shades in the shape of an X, one for each corner's lights,
-  // thin at the feet, wide and gone an arm's length away. They lie in a pool of the member's own light.
-  const crossMaterial = () => new T.ShaderMaterial({
-    transparent:true, depthWrite:false, blending:T.CustomBlending, blendSrc:T.OneFactor, blendDst:T.OneMinusSrcAlphaFactor,
-    uniforms:{corners:{value:new T.Vector4()}, pool:{value:new T.Vector3()}},
-    vertexShader:'varying vec2 at;varying vec3 spot;void main(){at=uv*2.-1.;vec4 w=modelMatrix*vec4(position,1.);spot=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
-    fragmentShader:`varying vec2 at;varying vec3 spot;uniform vec4 corners;uniform vec3 pool;
+  // Everything on the boards ends where they do.
+  const BOARDS = 'if(spot.z>-1.52||spot.z<-7.4||abs(spot.x)>6.1)discard;';
+  // A flat square on the floor for each of them, with a value of its own.
+  function floor(count, size, each, order, material) {
+    const plane = new T.PlaneGeometry(size, size).rotateX(-Math.PI / 2), value = new T.InstancedBufferAttribute(new Float32Array(count * each), each);
+    plane.setAttribute('value', value);
+    const mesh = new T.InstancedMesh(plane, new T.ShaderMaterial({
+      transparent:true, depthWrite:false, blending:T.CustomBlending, ...material,
+      vertexShader:`attribute ${each > 1 ? 'vec' + each : 'float'} value;varying vec2 at;varying vec3 spot;varying ${each > 1 ? 'vec' + each : 'float'} own;
+        void main(){at=uv*2.-1.;own=value;vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);spot=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`
+    }), count);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = order;
+    return {mesh, value, dispose() { plane.dispose(); mesh.material.dispose(); mesh.dispose(); }};
+  }
+  // As the game has it: the lamps from four corners leave a soft X under each foot, thin and dark at
+  // the ankle, wide and gone half a metre away. It keeps its way when the member turns, and where the
+  // two meet it is darker. A lifted foot lets go of it: the arms move outwards and fade.
+  const crosses = count => floor(count, 1.2, 1, -8, {
+    blendSrc:T.ZeroFactor, blendDst:T.SrcColorFactor,
+    fragmentShader:`varying vec2 at;varying vec3 spot;varying float own;
       void main(){
-        if(spot.z>-1.52||spot.z<-7.4||abs(spot.x)>6.1)discard;
-        vec2 q=abs(at);
-        float along=(q.x+q.y)*.7071,across=(q.x-q.y)*.7071/(.035+.17*along);
-        float arm=exp(-across*across)*(1.-smoothstep(.12,1.05,along))*min(1.,.35+along*5.);
-        // Which corner this is, without an edge between two of them.
-        vec2 side=smoothstep(-.06,.06,at);
-        float weight=mix(mix(corners.x,corners.y,side.x),mix(corners.z,corners.w,side.x),side.y);
-        float middle=.2*exp(-dot(at,at)*9.);
-        float dark=arm*weight+middle*(1.-arm*weight),lit=1.-smoothstep(.1,1.,length(at));
-        gl_FragColor=vec4((pool*lit*lit*(1.-dark))+vec3(0.,0.,.012)*dark,dark);
+        ${BOARDS}
+        vec2 q=abs(at)-.4*own;
+        float along=(q.x+q.y)*.5,across=(q.x-q.y)*.7071/(.036+.22*min(max(along,0.),.45));
+        float dark=min(.4,.44*pow(max(0.,1.-along/.82),1.3))*smoothstep(-.05,.02,along)*exp(-across*across);
+        gl_FragColor=vec4(vec3(1.-dark*(1.-own)),1.);
       }`
+  });
+  // The pool of a member's own light around both.
+  const pools = count => floor(count, 2.3, 3, -9, {
+    blendSrc:T.OneFactor, blendDst:T.OneFactor,
+    fragmentShader:`varying vec2 at;varying vec3 spot;varying vec3 own;
+      void main(){${BOARDS}float lit=1.-smoothstep(.1,1.,length(at));gl_FragColor=vec4(own*lit*lit,0.);}`
   });
 
   async function open(entry) {
@@ -113,16 +126,10 @@
           image.src = `${folder}screen${i}.webp?v=${version}`;
         }))]);
       if (loading !== stop) { cast.dispose(); return; }
-      // Where a shoe touches the floor no light gets in at all.
-      const map = shadowMap(), plane = new T.PlaneGeometry(.34, .4).rotateX(-Math.PI / 2), dark = new T.MeshBasicMaterial({map, transparent:true, depthWrite:false, fog:false});
-      const shadows = new T.InstancedMesh(plane, dark, cast.dancers.length * 2);
-      shadows.frustumCulled = false;
-      shadows.renderOrder = -8;
-      root.add(shadows);
-      const wide = new T.PlaneGeometry(2.3, 2.3).rotateX(-Math.PI / 2);
-      const crosses = cast.dancers.map(() => { const mesh = new T.Mesh(wide, crossMaterial()); mesh.position.y = DECK + .005; mesh.renderOrder = -9; root.add(mesh); return mesh; });
+      const shades = crosses(cast.dancers.length * 2), glow = pools(cast.dancers.length);
+      root.add(glow.mesh, shades.mesh);
       for (const dancer of cast.dancers) { dancer.uniforms.deck.value = DECK; for (const mesh of dancer.floor) mesh.visible = full; }
-      stage = {entry, show, root, cast, pictures, shadows, crosses, drawn:0, cue:{...plan(show), places:walks(show.places, cast.dancers)}, dispose() { cast.dispose(); map.dispose(); wide.dispose(); crosses.forEach(c => c.material.dispose()); plane.dispose(); dark.dispose(); scene.remove(root); }};
+      stage = {entry, show, root, cast, pictures, shades, glow, drawn:0, cue:{...plan(show), places:walks(show.places, cast.dancers)}, dispose() { cast.dispose(); shades.dispose(); glow.dispose(); scene.remove(root); }};
       root.visible = false;
       scene.add(root);
     } catch (error) {
@@ -154,7 +161,7 @@
   }
 
   let full = true;
-  const spot = new T.Matrix4(), bright = [0, 0];
+  const spot = new T.Matrix4();
   let crowd = '', sticks = null, idle = 0, stopping = false;
   const lamps = [new T.Color(), new T.Color()];
   let lampsOn = false;
@@ -191,13 +198,10 @@
     if (!on) { if (sticks) { sticks = null; crowd = ''; window.__paintCrowd?.(); } return; }
 
     stage.drawn++;
-    const {show, cue, cast, shadows, crosses} = stage, time = Math.min(show.length, music.time), lift = show.lift || 0, wash = show.wash || 0;
+    const {show, cue, cast, shades, glow} = stage, time = Math.min(show.length, music.time), lift = show.lift || 0, wash = show.wash || 0;
     const places = cue.places(time), singers = cue.singers(time)?.[1], vowel = cue.lips(time)?.[1] ?? -1;
     cue.lamps.forEach((lamp, i) => { const c = lamp(time), k = calm(show, Math.max(...c)) ** 2; lamps[i].setRGB(...c.map(v => v * k)); });
     lampsOn = true;
-    // Each shade is as dark as the lamps opposite are bright. The front lights do not change.
-    lamps.forEach((c, i) => { bright[i] += (Math.max(c.r, c.g, c.b) - bright[i]) * Math.min(1, dt * 9); });
-    const turn = Math.sin(time * Math.PI * show.bpm / 480) * .09;
     const upright = innerWidth < innerHeight * .8 ? .72 : 1;
     cast.dancers.forEach((dancer, i) => {
       const [wide, z, degrees] = places[i], x = wide * upright; // Nobody out of the picture on an upright phone.
@@ -214,20 +218,16 @@
       uniforms.light.value.set(...lit.map(v => v * held));
       const rim = cue.rim?.[i](time);
       uniforms.rim.value.set(...(rim ? rim.slice(0, 3) : [.5, .5, .5]));
-      const cross = crosses[i], [middle, height, depth] = dancer.middle, near = Math.max(.35, 1 - Math.max(0, height - .95) * 1.2);
-      cross.position.x = middle;
-      cross.position.z = depth;
-      cross.rotation.y = turn;
-      // Front left, front right, back left, back right.
-      cross.material.uniforms.corners.value.set(.26 + .42 * bright[1], .26 + .42 * bright[0], .44, .44).multiplyScalar(near);
-      cross.material.uniforms.pool.value.set(r, g, b).multiplyScalar(pool * .16);
+      const [middle, , depth] = dancer.middle, glows = pool * .16;
+      glow.mesh.setMatrixAt(i, spot.makeTranslation(middle, DECK + .005, depth));
+      glow.value.setXYZ(i, r * glows, g * glows, b * glows);
       dancer.feet.forEach(([a, height, b], k) => {
-        const near = Math.max(0, 1 - Math.max(0, height - DECK - .05) * 4);
-        shadows.setMatrixAt(i * 2 + k, spot.makeScale(near, 1, near).setPosition(a, DECK + .008, b));
+        shades.mesh.setMatrixAt(i * 2 + k, spot.makeTranslation(a, DECK + .008, b));
+        shades.value.setX(i * 2 + k, Math.min(1, Math.max(0, (height - DECK - .26) / .167)));
       });
     });
 
-    shadows.instanceMatrix.needsUpdate = true;
+    for (const {mesh, value} of [glow, shades]) mesh.instanceMatrix.needsUpdate = value.needsUpdate = true;
 
     // The crowd's sticks: the members' colours, and more orange ones towards the end.
     const colours = cue.sticks(time)?.[1], share = cue.orange(time)?.[1] || 0, name = (colours || []).join() + share;
