@@ -4,7 +4,7 @@
     python3 -B scripts/export-cgss-show.py FOLDER muzyuryoku-shuttle --script muzyuryokushuttle_another \\
         --song 9022 --sound song_9022_another.acb --costume 7067 \\
         --cast momoka:145 arisu:141 miria:140 risa:142 koharu:140 --singers momoka \\
-        --stand=0:.5,-1.2:0,1.2:0,-2.4:-.6,2.4:-.6 --title "無重力シャトル" --bpm 145 --key NUMBER
+        --title "無重力シャトル" --bpm 145 --key NUMBER
 
 FOLDER holds files of the game you already have: 3d_cutt_SCRIPT, a dance for each member as
 3d_cutt_an_chr_sonSONG_01_legacy and so on, the films of the big screen as
@@ -12,8 +12,11 @@ FOLDER holds files of the game you already have: 3d_cutt_SCRIPT, a dance for eac
 cloth of the costume, whose last three digits are the idol's own number.
 
 --cast lists the members in the order of the game's places: centre, left, right, far left, far
-right as the audience sees them, each with the height in cm. --stand gives each one place for
-the whole song, metres across (to the right) and forwards. --singers names who moves the lips
+right as the audience sees them, each with the height in cm. They walk and run as in the
+dance, which is one whole for all of them; the script only moves them about for close-ups,
+and that is left out. --back is how far behind the middle of our stage that happens. --stand
+holds each one at a place for the whole song instead, metres across (to the right) and
+forwards, and --instead then puts other passages of the dance in place of a run. --singers names who moves the lips
 to the song, for versions sung by some of them only. --key is the number the songs of the game
 are locked with; it is not kept here.
 
@@ -103,7 +106,7 @@ def sample(curve, times):
 
 def dance(path, length):
     clip = next(o.read_typetree() for o in idol.load(path) if o.type.name == "AnimationClip")
-    times, bones, turns = np.arange(int((length + 2) * show.FPS)) / show.FPS, [], []
+    times, bones, turns = np.arange(int((length + 2) * RATE)) / RATE, [], []
     for track in clip["m_RotationCurves"]:
         bone = track["path"].split("/")[-1]
         if "Attach" in bone:
@@ -115,8 +118,8 @@ def dance(path, length):
         turns.append(q)
     place = sample(next(track["curve"] for track in clip["m_PositionCurves"] if track["path"].endswith("/Root")), times) * [-1, 1, 1]
     # The page wants the way across the stage and the sway of the hip apart.
-    reach = np.exp(-.5 * (np.arange(-45, 46) / show.FPS / .4) ** 2)
-    way = np.stack([np.convolve(np.pad(place[:, k], 45, mode="edge"), reach / reach.sum(), "valid") for k in (0, 2)], 1)
+    reach = np.exp(-.5 * (np.arange(-90, 91) / RATE / .4) ** 2)
+    way = np.stack([np.convolve(np.pad(place[:, k], 90, mode="edge"), reach / reach.sum(), "valid") for k in (0, 2)], 1)
     none = np.zeros(len(times))
     return np.stack([way[:, 0], none, way[:, 1], none, place[:, 0] - way[:, 0], place[:, 1], place[:, 2] - way[:, 1]], 1), bones, np.stack(turns, 1)
 
@@ -341,7 +344,8 @@ def main():
     parser.add_argument("--costume", required=True)
     parser.add_argument("--cast", nargs="+", required=True, metavar="ID:HEIGHT")
     parser.add_argument("--singers", nargs="+")
-    parser.add_argument("--stand", type=lambda text: text.split(","), required=True, metavar="ACROSS:FORWARDS,...")
+    parser.add_argument("--stand", type=lambda text: text.split(","), metavar="ACROSS:FORWARDS,...")
+    parser.add_argument("--back", type=float, default=.5, metavar="METRES")
     parser.add_argument("--lift", type=float, default=0, metavar="0 TO 1")
     parser.add_argument("--instead", nargs="+", default=[], metavar="MEMBER:FROM:TO:AHEAD:WHOSE")
     parser.add_argument("--title", required=True)
@@ -350,8 +354,10 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9-]{1,32}", args.id):
         parser.error("the id may use small letters, digits and hyphens")
-    if len(args.stand) != len(args.cast) or len(args.cast) > len(DANCES):
-        parser.error("--stand needs a place for every member, of five at most")
+    if len(args.cast) > len(DANCES) or args.stand and len(args.stand) != len(args.cast):
+        parser.error("five members at most, and --stand needs a place for each")
+    if args.instead and not args.stand:
+        parser.error("--instead goes with --stand")
     many = script("import-cgss-models")
     roster, paint = {entry[1]: entry for entry in many.ROSTER}, many.colours()
     cast = [(roster[name], float(height)) for name, height in (entry.split(":") for entry in args.cast)]
@@ -360,7 +366,7 @@ def main():
     data = next(tree for o in idol.load(args.folder / f"3d_cutt_{args.script}.unity3d") if o.type.name == "MonoBehaviour" and "ripSyncKeys" in (tree := o.read_typetree()))
 
     length = show.unlock((args.folder / args.sound).read_bytes(), out / f"{args.id}.mp3", args.key)
-    takes, count = [], int((length + 2) * show.FPS)
+    takes, count = [], int((length + 2) * RATE)
     for number in DANCES[:len(cast)]:
         moves, bones, turns = dance(args.folder / f"3d_cutt_an_chr_son{args.song}_{number:02}_legacy.unity3d", length)
         takes.append((moves, turns))
@@ -368,10 +374,10 @@ def main():
     colours = [paint[entry[2]] for entry, _ in cast if paint.get(entry[2])]
     lead = [paint[entry[2]] for entry, _ in cast if entry[1] in singers and paint.get(entry[2])]
     result = {
-        "id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": 0, "file": f"{args.id}.mp3", "length": length, "fixed": True,
-        "dance": {"fps": show.FPS, "frames": count * len(cast), "bones": bones},
-        "places": [[0, [[*map(float, place.split(":")), 0] for place in args.stand]]],
-        "parts": [[[0, round(i * count / show.FPS, 4)]] for i in range(len(cast))],
+        "id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": 0, "file": f"{args.id}.mp3", "length": length, "fixed": bool(args.stand),
+        "dance": {"fps": RATE, "frames": count * len(cast), "bones": bones},
+        "places": [[0, [[*map(float, place.split(":")), 0] for place in args.stand or [f"0:{-args.back}"] * len(cast)]]],
+        "parts": [[[0, round(i * count / RATE, 4)]] for i in range(len(cast))],
         "lips": [[seconds(key), key["vowel"] - 1 if 1 <= key["vowel"] <= 5 else -1] for key in keys(data["ripSyncKeys"])],
         "singers": [[0, [int(entry[1] in singers) for entry, _ in cast]]],
         **{name: part[:len(cast)] if name in ("light", "rim", "spots") else part for name, part in lights(data).items()},
@@ -379,7 +385,7 @@ def main():
     for who, part in enumerate(result["parts"]):
         own, changes = part[0][1], {}
         for start, end, ahead, whose in sorted(tuple(map(float, entry.split(":")[1:])) for entry in args.instead if int(entry.split(":")[0]) == who):
-            changes[start] = round(ahead + int(whose) * count / show.FPS, 4)  # One may begin right where another ends.
+            changes[start] = round(ahead + int(whose) * count / RATE, 4)  # One may begin right where another ends.
             changes[end] = own
         part.extend([at, ahead] for at, ahead in sorted(changes.items()))
     tracks = [data["facial1Set"], *data["other4FacialArray"]]
@@ -388,6 +394,7 @@ def main():
         timeline = faces(tracks[i], int(number))
         member, looks, numbers, mouths, channels, tall, hip = dressed(args.folder, int(number), args.costume, timeline, driven, out)
         takes[i][0][:] *= hip / HIP  # Shorter legs take shorter steps, and the feet stay on the boards.
+        takes[i][0][:, [0, 2]] *= height / 100 / tall  # The page has the way in metres, the sway in the measure of the figure.
         result["faces"].append([[round(at, 3), numbers[look], shut] for at, look, _, shut in timeline])
         about = {"id": name, "name": japanese, "zh": chinese, "color": paint.get(japanese), "scale": round(height / 100 / tall, 4), "bones": member.bones, "meshes": member.meshes,
                  "shapes": [], "springs": member.springs, "bodies": member.bodies, "morphs": member.faces, "looks": looks, "mouths": mouths, "channels": channels}

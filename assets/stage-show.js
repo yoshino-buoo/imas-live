@@ -180,7 +180,7 @@
       const lit = show.beams && beams(cast.dancers.length);
       if (lit) root.add(lit.mesh);
       for (const dancer of cast.dancers) { dancer.uniforms.deck.value = DECK; for (const mesh of dancer.floor) mesh.visible = full; }
-      stage = {entry, show, root, cast, pictures, shades, glow, lit, drawn:0, cue:{...plan(show), places:walks(show.places, cast.dancers)}, dispose() { cast.dispose(); shades.dispose(); glow.dispose(); lit?.dispose(); scene.remove(root); }};
+      stage = {entry, show, root, cast, pictures, shades, glow, lit, drawn:0, time:0, cue:{...plan(show), places:walks(show.places, cast.dancers)}, dispose() { cast.dispose(); shades.dispose(); glow.dispose(); lit?.dispose(); scene.remove(root); }};
       root.visible = false;
       scene.add(root);
     } catch (error) {
@@ -218,6 +218,20 @@
   let lampsOn = false;
   const tubes = []; // The strips of light beside the screen, for shows that have such.
 
+  // Browsers tell the time of a song up to a hundredth of a second too early or too late, which
+  // makes a fast arm tremble. Go by the clock of the page and follow the song slowly.
+  let at = 0, heard = -1, looked = 0, still = 0;
+  function follow(told) {
+    const now = performance.now() / 1000, gone = now - looked;
+    looked = now;
+    still = told === heard ? still + gone : 0;
+    heard = told;
+    at += gone;
+    if (still > .05 || Math.abs(told - at) > .08) at = told; // Paused, or somewhere else in the song.
+    else at += (told - at) * Math.min(1, gone * 2);
+    return at;
+  }
+
   function update(dt) {
     dt = Math.max(0, dt);
     const music = window.practiceMusic;
@@ -250,7 +264,7 @@
     if (!on) { if (sticks) { sticks = null; crowd = ''; window.__paintCrowd?.(); } return; }
 
     stage.drawn++;
-    const {show, cue, cast, shades, glow} = stage, time = Math.min(show.length, music.time), lift = show.lift || 0, wash = show.wash || 0;
+    const {show, cue, cast, shades, glow} = stage, time = stage.time = Math.min(show.length, follow(music.time)), lift = show.lift || 0, wash = show.wash || 0;
     const places = cue.places(time), singers = cue.singers(time)?.[1], vowel = cue.lips(time)?.[1] ?? -1;
     cue.lamps.forEach((lamp, i) => { const c = lamp(time), k = calm(show, Math.max(...c)) ** 2; lamps[i].setRGB(...c.map(v => v * k)); });
     lampsOn = true;
@@ -297,7 +311,7 @@
   // The big screen: a sheet of moving pictures, tinted and flashed by the script.
   function paint(context, width, height) {
     if (!lampsOn) return false;
-    const {show, cue, pictures} = stage, time = Math.min(show.length, window.practiceMusic.time), found = cue.screen(time);
+    const {show, cue, pictures} = stage, time = stage.time, found = cue.screen(time);
     context.save();
     context.shadowBlur = 0;
     context.globalAlpha = 1;
