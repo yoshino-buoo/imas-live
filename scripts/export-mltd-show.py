@@ -28,7 +28,8 @@ is ahead, and whose dance it is from.
 
 A second version of a song has its own script and sound: name them with --script and
 --song. With --each every member has a dance of their own, dan_CODE_01, dan_CODE_02 and
-so on. What the members hold through the song, such as fans, comes from chara_item_NAME.
+so on. What the members hold through the song, such as fans or microphones, comes from
+chara_item_NAME.
 
 Lyrics and cameras are left out. Needs numpy, Pillow, UnityPy and ffmpeg.
 
@@ -118,7 +119,8 @@ def curve(record, times):
 
 
 def dance(path):
-    clip = next(data for item in objects(path, "MonoBehaviour") if (data := item.read_typetree())["m_Name"].split(".")[0].endswith("_dan"))
+    # Some files hold the same dance a second time, packed smaller (".opt").
+    clip = next(data for item in objects(path, "MonoBehaviour") if (data := item.read_typetree())["m_Name"].split(".")[0].endswith("_dan") and ".opt" not in data["m_Name"])
     seconds = np.arange(int(clip["time_length"] * FPS) + 1) / FPS
     channels = {}
     for record in clip["curves"]:
@@ -196,16 +198,17 @@ def grip(member, moves, bones, turns, where, turn_):
         up, over = world(above)
         return up + turned(over, p), times(over, q)
 
-    count, best = min(frames, len(where)), None
+    count, best, away = min(frames, len(where)), None, np.inf
     for hand in ("TE_R", "TE_L"):
         p, q = (part[:count] for part in world(numbers[hand]))
         far = np.linalg.norm(where[:count] - p, axis=1)
+        away = np.minimum(away, far)
         if not best or np.percentile(far, 10) < best[0]:
-            best = np.percentile(far, 10), hand, turned(q * BACK, where[:count] - p), times(q * BACK, turn_[:count]), far > .5
-    _, hand, p, q, gone = best
+            best = np.percentile(far, 10), hand, turned(q * BACK, where[:count] - p), times(q * BACK, turn_[:count])
+    _, hand, p, q = best
     flips = np.cumprod(np.where((q[1:] * q[:-1]).sum(1) < 0, -1, 1))
     q[1:] *= flips[:, None]
-    p[gone] = GONE  # The game puts it far away until it is needed.
+    p[away > .5] = GONE  # The game puts it far away until it is needed. It may also change hands.
     pad = lambda a: np.pad(a, ((0, frames - count), (0, 0)), mode="edge")
     return hand, pad(p), pad(q)
 
@@ -235,7 +238,12 @@ def cues(path, members, picture, stand=None):
     lights = lambda target: [e for e in of(STAGE) if e["target"] == target]
     lit = lambda e, scale=1: rgb(e["col"], scale) if e["on"] else [0, 0, 0]
     # What falls on each member, how much of it shows on the floor, and the line of light along their edges.
-    own = [lights(1 + i) or lights(TOGETHER) for i in range(count)]
+    shared = lights(TOGETHER)
+    # A script that starts with a light for each member keeps them apart to the end.
+    apart = {e["idol"] for e in shared if e["absTime"] == 0} >= set(range(count))
+    own = [lights(1 + i) or [e for e in shared if not apart or e["idol"] == i] for i in range(count)]
+    lips = list(of(LIPS))
+    vowels = lambda found: [[at(e), e["param"] if e["param"] < len(MOUTHS) else -1] for e in found]
 
     def lamp(first, other):
         first = lights(first)
@@ -269,7 +277,8 @@ def cues(path, members, picture, stand=None):
         "places": [[0, stand]] if stand else [[at(e), [[-v["x"], v["z"], -v["w"]] for v in e["formation"][:count]]] for e in of(PLACES) if len(e["formation"]) >= count],
         "parts": [parts_of(i) for i in range(count)],
         "faces": [[[at(e), e["param"], int(bool(e["eyeclose"]))] for e in of(FACE) if e["idol"] == i] for i in range(count)],
-        "lips": [[at(e), e["param"] if e["param"] < len(MOUTHS) else -1] for e in of(LIPS)],
+        # Mostly one line for whoever sings. Songs in which two sing different words have one for each.
+        **({"mouths": [vowels(e for e in lips if e["idol"] == i) for i in range(count)], "lips": []} if any(e["idol"] for e in lips) else {"lips": vowels(lips)}),
         "singers": [[at(e), e["mute"][:count]] for e in of(SINGERS)],
         "light": [[[at(e), last(e), lit(e, 2) + [round(e["col"]["a"], 3)]] for e in one] for one in own],
         "rim": [[[at(e), last(e), rgb(e["col2"]) if e["on2"] else [0, 0, 0]] for e in one] for one in own],
@@ -545,8 +554,10 @@ def main():
         takes.append([np.pad(a, ((0, rest), *((0, 0),) * (a.ndim - 1)), mode="edge") for a in (moves, turns)])
         ends.append(ends[-1] + len(moves) + rest)
     moves, turns = (np.concatenate(part) for part in zip(*takes))
-    held = [] if args.each else list(things(bundle(f"dan_{args.code}_01.imo")))
-    grips = []
+    held = [list(things(bundle(f"dan_{args.code}_{number + 1:02}.imo"))) for number in range(len(takes))]
+    if any([item for item, _, _ in take] != [item for item, _, _ in held[0]] for take in held):
+        raise SystemExit("The members do not hold the same things")
+    grips = []  # For each dance.
     show = {"id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": args.wash, "file": f"{args.id}.mp3", "length": length,
             "dance": {"fps": FPS, "frames": len(moves), "bones": bones}, **cues(bundle(f"scrobj_{args.script or args.code}"), members, picture, stand), "cast": []}
     if args.each:
@@ -562,14 +573,14 @@ def main():
         show["peak"] = args.peak
     used = {face for line in show["faces"] for _, face, _ in line}
     looks = next(objects(bundle("facial_chara"), "MonoBehaviour")).read_typetree()["charaParams"]
-    for letter, number, height in members:
-        member = Member()
+    for place, (letter, number, height) in enumerate(members):
+        member, take = Member(), place if args.each else 0
         member.read(bundle(f"cb_{args.costume}_{letter}"), out)
         member.read(bundle(f"ch_{args.costume}_{number}"), out)
-        for i, (item, where, turn_) in enumerate(held):
-            if len(grips) < len(held):  # All members have the same arms.
-                grips.append(grip(member, moves, bones, turns, where, turn_))
-            member.hold(f"PROP_{i}", grips[i][0], bundle("chara_item_" + "_".join(item.split("_")[:2])), out)
+        if len(grips) <= take:  # All members have the same arms.
+            grips.append([grip(member, takes[take][0], bones, takes[take][1], where, turn_) for _, where, turn_ in held[take]])
+        for i, (item, _, _) in enumerate(held[take]):
+            member.hold(f"PROP_{i}", grips[take][i][0], bundle("chara_item_" + "_".join(item.split("_")[:2])), out)
         _, name, japanese, chinese = roster[number]
         faces = next(entry["expressions"] for entry in looks if entry["cid"] == number)
         sparse = lambda values: {i: round(v / 100, 3) for i, v in enumerate(values[:32]) if v}
@@ -580,12 +591,13 @@ def main():
         (out / f"{name}.bin").write_bytes(member.blob)
         show["cast"].append(name)
         print(f"{japanese}: {sum(m['count'] for m in member.meshes)} vertices, {len(member.bones)} bones, {len(member.springs)} springs")
-    if held:
-        show["dance"]["held"] = [f"PROP_{i}" for i in range(len(held))]
+    reach = b""
+    if held[0]:
+        show["dance"]["held"] = [f"PROP_{i}" for i in range(len(held[0]))]
         show["dance"]["bones"] += show["dance"]["held"]
-        turns = np.concatenate([turns, np.stack([q for _, _, q in grips], 1)], 1)
-    (out / "dance.bin").write_bytes(moves.astype("<f4").tobytes() + (turns * 32767).round().astype("<i2").tobytes()
-                                    + (np.stack([p for _, p, _ in grips], 1).astype("<f4").tobytes() if held else b""))
+        turns = np.concatenate([turns, np.concatenate([np.stack([q for _, _, q in one], 1) for one in grips])], 1)
+        reach = np.concatenate([np.stack([p for _, p, _ in one], 1) for one in grips]).astype("<f4").tobytes()
+    (out / "dance.bin").write_bytes(moves.astype("<f4").tobytes() + (turns * 32767).round().astype("<i2").tobytes() + reach)
     keep(show, out)
 
 

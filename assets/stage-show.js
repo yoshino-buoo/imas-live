@@ -54,7 +54,7 @@
     if (wash) show = {...show, lamps:show.lamps.map(lamp => kept(lamp, 2, .5, wash)), screen:kept(show.screen, 3, .6, wash)};
     return {
       tints:show.screen.map(entry => entry[3]),
-      faces:show.faces.map(track), lips:track(show.lips), singers:track(show.singers),
+      faces:show.faces.map(track), lips:track(show.lips), mouths:show.mouths?.map(track), singers:track(show.singers),
       spots:show.spots?.map(fade), beams:show.beams && Object.fromEntries(Object.entries(show.beams).map(([name, list]) => [name, fade(list)])), tubes:show.tubes?.map(fade),
       tint:show.beams && fade(show.screen.map(entry => [entry[0], entry[1], entry[3]])),
       light:show.light.map(fade), rim:show.rim?.map(fade), lamps:show.lamps.map(fade), screen:track(show.screen.map((entry, i) => [entry[0], i])),
@@ -273,7 +273,7 @@
       const [wide, z, degrees] = places[i], x = wide * upright; // Nobody out of the picture on an upright phone.
       const face = cue.faces[i](time), light = cue.light[i](time);
       dancer.pose(time, dt, [x, DECK, DEPTH + z, degrees * Math.PI / 180]);
-      dancer.express(face ? face[1] : 0, face?.[2], singers?.[i] ? vowel : -1, dt);
+      dancer.express(face ? face[1] : 0, face?.[2], singers?.[i] ? cue.mouths?.[i](time)?.[1] ?? vowel : -1, dt);
       const {uniforms} = dancer;
       // As the script has it, which is made for a camera close by. From the audience a strongly
       // coloured light hides who is who and black figures vanish: a part of white is mixed in there.
