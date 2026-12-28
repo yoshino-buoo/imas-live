@@ -44,14 +44,15 @@
   const metaCache = new Map();
   function warm(id) {
     if (!models.has(id) || loaded.has(id) || metaCache.has(id)) return;
-    const promise = fetchRetry(ROOT + id + '/model.json', {priority: 'low'}).then(r => r.json());
+    // Ask each time whether it changed. The way a hand holds the stick has to match the page.
+    const promise = fetchRetry(ROOT + id + '/model.json', {cache: 'no-cache', priority: 'low'}).then(r => r.json());
     metaCache.set(id, promise);
     promise.catch(() => { if (metaCache.get(id) === promise) metaCache.delete(id); });
   }
 
   async function load(id, signal) {
     const base = ROOT + id + '/';
-    const metaPromise = metaCache.get(id) || fetchRetry(base + 'model.json', {signal, priority: 'high'}).then(r => r.json());
+    const metaPromise = metaCache.get(id) || fetchRetry(base + 'model.json', {cache: 'no-cache', signal, priority: 'high'}).then(r => r.json());
     const model = await metaPromise;
     if (signal?.aborted) throw abortError();
     const created = [];
