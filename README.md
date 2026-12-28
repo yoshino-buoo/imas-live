@@ -57,9 +57,9 @@
 
 MLTD 的模型先用 `scripts/export-mltd-model.py` 拆开自己已有的 `cb_`（身体）和 `ch_`（头部）文件，再把输出文件夹交给上面的脚本导入。它需要另装 `UnityPy`。一次导入多人的默认服装用 `scripts/import-mltd-models.py 文件夹`，名单、译名和分组写在脚本里。裙摆没有物理摆动，会跟着大腿动，避免抬腿时穿出来。
 
-学园偶像大师的模型用 `scripts/import-gakuen-models.py 文件夹` 一次导入，平时和兴奋时的表情按角色写在脚本里。这些模型的头发原本是撑开的，靠游戏里的物理垂下来；导出文件夹里有 `swing.json` 时，`scripts/fan_hair.py` 会先让头发垂好，再固定成静止姿势。
+学园偶像大师的模型用 `scripts/import-gakuen-models.py 文件夹` 一次导入，平时和兴奋时的表情按角色写在脚本里。这些模型的头发原本是撑开的，靠游戏里的物理垂下来；导出文件夹里有 `swing.json` 时，`scripts/fan_hair.py` 会先让头发垂好，再固定成静止姿势。材质里的阴影、光泽和高光数据存进贴图闲置的透明通道，页面据此按原版的方式打光，不增加绘制次数。
 
-Song for Prism 的模型如果已经导出成 `rig.json`，用 `scripts/import-scsp-model.py` 导入，用法见脚本开头。原版的眼睛画在脸后面，靠遮罩透出来，导入时会改贴到眼眶表面。刘海落在脸上的影子也在导入时画进贴图，描边颜色和头发的高光环只对带这些参数的模型生效。
+Song for Prism 的模型如果已经导出成 `rig.json`，用 `scripts/import-scsp-model.py` 导入，用法见脚本开头。原版的眼睛画在脸后面，靠遮罩透出来，导入时会改贴到眼眶表面。刘海落在脸上的影子也在导入时画进贴图，描边颜色和头发的高光环只对带这些参数的模型生效。`rig.json` 旁边有 `ring.json` 时，头发上的光环用游戏自己的贴图，按里面的中心、半径和倾角摆放。
 
 SideM LIVE ON ST@GE! 的角色文件（`ch编号_服装_名字….unity3d`）用 `scripts/import-sidem-models.py 文件夹` 一次导入，`--costume` 选服装编号，单人用 `scripts/import-sidem-model.py`。这些脸没有形状变形，闭眼和张嘴取自文件里自带的表情动画。同样需要 `UnityPy`。
 

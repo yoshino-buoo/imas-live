@@ -110,6 +110,31 @@ class Rig:
         return ((self.matrix(self.by_name[name]) @ [*offset, 1])[:3] * MIRROR).round(5).tolist()
 
 
+def smooth(t):
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def under_chin(early, corners, dark):
+    """Paint a shadow, given at the corners of triangles, into a picture they lie on."""
+    height, width = early.shape
+    for uv, shade in zip(corners % 1.0, dark):
+        at = np.c_[uv[:, 0] * width, (1 - uv[:, 1]) * height] - .5
+        low, high = np.maximum(np.floor(at.min(0)).astype(int) - 1, 0), np.minimum(np.ceil(at.max(0)).astype(int) + 1, (width - 1, height - 1))
+        (ax, ay), (bx, by), (cx, cy) = at
+        area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        if abs(area) < 1e-9 or (high < low).any():
+            continue
+        x, y = np.meshgrid(np.arange(low[0], high[0] + 1), np.arange(low[1], high[1] + 1))
+        t = ((x - ax) * (cy - ay) - (y - ay) * (cx - ax)) / area
+        s = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / area
+        edge = 1.5 / max(np.sqrt(abs(area)), 1)
+        inside = (t >= -edge) & (s >= -edge) & (t + s <= 1 + edge)
+        value = np.clip((1 - t - s) * shade[0] + t * shade[1] + s * shade[2], 0, 1)
+        spot = early[low[1]:high[1] + 1, low[0]:high[0] + 1]
+        spot[inside] = np.minimum(spot[inside], (.5 * (1 - value))[inside] + (value[inside] < .02))
+
+
 def lowest(points, faces):
     """For every vertex, how far down the piece of mesh it belongs to reaches."""
     _, same = np.unique(points.round(5), axis=0, return_inverse=True)  # Seams are split in two.
@@ -206,9 +231,9 @@ def build(args, fail):
     out = ROOT / "assets/local-models" / args.id
     out.mkdir(parents=True, exist_ok=True)
     for old in out.iterdir():
-        if old.suffix in (".webp", ".json", ".bin"):
+        if old.suffix in (".webp", ".png", ".json", ".bin"):
             old.unlink()
-    blob, meshes, saved, edges = bytearray(), [], set(), []
+    blob, meshes, saved, edges, shadows = bytearray(), [], set(), [], {}
 
     def store(array):
         while len(blob) % 4:
@@ -217,12 +242,52 @@ def build(args, fail):
         blob.extend(array.tobytes())
         return [offset, array.size]
 
-    def texture(tag, name, mode):
+    def campus(tag, info, mode, kind):
+        """What a Gakuen material says about light, hidden in the alpha of its two pictures.
+
+        The page draws solid parts without alpha, so nothing more is loaded or looked up.
+        Beside the colour goes how early a spot falls into shade, and beside the shade
+        colour what it is made of: 0 skin, from a quarter on dull to glossy cloth, 1 metal.
+        In hair that is where light is painted on, which then goes into the colour itself.
+        Only the upper half of alpha is used, because some browsers lose the colour under
+        low values."""
+        read = lambda key: np.asarray(Image.open(folders[tag] / f"{info['tex'][key]['tex']}.png").convert("RGBA")) / 255.0
+        about = {"style": "campus"}
+        ramp = read("_RampMap")[0]
+        about["skin"] = ramp[round(len(ramp) * .45), :3].round(3).tolist()
+        if "_RampAddMap" in info["tex"]:
+            sheen = read("_RampAddMap")
+            sheen = np.clip(sheen[..., :3] * (1 - sheen[..., 3:]) * info["colors"]["_RampAddColor"][:3], 0, 1)
+            if sheen.max() > .02:
+                about["sheen"] = f"{info['tex']['_RampAddMap']['tex']}.png"
+                Image.fromarray((sheen * 255).round().astype("u1")).save(out / about["sheen"])
+        if mode != "opaque":
+            return about, None, None
+        light, shade = read("_DefMap"), read("_ShadeMap")[..., 3]
+        painted = None
+        what = .25 + .5 * np.clip(light[..., 3] * (.4 + light[..., 1]), 0, 1)
+        what = np.where(light[..., 2] > .5, 1, what)
+        if kind == "h":
+            what = light[..., 3]
+            if "_HighlightMap" in info["tex"] and what.max() > .5:
+                base = read("_BaseMap")[..., :3]
+                about["plain"] = base[what > .5].mean(0).round(3).tolist()
+                painted = base + (read("_HighlightMap")[..., :3] - base) * what[..., None]
+        else:
+            what = what * (1 - shade)
+        early = light[..., 0].copy()
+        for corners, dark in shadows.get(tag, ()):
+            under_chin(early, corners, dark)
+        return about, (early, what), painted
+
+    def texture(tag, name, mode, extra=None, painted=None):
         # Opaque materials may keep a mask in alpha. Resize colour on its own,
         # or Pillow premultiplies it and blackens everything under that mask.
-        file = f"{name}.webp" if mode in ("cutout", "eye") else f"{name}.rgb.webp"
+        file = f"{name}.webp" if mode in ("cutout", "eye") else f"{name}.deep.webp" if extra is not None else f"{name}.rgb.webp"
         if file not in saved:
             image = Image.open(folders[tag] / f"{name}.png").convert("RGBA")
+            if painted is not None:
+                image = Image.fromarray((painted * 255).round().astype("u1")).convert("RGBA")
             limit = args.texture_size if name.endswith(("_bdy_col", "_bdy_sdw", "_hir_col_alp", "_hir_sdw")) else args.texture_size // 2
             size = tuple(min(side, limit) for side in image.size)
             colour, alpha = image.convert("RGB"), image.getchannel("A")
@@ -230,7 +295,10 @@ def build(args, fail):
                 colour, alpha = colour.resize(size, Image.LANCZOS), alpha.resize(size, Image.LANCZOS)
             if mode in ("cutout", "eye"):
                 colour.putalpha(alpha)
-            colour.save(out / file, quality=92, method=5, exact=True)
+            if extra is not None:
+                extra = Image.fromarray((127.5 + 127.5 * extra).round().astype("u1"))
+                colour.putalpha(extra.resize(size, Image.BILINEAR if extra.width < 16 else Image.LANCZOS))
+            colour.save(out / file, quality=92, alpha_quality=85, method=5, exact=True)
             saved.add(file)
         return file
 
@@ -272,6 +340,17 @@ def build(args, fail):
                 faces = np.concatenate([faces[first:first + count].reshape(-1, 3) + base for first, count, base in renderer["submeshes"]])
                 height = np.where(lowest(points, faces) > neck - .09, np.inf, points[:, 1])
                 shared = (*shared[:2], height, *shared[3:])
+            # Gakuen keeps the way of its outline in the tangents, and 4-bit numbers in the vertex
+            # colour: the colour and width of the line, light along the edge, a row of the sheen.
+            ink = None
+            if "col" in data and any("_DefMap" in material["tex"] for material in part["materials"].values()):
+                bits = (data["col"] * 255).round().astype(int)
+                high, low = bits >> 4, bits & 15
+                way = np.einsum("vij,vj->vi", blend[:, :3, :3], data["tan"][:, :3]) * MIRROR
+                way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+                edge = (np.c_[way * low[:, 2:3] / 15, 1 - high[:, 2] / 15] * 127).round().astype("i1")
+                line = (np.c_[high[:, 0], low[:, 0], high[:, 1]] / 15) ** (1 / 2.2)
+                ink = np.c_[(line * 255).round(), high[:, 3] * 16 + low[:, 1]].astype("u1")
             joint, weight, lost = merge(remap[slots], weights, len(joints), shared)
             shapes = {}
             if face:
@@ -292,6 +371,16 @@ def build(args, fail):
             groups = {}
             for (first, count, base), material in zip(renderer["submeshes"], renderer["materials"], strict=True):
                 groups.setdefault(material, []).append(data["idx"][first:first + count].astype("i8").reshape(-1, 3)[:, ::-1] + base)
+            if ink is not None and tag == "b":
+                # The head keeps the light off the neck and what is close around it. Faces have
+                # that painted already. The page has no shadows on figures, so for the body it
+                # goes into the picture.
+                away = np.hypot(points[:, 0], points[:, 2] - rig.position("Neck")[2])
+                dark = smooth((points[:, 1] - neck + .085) / .035) * smooth((.085 - away) / .02) * (points[:, 1] < neck + .075)
+                faces = np.concatenate([part for parts_ in groups.values() for part in parts_])
+                faces = faces[dark[faces].max(1) > .02]
+                if len(faces):
+                    shadows.setdefault(tag, []).append((data["uv0"][faces][..., :2], dark[faces]))
             pieces = []
             for material, faces in groups.items():
                 faces, name = np.concatenate(faces), part["materials"][material]["name"]
@@ -313,10 +402,19 @@ def build(args, fail):
                 uv = data["uv0"][used][:, :2]
                 base = info["tex"]["_BaseMap"]["tex"]
                 shade = info["tex"].get("_ShadeMap", {}).get("tex", base)
+                look, hidden, painted = campus(tag, info, mode, tag) if "_DefMap" in info["tex"] and mode in ("opaque", "cutout") else ({}, None, None)
+                if info.get("style") == "prism":
+                    look = {"style": "prism"}
+                    if "halo" in info:
+                        look["halo"] = {**info["halo"]}
+                        (out / info["halo"]["picture"]).write_bytes((folders[tag] / info["halo"]["picture"]).read_bytes())
+                    hidden = [np.asarray(Image.open(folders[tag] / file)) / 255.0 for file in info["hidden"]] if mode == "opaque" else None
+                if "_DefMap" not in info["tex"] and "_DEFMAP_OFF" in info["keywords"] or mode == "eye" and "_DefMap" in info["tex"]:
+                    look = {"style": "campus"}
                 entry = {
                     "mode": mode, "double": info["floats"].get("_Cull") == 0,
                     "name": {"b": "body", "h": "hair", "f": "face"}[tag] + "_" + name,
-                    "map": texture(tag, base, mode), "shade": texture(tag, shade, "opaque"), "count": len(used),
+                    "map": texture(tag, base, mode, hidden and hidden[0], painted), "shade": texture(tag, shade, "opaque", hidden and hidden[1]), "count": len(used),
                     "position": store(points[used].astype("<f4")), "normal": store(normals[used].astype("<f4")),
                     "uv": store(uv.astype("<f4")), "joints": store(joint[used].astype("u1")),
                     "weights": store(weight[used].astype("<f4")), "index": store(flat.ravel().astype("<u2")),
@@ -324,6 +422,11 @@ def build(args, fail):
                 if len(used) > 65535:
                     raise SystemExit("Mesh too large for 16-bit indices")
                 entry.update({key: info[key] for key in ("line", "ring") if key in info})
+                entry.update(look)
+                if "halo" in entry:
+                    entry["strand"] = store(data["strand"][used].astype("<f4"))
+                if ink is not None and mode in ("opaque", "cutout"):
+                    entry["ink"] = store(ink[used])
                 if edge is not None and mode == "opaque":
                     edges.append((entry, edge[used]))
                 for key, move in shapes.items():

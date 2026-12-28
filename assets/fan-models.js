@@ -82,7 +82,7 @@
       return textures.get(file);
     };
     try {
-      for (const part of model.meshes) { texture(part.map).catch(() => {}); texture(part.shade).catch(() => {}); }
+      for (const part of model.meshes) for (const file of [part.map, part.shade, part.sheen, part.halo?.picture]) if (file) texture(file).catch(() => {});
       const buffer = await bufPromise;
       if (signal?.aborted) throw abortError();
       const read = ([offset, size], Type = Float32Array) => new Type(buffer, offset, size);
@@ -96,7 +96,10 @@
       }
       const faces = [];
       const skins = await Promise.all(model.meshes.map(async part => {
-        const [map, shade] = await Promise.all([texture(part.map), texture(part.shade)]);
+        const [map, shade, sheen, halo] = await Promise.all([texture(part.map), texture(part.shade), part.sheen && texture(part.sheen), part.halo && texture(part.halo.picture)]);
+        if (halo) { halo.minFilter = T.LinearFilter; halo.generateMipmaps = false; halo.anisotropy = 1; }
+        // Rows of light, one for each kind of cloth. They must not run into each other.
+        if (sheen) { sheen.wrapS = sheen.wrapT = T.ClampToEdgeWrapping; sheen.minFilter = T.LinearFilter; sheen.generateMipmaps = false; sheen.anisotropy = 1; }
         const geometry = new T.BufferGeometry();
         const attribute = (name, view, size) => geometry.setAttribute(name, new T.BufferAttribute(view, size));
         attribute('position', read(part.position), 3);
@@ -106,6 +109,10 @@
         attribute('skinWeight', read(part.weights), 4);
         // Which way and how far the outline goes at each point, and how far it stays in front.
         if (part.edge) geometry.setAttribute('edge', new T.BufferAttribute(read(part.edge, Int8Array), 4, true));
+        // The colour of the outline there, then two numbers in one byte: light along the edge, and a row of the sheen.
+        if (part.ink) geometry.setAttribute('ink', new T.BufferAttribute(read(part.ink, Uint8Array), 4, true));
+        // Along which strand the light on the hair is broken up.
+        if (part.strand) attribute('strand', read(part.strand), 2);
         geometry.setIndex(new T.BufferAttribute(read(part.index, Uint16Array), 1));
         // An iris is painted on in two layers: itself with soft edges, then its light.
         const layer = part.mode === 'eye' || part.mode === 'glint';
@@ -114,7 +121,8 @@
           transparent:layer, depthWrite:!layer, blending:part.mode === 'glint' ? T.AdditiveBlending : T.NormalBlending
         });
         // Some models bring the colour of their outline, and the middle of the head for the light on the hair.
-        if (part.line || part.ring) material.userData.look = {line:part.line, ring:part.ring};
+        // Others say which game's way of shading they are made for.
+        if (part.line || part.ring || part.style) material.userData.look = {line:part.line, ring:part.ring, style:part.style, skin:part.skin, plain:part.plain, sheen, ink:!!part.ink, halo:halo && {...part.halo, picture:halo}};
         // createAudienceAvatars reads the painted shadow map through this hook.
         material.onBeforeCompile = program => {
           program.uniforms.inkTone = {value:shade};

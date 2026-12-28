@@ -6,6 +6,8 @@
 
 RIG.json holds bones and meshes in Unity space, with materials.json beside it, and
 TEXTURES the PNG files those materials name. Only reads files you already have.
+A ring.json beside the rig says where the light on the hair lies, as the game's
+AngelRingController has it: offset, tilt and radius, and the cube picture.
 Needs numpy and Pillow. The result stays in assets/local-models/, which Git ignores.
 """
 
@@ -58,6 +60,7 @@ class Mesh:
         self.pos, self.uv = array(record["pos"], "<f4", 3).astype("f8"), array(record["uv0"], "<f4", 2).astype("f8")
         self.parts = [array(part, "<u4", 3).astype("i8") for part in record["sub"]]
         self.faces, self.given = np.concatenate(self.parts), record.get("mats")
+        self.strand = array(record["uv1"], "<f4", 2).astype("f8") if record.get("uv1") else np.full((len(self.pos), 2), -1.0)
         self.slots, self.weights = array(record["si"], "<u2", 4).astype("i8"), array(record["sw"], "<f4", 4).astype("f8")
         self.binds = [np.array(bind).reshape(4, 4) for bind in record["bind"]]
         self.shapes = {shape["name"]: array(shape["d"], "<f4", 3).astype("f8") for shape in record["shapes"]}
@@ -176,21 +179,44 @@ def fringe_shadow(face, hair, side=1024, detail=1400):
     return np.asarray(soft)[..., None] / 255
 
 
+def halo(faces, noise):
+    """The game's cube with the light on the hair, seen from above as one flat picture, and
+    beside it in green the noise that breaks the light up into strands."""
+    side = 256
+    y, x = (np.mgrid[0:side, 0:side] + .5) / side * 2 - 1
+    far = x * x + y * y
+    way = np.stack([2 * x, 1 - far, 2 * y], -1) / (1 + far)[..., None]
+    most, light = np.abs(way).argmax(-1), np.zeros((side, side))
+    a, b, c = way[..., 0], way[..., 1], way[..., 2]
+    for face, (axis, sign, s, t) in enumerate(((0, 1, -c, -b), (0, -1, c, -b), (1, 1, a, c), (1, -1, a, -c), (2, 1, a, -b), (2, -1, -a, -b))):
+        here = (most == axis) & (way[..., axis] * sign > 0)
+        picture, depth = faces[face], np.abs(way[..., axis])[here]
+        size = len(picture)
+        u, v = (np.clip((side_[here] / depth + 1) / 2 * size - .5, 0, size - 1) for side_ in (s, t))
+        i, j = np.minimum(u.astype(int), size - 2), np.minimum(v.astype(int), size - 2)
+        u, v = u - i, v - j
+        light[here] = (picture[j, i] * (1 - u) + picture[j, i + 1] * u) * (1 - v) + (picture[j + 1, i] * (1 - u) + picture[j + 1, i + 1] * u) * v
+    grain = np.asarray(noise.convert("L").resize((side, side), Image.BILINEAR))
+    return Image.fromarray(np.dstack([light.round(), grain, np.zeros_like(grain)]).astype("u1"))
+
+
 class Pictures:
     def __init__(self, folder, materials):
         self.folder, self.materials = folder, materials
-        self.fringe = self.ring = None
+        self.fringe = self.ring = self.halo = None
         self.tan = np.ones(3)  # What turns the skin all bodies share into this one's.
 
     def open(self, name):
         return Image.open(self.folder / f"{name}.png").convert("RGBA")
 
-    def tone(self, material):
+    def tone(self, material, skin=False):
         """How the game darkens this material in shade: a colour of its own, or the dark end of a ramp."""
         hair, own = material["shader"].endswith("Hair"), material["colors"].get("_DarkColor")
+        if skin:  # The game sets it from outside now. Older files still had it with the material.
+            return np.array([.905, .725, .71])
         strength = min(material["floats"].get("_ShadeEffect", 1), 1)
         if own and not hair:
-            return 1 - (1 - np.clip(np.array(own[:3]) * 2, 0, 1)) * (.35 + .4 * strength)
+            return 1 - (1 - np.clip(np.array(own[:3]) * 2, 0, 1)) * (.2 + .45 * strength)
         entry = material["tex"].get("_GradeTex") or {}
         if not entry.get("tex") or hair:
             return np.array([.80, .82, .93])  # Hair has separate steps there instead of a tone.
@@ -229,7 +255,7 @@ class Pictures:
         elif "_IrisTex" in material["tex"]:
             colour, tone = self.eye(material), np.array([.9, .87, .93])
         else:
-            colour, tone = self.open(material["tex"]["_MainTex"]["tex"]), self.tone(material)
+            colour, tone = self.open(material["tex"]["_MainTex"]["tex"]), self.tone(material, "_skin_" in name or name.startswith("M_face"))
         alpha = np.asarray(colour.getchannel("A"))
         if "_skin_" in name and (self.tan < .97).any():
             pixels = np.asarray(colour).astype("f8")
@@ -254,9 +280,24 @@ class Pictures:
         # What is called eye disappears when the eyes close. Lashes and brows must stay.
         label = name.lower().replace("eyelash", "lash").replace("eyebrow", "brow")
         look = {"ring": self.ring} if kind == "hair" and "hair" in name else {}
+        if self.halo and material["shader"].endswith("Hair"):
+            faces = [np.asarray(self.open(f"{self.halo['picture']}_{face}"))[..., 0].astype("f8") for face in range(6)]
+            grain = (material["tex"].get("_NoiseTex") or {}).get("tex")
+            halo(faces, self.open(grain) if grain else Image.new("L", (8, 8), 128)).save(out / f"{name}_halo.png")
+            bright = material["colors"].get("_AngelRingColor", [1, 1, 1])
+            look = {"halo": {"picture": f"{name}_halo.png", "at": self.halo["at"], "radius": self.halo["radius"], "tilt": self.halo["tilt"],
+                             "bright": round(float(np.mean(bright[:3])), 3)}}
         line = material["colors"].get("_OutlineColor")
         if line and ("_GradeTex" in material["tex"] or "_DarkColor" in material["colors"]):
             look["line"] = [round(value * (.8 if kind == "hair" else .62), 3) for value in line[:3]]
+        # Where it always lies in shade, and how brightly light runs along its edge.
+        if material["shader"].endswith(("CharacterOutline", "Hair")) and not clear:
+            look["style"], look["hidden"] = "prism", []
+            for key, usual in (("_ShadeTex", 255), ("_RimEffectTex", 0)):
+                entry = material["tex"].get(key) or {}
+                mask = self.open(entry["tex"]).getchannel("R") if entry.get("tex") else Image.new("L", (8, 8), usual)
+                look["hidden"].append(f"{name}{key}.png")
+                mask.save(out / look["hidden"][-1])
         return {**look, "name": label, "keywords": ["_ALPHATEST_ON"] if clear else [],
                 "floats": {"_Cull": 0 if kind != "face" and "skin" not in name and "hair" not in name else 2},
                 "tex": {"_BaseMap": {"tex": name + ends[0]}, "_ShadeMap": {"tex": name + ends[1]}}}
@@ -268,7 +309,7 @@ def write(out, bones, meshes, kind, pictures, skin):
     transforms = {str(i + 1): {"name": bone["name"], "parent": None if bone["parent"] is None else bone["parent"] + 1,
                                "t": bone["p"], "r": bone["q"], "s": bone["s"]} for i, bone in enumerate(bones)}
     width = max(mesh.slots.shape[1] for mesh, _ in meshes)
-    pos, nrm, uv, slots, weights, faces, submeshes, used, binds = [], [], [], [], [], [], [], [], []
+    pos, nrm, uv, slots, weights, faces, submeshes, used, binds, strand = [], [], [], [], [], [], [], [], [], []
     names = sorted({name for mesh, _ in meshes for name in mesh.shapes}) if kind == "face" else []
     moves, start, first = {name: [] for name in names}, 0, 0
     for mesh, _ in meshes:
@@ -277,7 +318,7 @@ def write(out, bones, meshes, kind, pictures, skin):
         weights.append(np.pad(mesh.weights, pad))
         used += [bone + 1 for bone in mesh.bones]
         binds += mesh.binds
-        pos.append(mesh.pos), nrm.append(mesh.nrm), uv.append(mesh.uv)
+        pos.append(mesh.pos), nrm.append(mesh.nrm), uv.append(mesh.uv), strand.append(mesh.strand)
         for part in mesh.parts:
             faces.append(part.ravel() + start)
             submeshes.append([first, part.size, 0])
@@ -286,7 +327,7 @@ def write(out, bones, meshes, kind, pictures, skin):
             moves[name].append(mesh.shapes.get(name, np.zeros_like(mesh.pos)))
         start += len(mesh.pos)
     slots, weights, binds = np.concatenate(slots), np.concatenate(weights), np.array(binds)
-    np.savez(out / "mesh.npz", pos=np.concatenate(pos), nrm=np.concatenate(nrm), uv0=np.concatenate(uv), bw=weights, bi=slots,
+    np.savez(out / "mesh.npz", pos=np.concatenate(pos), nrm=np.concatenate(nrm), uv0=np.concatenate(uv), strand=np.concatenate(strand), bw=weights, bi=slots,
              bindpose=binds.transpose(0, 2, 1), idx=np.concatenate(faces))
     chosen = [material for _, given in meshes for material in given]
     part = {"transforms": transforms, "materials": {name: pictures.save(name, out, kind, skin) for name in sorted(set(chosen))},
@@ -382,6 +423,12 @@ def main():
     pictures.fringe = fringe_shadow(meshes["face_close"][1], strands)
     crown = np.concatenate([mesh.pos for mesh in strands])
     pictures.ring = [0, round(float(middle[1]) + .02, 4), round(float((crown[:, 2].min() + front[:, 2].max()) / 2), 4)]
+    around = args.rig.parent / "ring.json"
+    if around.is_file():
+        about = json.loads(around.read_text(encoding="utf-8"))
+        head = world(bones, next(i for i, bone in enumerate(bones) if bone["name"] == "Head"))
+        x, y, z = (head @ [*about["offset"], 1])[:3]
+        pictures.halo = {**about, "at": [round(-float(x), 5), round(float(y), 5), round(float(z), 5)], "radius": round(about["radius"], 4), "tilt": round(about["tilt"], 3)}
     with tempfile.TemporaryDirectory() as folder:
         for kind, chosen in (("body", body), ("hair", hair), ("face", face)):
             write(Path(folder) / f"{args.id}_{kind}", bones, chosen, kind, pictures, skin)

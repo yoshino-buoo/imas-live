@@ -237,6 +237,8 @@ window.createAudienceAvatars = function (T, cast, options) {
     const {look} = src.userData;
     if (look) mat.defines = {...mat.defines, AUDIENCE_LOOK:1, [/^face/.test(part) ? 'LOOK_FACE' : /skin/.test(part) ? 'LOOK_SKIN' : /^hair/.test(part) ? 'LOOK_HAIR' : 'LOOK_CLOTH']:1};
     if (look?.ring && !outline) mat.defines = {...mat.defines, AUDIENCE_RING:1};
+    if (look?.style==='prism') mat.defines = {...mat.defines, AUDIENCE_PRISM:1, ...(look.halo && !outline && {PRISM_HALO:1})};
+    if (look?.style==='campus') mat.defines = {...mat.defines, AUDIENCE_CAMPUS:1, ...(look.ink && {CAMPUS_INK:1}), ...(look.plain && {CAMPUS_SHINE:1}), ...(look.sheen && look.ink && !outline && {CAMPUS_SHEEN:1})};
     if (outline) {
       mat.defines = {...mat.defines, AUDIENCE_OUTLINE:1};
       if (drawn) {
@@ -263,6 +265,17 @@ window.createAudienceAvatars = function (T, cast, options) {
         program.uniforms.lineColour = {value:look.line || [.25,.16,.11]};
         program.uniforms.lineWidth = lineWidth;
         program.uniforms.ringMiddle = {value:look.ring || [0,0,0]};
+        if (look.halo) {
+          const {at,radius,tilt,bright,picture} = look.halo;
+          program.uniforms.haloAt = {value:new T.Vector4(...at,radius)};
+          program.uniforms.haloLook = {value:new T.Vector2(tilt,bright)};
+          program.uniforms.haloMap = {value:picture};
+        }
+        if (look.style==='campus') {
+          program.uniforms.skinShade = {value:look.skin || [.97,.74,.69]};
+          program.uniforms.hairPlain = {value:look.plain || [1,1,1]};
+          program.uniforms.sheenRows = {value:look.sheen || null};
+        }
       }
       program.uniforms.audienceBones = {value:palette};
       program.vertexShader = `
@@ -279,6 +292,17 @@ window.createAudienceAvatars = function (T, cast, options) {
         #endif
         #ifdef AUDIENCE_LOOK
           uniform float lineWidth;
+        #endif
+        #ifdef PRISM_HALO
+          attribute vec2 fanStrand;
+          uniform vec4 haloAt;
+          varying vec4 haloSphere;
+          varying vec3 haloUp;
+          varying vec2 fanGrain;
+        #endif
+        #ifdef CAMPUS_INK
+          attribute vec4 fanInk;
+          varying vec3 fanLine;
         #endif
         #ifdef AUDIENCE_RING
           uniform vec3 ringMiddle;
@@ -321,6 +345,21 @@ window.createAudienceAvatars = function (T, cast, options) {
         fanNormal = n;
         fanPosition = transformed;
         fanLevel = fanInfo.y;
+        #ifdef PRISM_HALO
+          // A ball around the head, and which way the head stands, both as the camera sees them.
+          mat4 headPose = jointAt(${joints.indexOf('Head')}.0);
+          haloSphere = vec4((viewMatrix*vec4((headPose*vec4(haloAt.xyz,1.)).xyz,1.)).xyz,haloAt.w*length(headPose[1].xyz));
+          haloUp = normalize(mat3(viewMatrix)*headPose[1].xyz);
+          fanGrain = fanStrand;
+        #endif
+        #ifdef CAMPUS_INK
+          #ifdef AUDIENCE_OUTLINE
+            fanLine = fanInk.rgb;
+          #else
+            float packed2 = floor(fanInk.a*255.+.5);
+            fanLine = vec3(floor(packed2/16.)/15.,mod(packed2,16.)/15.,0.);
+          #endif
+        #endif
         #ifdef AUDIENCE_RING
           fanRing = position-ringMiddle;
         #endif
@@ -338,7 +377,12 @@ window.createAudienceAvatars = function (T, cast, options) {
           // are for a stage seen from afar, so here it is about half. The widest is kept at a
           // pixel, or it breaks into dashes.
           vec2 aside = (viewMatrix*vec4(m*fanEdge.xyz,0.)).xy;
-          float reach = max(.0015,lineWidth*.75*gl_Position.w/projectionMatrix[1][1]);
+          #ifdef AUDIENCE_CAMPUS
+            float drawnReach = .0011;
+          #else
+            float drawnReach = .0015;
+          #endif
+          float reach = max(drawnReach,lineWidth*.75*gl_Position.w/projectionMatrix[1][1]);
           gl_Position.xy += aside*reach*vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
           // Where it should not cover what is in front, it stays behind, further so from afar.
           float back = mvPosition.z*(1.+.0025*(1.-fanEdge.w))-.0004;
@@ -367,8 +411,23 @@ window.createAudienceAvatars = function (T, cast, options) {
         #ifdef AUDIENCE_RING
           varying vec3 fanRing;
         #endif
+        #ifdef PRISM_HALO
+          uniform vec2 haloLook;
+          uniform sampler2D haloMap;
+          varying vec4 haloSphere;
+          varying vec3 haloUp;
+          varying vec2 fanGrain;
+        #endif
+        #ifdef CAMPUS_INK
+          varying vec3 fanLine;
+        #endif
+        #ifdef AUDIENCE_CAMPUS
+          uniform vec3 skinShade, hairPlain;
+          uniform sampler2D sheenRows;
+        #endif
       ` + program.fragmentShader.replace('#include <envmap_fragment>', `
           #ifdef AUDIENCE_OPAQUE
+            float hidden = diffuseColor.a*2.-1.;
             diffuseColor.a = 1.0;
           #endif
           vec3 n = normalize(fanNormal);
@@ -379,7 +438,9 @@ window.createAudienceAvatars = function (T, cast, options) {
           float top = smoothstep(.07,1.8,fanPosition.y);
           float level = (.76+.24*frontRow)*(.86+.14*top)*fanLevel;
           #ifdef AUDIENCE_OUTLINE
-            #ifdef OUTLINE_DRAWN
+            #ifdef CAMPUS_INK
+              outgoingLight = fanLine*level;
+            #elif defined(OUTLINE_DRAWN)
               // The colour the surface has beside it, darkened: here that is its shade.
               outgoingLight = texture2D(inkTone,vUv).rgb*.65*vec3(.945,.925,.93)*(.85+.15*house.x)*level;
             #elif defined(AUDIENCE_LOOK)
@@ -388,7 +449,11 @@ window.createAudienceAvatars = function (T, cast, options) {
               outgoingLight = vec3(.25,.16,.11)*level;
             #endif
           #elif defined(AUDIENCE_GLINT)
-            outgoingLight *= .9*level;
+            #ifdef AUDIENCE_CAMPUS
+              outgoingLight *= 1.6*level;
+            #else
+              outgoingLight *= .9*level;
+            #endif
           #else
             // Drawn like the characters' own game: the light hangs beside the
             // camera, so any side shows the painted colours, and one narrow
@@ -398,11 +463,65 @@ window.createAudienceAvatars = function (T, cast, options) {
             vec3 seen = mat3(viewMatrix)*n;
             vec3 eye = -normalize((viewMatrix*vec4(fanPosition,1.)).xyz);
             float facing = dot(seen,vec3(.268,.358,.894));
+            #if defined(AUDIENCE_PRISM) && defined(AUDIENCE_OPAQUE)
+              // Song for Prism: how brightly light runs along the edge here.
+              float glowing = clamp(texture2D(inkTone,vUv).a*2.-1.,0.,1.);
+            #endif
+            float edge = 1.-abs(dot(seen,eye));
+            float wing = smoothstep(-4.,4.,fanPosition.x);
+            vec3 tint = mix(vec3(.62,.84,1.),vec3(.88,.76,1.),wing);
+            #ifdef AUDIENCE_CAMPUS
+              // Gakuen. Each spot is painted with how early it falls into shade, so folds and
+              // creases keep theirs, and the warm shade of skin ends in a thin glow. Worked
+              // out on squared colours, which is close to how light adds up.
+              vec4 under = texture2D(inkTone,vUv);
+              #ifdef AUDIENCE_OPAQUE
+                float early = hidden, what = clamp(under.a*2.-1.,0.,1.);
+              #else
+                float early = .5, what = .3;
+              #endif
+              vec3 paint = outgoingLight*outgoingLight, dark = under.rgb*under.rgb;
+              float lit = dot(seen,vec3(-.235,.42,.876))*.5-.17+early;
+              float shade = 1.-.88*smoothstep(.44,.5,lit)-.12*smoothstep(.5,.7,lit);
+              float half2 = max(0.,dot(seen,vec3(-.121,.217,.969)));
+              const vec3 DIM = vec3(.76,.74,.82);
+              #if defined(LOOK_HAIR)
+                #ifdef CAMPUS_SHINE
+                  paint = mix(paint,hairPlain*hairPlain,what*(1.-smoothstep(.6,.72,half2)));
+                #endif
+                float skin = 0., gloss = 0.;
+              #else
+                float skin = 1.-smoothstep(.05,.18,what), gloss = max(0.,what-.25);
+              #endif
+              #ifdef CAMPUS_SHEEN
+                vec3 sheen = texture2D(sheenRows,vec2(clamp(dot(seen,eye)+early*2.-1.,.01,.99),fanLine.y)).rgb;
+                paint += sheen*sheen;
+              #endif
+              vec3 base = mix(paint,dark*DIM,shade);
+              base = mix(base,paint*mix(vec3(1.)-vec3(0.,.05,.14)*(1.-smoothstep(.5,.56,lit)),skinShade*skinShade*DIM,shade),skin);
+              float metal = smoothstep(.55,.7,gloss);
+              float spot = half2*half2; spot *= spot; spot *= spot; spot *= spot;
+              base += (mix(vec3(.5),paint*2.,metal)*spot*spot*gloss+mix(vec3(.05),paint,metal)*gloss*smoothstep(-.2,.8,seen.y)*.5)*(1.-shade*.6);
+              base = sqrt(base);
+              base = max(vec3(0.),mix(vec3(dot(base,vec3(.299,.587,.114))),base,1.1));
+              // As bright as the game's own stages at night, which are a little cool.
+              vec3 light = vec3(.86,.865,.89)*(.88+.12*house.x);
+              light = min(light,vec3(.88,.885,.905)/level);
+              #ifdef CAMPUS_INK
+                float along = fanLine.x;
+              #else
+                float along = .5;
+              #endif
+              vec3 rim = tint*mix(vec3(1.),base,.8)*smoothstep(.62,.9,edge)*smoothstep(-.1,.5,dot(seen,vec3(-.5,.35,.2)))*early*along*.9*house.z;
+            #else
             #ifdef AUDIENCE_LOOK
               // Two flat tones with a drawn edge between them. A wide gradient is what
               // makes a surface look moulded. Cloth folds take a little more shade.
               #if defined(LOOK_CLOTH)
                 float shade = smoothstep(.36,.43,facing);
+              #elif defined(LOOK_HAIR) && defined(AUDIENCE_PRISM)
+                // Its shade is painted in, strand by strand. Only what looks down gets more.
+                float shade = smoothstep(-.12,.02,facing);
               #elif defined(LOOK_HAIR)
                 float shade = smoothstep(.27,.37,facing);
               #else
@@ -411,11 +530,28 @@ window.createAudienceAvatars = function (T, cast, options) {
             #else
               float shade = clamp((facing-.25)*5.,0.,1.);
             #endif
+            #if defined(AUDIENCE_PRISM) && defined(AUDIENCE_OPAQUE)
+              shade *= smoothstep(.35,.6,hidden);
+            #endif
             vec3 base = mix(outgoingLight,texture2D(inkTone,vUv).rgb,(1.-shade)*skinTint);
             #if defined(LOOK_SKIN) || defined(LOOK_FACE)
               // Light passes through skin a little: it is reddest right beside the shade.
               float beside = smoothstep(.27,.33,facing)*(1.-smoothstep(.34,.5,facing));
               base *= mix(vec3(1.),vec3(1.,.93,.915),beside*.7);
+            #endif
+            #ifdef PRISM_HALO
+              // The light on the hair is a picture around a ball in the head. It turns to
+              // whoever looks and leans towards them, and grain in the strands breaks it up.
+              vec3 here = (viewMatrix*vec4(fanPosition,1.)).xyz-haloSphere.xyz;
+              vec3 across = here-max(dot(eye,here),0.)*eye;
+              vec3 hit = across+sqrt(max(haloSphere.w*haloSphere.w-dot(across,across),0.))*eye;
+              vec3 sideways = normalize(cross(haloUp,-haloSphere.xyz));
+              vec3 leaning = normalize(mix(haloUp,cross(sideways,haloUp),haloLook.x));
+              vec3 at = vec3(dot(hit,sideways),dot(hit,leaning),dot(hit,cross(sideways,leaning)));
+              at.xz *= .9+.2*texture2D(haloMap,fanGrain).g;
+              at = normalize(at);
+              float halo = texture2D(haloMap,vec2(at.x,-at.z)/(1.+max(at.y,-.3))*.5+.5).r;
+              base += halo*haloLook.y*step(.5,fanGrain.y)*step(-.3,at.y);
             #endif
             #ifdef AUDIENCE_RING
               // The ring of light drawn around the crown, broken up as if by strands.
@@ -428,16 +564,20 @@ window.createAudienceAvatars = function (T, cast, options) {
               base = mix(base,vec3(.97,.97,1.),.34*ring*shade*smoothstep(.25,.7,dot(seen,eye)));
             #endif
             vec3 light = vec3(.89,.865,.88)*(.85+.15*house.x);
-            float edge = 1.-abs(dot(seen,eye));
-            float wing = smoothstep(-4.,4.,fanPosition.x);
-            vec3 tint = mix(vec3(.62,.84,1.),vec3(.88,.76,1.),wing);
             vec3 rim = tint*edge*edge*edge*edge*clamp(facing*2.-.2,0.,1.)*.75*house.z;
             #ifdef AUDIENCE_LOOK
               // Light at the edge brings out the colour there. White on everything is gloss.
               rim *= mix(vec3(.22),base*1.05,.75);
+              #if defined(AUDIENCE_PRISM) && defined(AUDIENCE_OPAQUE)
+                rim = tint*smoothstep(.5,.86,edge)*smoothstep(-.25,.6,dot(seen,vec3(-.55,.55,.1)))*glowing*.6*house.z;
+              #endif
               float grey = dot(base,vec3(.299,.587,.114));
               base = max(vec3(0.),mix(vec3(grey),base,1.07));
               light = vec3(.945,.925,.93)*(.85+.15*house.x);
+              #ifdef AUDIENCE_PRISM
+                light = min(light,vec3(.935,.92,.925)/level); // White stays short of blinding when the lights go up.
+              #endif
+            #endif
             #endif
             // A trace of the picture's hue on whoever stands before the screen, which is down
             // -z. On the painted colours it changes the hue only: the brightness is put back.
@@ -475,6 +615,8 @@ window.createAudienceAvatars = function (T, cast, options) {
       g.setAttribute('fanWeights',attr.skinWeight);
       g.setAttribute('fanInfo',info);
       if (attr.edge) g.setAttribute('fanEdge',attr.edge);
+      if (attr.ink) g.setAttribute('fanInk',attr.ink);
+      if (attr.strand) g.setAttribute('fanStrand',attr.strand);
       g.instanceCount = 0;
       // The face channels are sparse. Combine the two eyelids and keep a
       // separate mouth shape so audience expressions never sample the singer.
