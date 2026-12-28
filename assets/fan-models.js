@@ -56,7 +56,7 @@
     const model = await metaPromise;
     if (signal?.aborted) throw abortError();
     const created = [];
-    const bufPromise = fetchRetry(base + 'geometry.bin' + (model.bytes ? '?v=' + model.bytes : ''), {signal, priority: 'high'}).then(r => r.arrayBuffer());
+    const bufPromise = fetchRetry(base + 'geometry.bin' + (model.version || model.bytes ? '?v=' + (model.version || model.bytes) : ''), {signal, priority: 'high'}).then(r => r.arrayBuffer());
     bufPromise.catch(() => {});
     const textures = new Map();
     const texture = file => {

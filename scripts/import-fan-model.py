@@ -15,6 +15,7 @@ publish models you may share.
 """
 
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -473,7 +474,7 @@ def build(args, fail):
                         for spring in springs["bones"]],
             "bodies": [{"joint": rig.joint(rig.by_name[body["bone"]]), **ends(body), "radius": body["radius"]} for body in springs["bodies"]]}
     (out / "model.json").write_text(json.dumps({
-        **about, "bytes": len(blob), "neck": rig.position("Neck"),
+        **about, "bytes": len(blob), "version": hashlib.sha256(blob).hexdigest()[:10], "neck": rig.position("Neck"),
         "joints": {**{name: rig.position(source) for source, name in JOINTS.items()},
                    **{joint: rig.position(bone) for bone, joint in rig.swinging.items()}}, "meshes": meshes,
     }, ensure_ascii=False, indent=1), encoding="utf-8")
