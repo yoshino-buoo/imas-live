@@ -19,6 +19,11 @@ from PIL import Image
 MODELS = Path(__file__).resolve().parents[1] / "assets/local-models"
 KEY = np.array([-.42, .5, .76])  # Direction of the light, from the front and above.
 ARMS = {"Arm": 66, "ForeArm": 7, "Hand": 4}  # Degrees each joint is lowered.
+# These are drawn the way the page and their own game do: lit from beside the
+# viewer, the shade colour only near the edge, and a thin brown line around it.
+FLAT = {"765", "million", "961"}
+VIEWER, LINE = np.array([.268, .358, .894]), np.array([.25, .16, .11])
+BEFORE = np.array([.08, .2, .977])  # For faces: from the side, the nose throws a smudge.
 HIGHEST = 34  # A wide skirt keeps the arm up, but no further than this.
 
 
@@ -47,7 +52,7 @@ class Model:
             self.parts.append({
                 "points": read(part["position"], "<f4", 3).astype("f8"), "normals": read(part["normal"], "<f4", 3).astype("f8"),
                 "uv": read(part["uv"], "<f4", 2).astype("f8"), "faces": read(part["index"], "<u2", 3).astype(int), "weights": weights,
-                "map": picture(part["map"]), "shade": picture(part["shade"]), "cutout": part["mode"] == "cutout", "double": part["double"],
+                "map": picture(part["map"]), "shade": picture(part["shade"]), "cutout": part["mode"] == "cutout", "double": part["double"], "face": part["name"].startswith("face"),
                 "layer": part["mode"] if part["mode"] in ("eye", "glint") else None})
         # The iris and its light lie on top of everything already drawn there.
         self.parts.sort(key=lambda part: (None, "eye", "glint").index(part["layer"]))
@@ -146,14 +151,27 @@ class Model:
         return parts
 
 
-def raster(parts, left, bottom, metres, width, height, scale, outline=0):
+def sample(picture, s, r):
+    """Read a picture between its dots, so nothing painted has steps."""
+    rows, columns = picture.shape[:2]
+    x, y = s * columns - .5, r * rows - .5
+    i, j = np.floor(x).astype(int), np.floor(y).astype(int)
+    x, y = (x - i)[:, None], (y - j)[:, None]
+    at = lambda down, across: picture[np.clip(j + down, 0, rows - 1), np.clip(i + across, 0, columns - 1)]
+    return (at(0, 0) * (1 - x) + at(0, 1) * x) * (1 - y) + (at(1, 0) * (1 - x) + at(1, 1) * x) * y
+
+
+def raster(parts, left, bottom, metres, width, height, scale, outline=0, flat=False):
     """Paint with a depth buffer. An outline is a dark, slightly larger inside-out copy."""
     colour, depth = np.zeros((height * scale, width * scale, 4), "f4"), np.full((height * scale, width * scale), -np.inf)
     rows, columns = depth.shape
     dots = width * scale / metres
     solid, layers = [part for part in parts if not part["layer"]], [part for part in parts if part["layer"]]
     for part, hull in [(part, False) for part in solid + layers] + [(part, True) for part in parts if outline and not part["cutout"] and not part["layer"]]:
-        points = part["points"] + part["normals"] * outline if hull else part["points"]
+        aside = part["normals"] * [1, 1, 0] if flat else part["normals"]
+        if flat:  # As wide where a rounded surface turns away as anywhere else.
+            aside = aside / np.maximum(np.linalg.norm(aside, axis=1, keepdims=True), .3)
+        points = part["points"] + aside * outline - [0, 0, .001 if flat else 0] if hull else part["points"]
         texture, dark, uv, faces = part["map"], part["shade"], part["uv"], part["faces"]
         x, y, z = (points[:, 0] - left) * dots, rows - (points[:, 1] - bottom) * dots, points[:, 2]
         lit = part["normals"] @ KEY
@@ -177,7 +195,7 @@ def raster(parts, left, bottom, metres, width, height, scale, outline=0):
             u, v, t = u[hit], v[hit], t[hit]
             s = (u * uv[i, 0] + v * uv[j, 0] + t * uv[k, 0]) % 1
             r = 1 - (u * uv[i, 1] + v * uv[j, 1] + t * uv[k, 1]) % 1
-            texel = texture[(r * (texture.shape[0] - 1)).astype(int), (s * (texture.shape[1] - 1)).astype(int)]
+            texel = sample(texture, s, r) if flat else texture[(r * (texture.shape[0] - 1)).astype(int), (s * (texture.shape[1] - 1)).astype(int)]
             down, across = np.nonzero(hit)
             if part["cutout"]:
                 keep = texel[:, 3] > .5
@@ -188,7 +206,16 @@ def raster(parts, left, bottom, metres, width, height, scale, outline=0):
                 colour[y0 + down, x0 + across, :3] = np.minimum(over, 1)
                 continue
             if hull:
-                rgb = texel[:, :3] * .38
+                rgb = np.tile(LINE, (len(texel), 1)) if flat else texel[:, :3] * .38
+            elif flat:
+                n = np.stack((u, v, t), 1) @ part["normals"][[i, j, k]]
+                n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+                if part["double"]:
+                    n *= np.where(n[:, 2:] < 0, -1, 1)
+                facing = (n @ (BEFORE if part["face"] else VIEWER))[:, None]
+                light, edge = np.clip((facing - .25) * 5, 0, 1), 1 - np.abs(n[:, 2:])
+                rgb = sample(dark, s, r)[:, :3] * (1 - light) + texel[:, :3] * light
+                rgb = np.minimum(rgb + np.array([.75, .8, 1]) * edge ** 4 * np.clip(facing * 2 - .2, 0, 1) * .3, 1)
             else:
                 low = dark[(r * (dark.shape[0] - 1)).astype(int), (s * (dark.shape[1] - 1)).astype(int), :3]
                 light = np.clip((u * lit[i] + v * lit[j] + t * lit[k] - .05) / .3, 0, 1)[:, None]
@@ -206,7 +233,11 @@ def raster(parts, left, bottom, metres, width, height, scale, outline=0):
 def update(folder):
     model = Model(folder)
     neck = model.about["neck"][1]
-    raster(model.posed(0), -.2, neck - .085, .4, 208, 208, 2).save(folder / "portrait.webp", quality=88)
+    flat = model.about.get("group") in FLAT
+    if flat:
+        raster(model.posed(0), -.2, neck - .085, .4, 320, 320, 3, .0011, True).save(folder / "portrait.webp", quality=90)
+    else:
+        raster(model.posed(0), -.2, neck - .085, .4, 208, 208, 2).save(folder / "portrait.webp", quality=88)
     parts = model.posed(-14)
     top = max(part["points"][:, 1].max() for part in parts)
     # Every figure is as tall as in the scene, where necks share one height.
@@ -215,7 +246,7 @@ def update(folder):
     # A long train on one side may need the room that is free on the other.
     left, right = min(part["points"][:, 0].min() for part in parts), max(part["points"][:, 0].max() for part in parts)
     aside = max(min(-height / 4 - left, height / 4 - right), 0) - max(min(right - height / 4, left + height / 4), 0)
-    raster(parts, -height / 4 - aside, -.03 * height / 1.72, height / 2, 440, 880, 2, .0014).save(folder / "figure.webp", quality=86)
+    raster(parts, -height / 4 - aside, -.03 * height / 1.72, height / 2, 440, 880, 2, .0014, flat).save(folder / "figure.webp", quality=86)
     print(f"{folder.name}: drawn", flush=True)
 
 
