@@ -552,7 +552,14 @@ for(const [select,key,apply] of [[detailSelect,DETAIL_KEY,applyDetail],[sceneSel
   select.addEventListener("change",()=>{try{localStorage.setItem(key,select.value)}catch{}apply()});
 }
 applyDetail();applyScene();
-const J=new THREE.Object3D;function Qa(t,e){const only=!audience.visible;if(only)return;const a=Math.floor(t/8),wallTime=Date.now();for(let i=0;i<ve;i++){const o=_t[i];let s=Rn(i,a)<(o.front?.5:.22)?Math.abs(Math.sin(Math.PI*(t/2+o.ph)))*.3:Math.abs(Math.sin(Math.PI*(t+o.ph*.15)))*.05,spot=window.mygoWotagei?.crowdPlace(o,wallTime)??o,f=spot.x,h=spot.z;const _kg=o.lf&&!n.wLift&&!window.mygoWotagei?.circleSway?.(u.myPid)?n.kg:0,_kS=_kg>.01?Math.sin(n.kataPh):0,_kDy=_kg>.01?-Math.abs(Math.cos(n.kataPh))*.06*_kg:0;
+// Who jumps high changes every four jumps. Each does so on landing, and eases over
+// during the next jump instead of being somewhere else at once.
+function crowdHop(o,i,t){
+  const hop=t/2+o.ph,turn=Math.floor(hop/4),share=o.front?.5:.22;
+  const was=Rn(i,turn-1)<share?1:0,is=Rn(i,turn)<share?1:0,high=was+(is-was)*nt(0,1,hop-turn*4);
+  return Math.abs(Math.sin(Math.PI*hop))*.3*high+Math.abs(Math.sin(Math.PI*(t+o.ph*.15)))*.05*(1-high);
+}
+const J=new THREE.Object3D;function Qa(t,e){const only=!audience.visible;if(only)return;const wallTime=Date.now();for(let i=0;i<ve;i++){const o=_t[i];let s=crowdHop(o,i,t),spot=window.mygoWotagei?.crowdPlace(o,wallTime)??o,f=spot.x,h=spot.z;const _kg=o.lf&&!n.wLift&&!window.mygoWotagei?.circleSway?.(u.myPid)?n.kg:0,_kS=_kg>.01?Math.sin(n.kataPh):0,_kDy=_kg>.01?-Math.abs(Math.cos(n.kataPh))*.06*_kg:0;
 const _face=_kg>.01?(ie.circleFacing??0):0,_cf=Math.cos(_face),_sf=Math.sin(_face);
 const _side=(x0,z0)=>[n.x+x0*_cf-z0*_sf,n.z+x0*_sf+z0*_cf];if(T&&!(o.lf&&(n.lift>.02||_kg>.02))&&oe.some(d=>Math.abs(f-d.x)<.55&&Math.abs(h-d.z)<.65)&&(s=-9),o.lf){const d=n.lift;if(d>.01){f+=(n.x+o.lf*.36-f)*d,h+=(n.z+.1-h)*d,s*=1-d}else if(_kg>.01){const [sx,sz]=_side(o.lf*.5+_kS*.19,.02);f+=(sx-f)*_kg,h+=(sz-h)*_kg,s=s*(1-_kg)+(n.y+_kDy)*_kg}const k=Zn[o.lf<0?0:1];k.visible=d>.15||_kg>.15;if(k.visible){if(d>.15){N.set(f-o.lf*.1,1.3*o.h,h-.05),vt(k,N,ai[o.lf<0?0:1].T)}else{const bx=-o.lf*.1+_kS*.04*_kg;
 N.set(f+bx*_cf-.04*_sf,1.26*o.h+s,h+bx*_sf+.04*_cf);
