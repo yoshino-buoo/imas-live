@@ -222,7 +222,9 @@ def write(out, model, meshes, kind, moves, tone):
                         "tex": {"_BaseMap": {"tex": colour}, "_ShadeMap": {"tex": dark}}, "line": [.24, .15, .12] if kind != "body" else [.15, .11, .12]}
         materials.append(name)
     slots, weights, binds = np.concatenate(slots), np.concatenate(weights), np.concatenate(binds)
-    np.savez(out / "mesh.npz", pos=np.concatenate(pos), nrm=np.concatenate(nrm), uv0=np.concatenate(uv), bw=weights, bi=slots,
+    # Some games paint how wide the outline is. It follows the mesh, not the round light of a face.
+    edges = {"edge": np.concatenate([mesh.edge for mesh in meshes.values()]), "way": np.concatenate([mesh.nrm for mesh in meshes.values()])} if hasattr(mesh, "edge") else {}
+    np.savez(out / "mesh.npz", **edges, pos=np.concatenate(pos), nrm=np.concatenate(nrm), uv0=np.concatenate(uv), bw=weights, bi=slots,
              bindpose=binds.transpose(0, 2, 1), idx=np.concatenate(faces))
     part = {"transforms": {str(i): node for i, node in model.nodes.items()}, "materials": record,
             "renderers": [{"mesh": "mesh", "node": None, "bones": used, "submeshes": parts, "materials": materials}]}

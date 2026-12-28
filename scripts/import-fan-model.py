@@ -208,7 +208,7 @@ def build(args, fail):
     for old in out.iterdir():
         if old.suffix in (".webp", ".json", ".bin"):
             old.unlink()
-    blob, meshes, saved = bytearray(), [], set()
+    blob, meshes, saved, edges = bytearray(), [], set(), []
 
     def store(array):
         while len(blob) % 4:
@@ -254,6 +254,11 @@ def build(args, fail):
             points = np.einsum("vij,vj->vi", blend, np.c_[data["pos"], np.ones(len(data["pos"]))])[:, :3] * MIRROR
             normals = np.einsum("vij,vj->vi", blend[:, :3, :3], data["nrm"]) * MIRROR
             normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
+            edge = None
+            if "edge" in data:  # Which way and how far the outline goes, and how far it stays in front.
+                way = np.einsum("vij,vj->vi", blend[:, :3, :3], data["way"]) * MIRROR
+                way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+                edge = (np.c_[way * data["edge"][:, :1], data["edge"][:, 1]] * 127).round().astype("i1")
             remap = np.array([index[rig.joint(tag + str(bone))] for bone in bones])
             thigh, neck = rig.position("LeftUpLeg")[1], rig.position("Neck")[1]
             shared = {
@@ -319,6 +324,8 @@ def build(args, fail):
                 if len(used) > 65535:
                     raise SystemExit("Mesh too large for 16-bit indices")
                 entry.update({key: info[key] for key in ("line", "ring") if key in info})
+                if edge is not None and mode == "opaque":
+                    edges.append((entry, edge[used]))
                 for key, move in shapes.items():
                     if np.abs(move[used]).max() > 1e-6:
                         entry[key] = store(move[used].astype("<f4"))
@@ -326,6 +333,9 @@ def build(args, fail):
                 print(f"{entry['name']}: {len(used)} vertices, {len(flat.ravel()) // 3} triangles, "
                       f"{mode}, dropped weight {lost:.1%}")
 
+    # Last, so a browser that still has the model.json from before reads the rest as it was.
+    for entry, edge in edges:
+        entry["edge"] = store(edge)
     (out / "geometry.bin").write_bytes(blob)
     about = {"id": args.id, "name": args.name, "zh": args.name_zh or args.name, "color": args.color, "order": args.order,
              "group": args.group, "type": args.type}
@@ -341,7 +351,7 @@ def build(args, fail):
             "bodies": [{"joint": rig.joint(rig.by_name[body["bone"]]), "from": rig.position(body["bone"], body["from"]),
                         "to": rig.position(body["bone"], body["to"]), "radius": body["radius"]} for body in springs["bodies"]]}
     (out / "model.json").write_text(json.dumps({
-        **about, "neck": rig.position("Neck"),
+        **about, "bytes": len(blob), "neck": rig.position("Neck"),
         "joints": {**{name: rig.position(source) for source, name in JOINTS.items()},
                    **{joint: rig.position(bone) for bone, joint in rig.swinging.items()}}, "meshes": meshes,
     }, ensure_ascii=False, indent=1), encoding="utf-8")

@@ -224,7 +224,7 @@ window.createAudienceAvatars = function (T, cast, options) {
   const lineWidth = {value:.0021}, drawing = new T.Vector2();
   const fitLine = renderer => { lineWidth.value = Math.max(.0021, 2.3/renderer.getDrawingBufferSize(drawing).y); };
 
-  function materialFor(src, part, morph, outline) {
+  function materialFor(src, part, morph, outline, drawn) {
     const mat = new T.MeshBasicMaterial({
       map:src.map, side:src.side, transparent:src.transparent,
       depthWrite:src.depthWrite, alphaTest:src.alphaTest, blending:src.blending
@@ -239,6 +239,13 @@ window.createAudienceAvatars = function (T, cast, options) {
     if (look?.ring && !outline) mat.defines = {...mat.defines, AUDIENCE_RING:1};
     if (outline) {
       mat.defines = {...mat.defines, AUDIENCE_OUTLINE:1};
+      if (drawn) {
+        mat.defines.OUTLINE_DRAWN = 1;
+        // Steep places stay further behind, so folds are not filled with dark.
+        mat.polygonOffset = true;
+        mat.polygonOffsetFactor = 1;
+        mat.polygonOffsetUnits = -1;
+      }
       mat.side = T.BackSide;
     }
     // Share the stage's painted shadow map without
@@ -267,6 +274,9 @@ window.createAudienceAvatars = function (T, cast, options) {
         uniform highp sampler2D audienceBones;
         varying vec3 fanPosition, fanNormal, fanSpill;
         varying float fanLevel;
+        #ifdef OUTLINE_DRAWN
+          attribute vec4 fanEdge;
+        #endif
         #ifdef AUDIENCE_LOOK
           uniform float lineWidth;
         #endif
@@ -323,7 +333,17 @@ window.createAudienceAvatars = function (T, cast, options) {
       // A line about one pixel wide at 800 lines, at any distance or zoom.
       program.vertexShader = program.vertexShader.replace('#include <project_vertex>', `
         #include <project_vertex>
-        #ifdef AUDIENCE_OUTLINE
+        #ifdef OUTLINE_DRAWN
+          // Some games paint the width at every point, nothing on brows and folds. Their 2.8 mm
+          // are for a stage seen from afar, so here it is about half. The widest is kept at a
+          // pixel, or it breaks into dashes.
+          vec2 aside = (viewMatrix*vec4(m*fanEdge.xyz,0.)).xy;
+          float reach = max(.0015,lineWidth*.75*gl_Position.w/projectionMatrix[1][1]);
+          gl_Position.xy += aside*reach*vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+          // Where it should not cover what is in front, it stays behind, further so from afar.
+          float back = mvPosition.z*(1.+.0025*(1.-fanEdge.w))-.0004;
+          gl_Position.z = (projectionMatrix[2][2]*back+projectionMatrix[3][2])*mvPosition.z/back;
+        #elif defined(AUDIENCE_OUTLINE)
           vec2 out2 = (mat3(viewMatrix)*fanNormal).xy*vec2(projectionMatrix[0][0]/projectionMatrix[1][1],1.);
           #ifdef AUDIENCE_LOOK
             // The same width all along, also where a rounded face normal points at the
@@ -359,7 +379,10 @@ window.createAudienceAvatars = function (T, cast, options) {
           float top = smoothstep(.07,1.8,fanPosition.y);
           float level = (.76+.24*frontRow)*(.86+.14*top)*fanLevel;
           #ifdef AUDIENCE_OUTLINE
-            #ifdef AUDIENCE_LOOK
+            #ifdef OUTLINE_DRAWN
+              // The colour the surface has beside it, darkened: here that is its shade.
+              outgoingLight = texture2D(inkTone,vUv).rgb*.65*vec3(.945,.925,.93)*(.85+.15*house.x)*level;
+            #elif defined(AUDIENCE_LOOK)
               outgoingLight = lineColour*level;
             #else
               outgoingLight = vec3(.25,.16,.11)*level;
@@ -451,6 +474,7 @@ window.createAudienceAvatars = function (T, cast, options) {
       g.setAttribute('fanJoints',new T.BufferAttribute(remap,4));
       g.setAttribute('fanWeights',attr.skinWeight);
       g.setAttribute('fanInfo',info);
+      if (attr.edge) g.setAttribute('fanEdge',attr.edge);
       g.instanceCount = 0;
       // The face channels are sparse. Combine the two eyelids and keep a
       // separate mouth shape so audience expressions never sample the singer.
@@ -468,7 +492,7 @@ window.createAudienceAvatars = function (T, cast, options) {
       // Solid parts are drawn once more, inside out and slightly larger, as an outline.
       const solid = personal && !skin.material.alphaTest && !skin.material.transparent;
       return (solid ? [false,true] : [false]).map(outline => {
-        const mesh = new T.Mesh(g, materialFor(skin.material,skin.name,!!face,outline));
+        const mesh = new T.Mesh(g, materialFor(skin.material,skin.name,!!face,outline,!!attr.edge));
         mesh.name = id+' · '+skin.name+(outline ? ' · outline' : '');
         mesh.frustumCulled = false;
         // Last, so everything the body covers is skipped by the depth test.

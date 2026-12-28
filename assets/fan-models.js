@@ -55,7 +55,7 @@
     const model = await metaPromise;
     if (signal?.aborted) throw abortError();
     const created = [];
-    const bufPromise = fetchRetry(base + 'geometry.bin', {signal, priority: 'high'}).then(r => r.arrayBuffer());
+    const bufPromise = fetchRetry(base + 'geometry.bin' + (model.bytes ? '?v=' + model.bytes : ''), {signal, priority: 'high'}).then(r => r.arrayBuffer());
     bufPromise.catch(() => {});
     const textures = new Map();
     const texture = file => {
@@ -103,6 +103,8 @@
         attribute('uv', read(part.uv), 2);
         attribute('skinIndex', read(part.joints, Uint8Array), 4);
         attribute('skinWeight', read(part.weights), 4);
+        // Which way and how far the outline goes at each point, and how far it stays in front.
+        if (part.edge) geometry.setAttribute('edge', new T.BufferAttribute(read(part.edge, Int8Array), 4, true));
         geometry.setIndex(new T.BufferAttribute(read(part.index, Uint16Array), 1));
         // An iris is painted on in two layers: itself with soft edges, then its light.
         const layer = part.mode === 'eye' || part.mode === 'glint';

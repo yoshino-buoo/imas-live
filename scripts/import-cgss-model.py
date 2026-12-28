@@ -113,6 +113,8 @@ class Mesh:
         count = handler.m_VertexCount
         self.pos, self.nrm, self.uv = (np.array(v, "f8").reshape(count, -1)[:, :n] for v, n in (
             (handler.m_Vertices, 3), (handler.m_Normals, 3), (handler.m_UV0, 2)))
+        # Painted for the outline: how wide it is (red) and how far it stays in front (green).
+        self.edge = np.array(handler.m_Colors, "f8").reshape(count, -1)[:, :2] / 255
         self.slots = np.array(handler.m_BoneIndices, "i8").reshape(count, -1)
         self.weights = np.array(handler.m_BoneWeights, "f8").reshape(count, -1)
         self.bones = [model.ids[id(objects), bone.path_id] for bone in renderer.m_Bones]
@@ -125,7 +127,7 @@ class Mesh:
         """Some of the triangles as a mesh of its own."""
         used, flat = np.unique(faces, return_inverse=True)
         out = object.__new__(Mesh)
-        out.pos, out.nrm, out.uv, out.slots, out.weights = (v[used] for v in (self.pos, self.nrm, self.uv, self.slots, self.weights))
+        out.pos, out.nrm, out.uv, out.slots, out.weights, out.edge = (v[used] for v in (self.pos, self.nrm, self.uv, self.slots, self.weights, self.edge))
         out.bones, out.binds, out.faces, out.picture, out.unlined = self.bones, self.binds, flat.reshape(-1, 3), image, unlined
         return out
 
