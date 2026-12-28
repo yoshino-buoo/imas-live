@@ -454,7 +454,11 @@ class Member:
 # ---- Sound -------------------------------------------------------------------
 def sound(path, target, key):
     data = next(objects(path, "TextAsset")).read().m_Script
-    data = data.encode("utf-8", "surrogateescape") if isinstance(data, str) else bytes(data)
+    return unlock(data.encode("utf-8", "surrogateescape") if isinstance(data, str) else bytes(data), target, key)
+
+
+def unlock(data, target, key):
+    """The first sound of a sound bank as MP3, and how long it is."""
     bank = data[data.index(b"AFS2"):]
     size, (width, count, align, subkey) = bank[5], struct.unpack_from("<HIHH", bank, 6)
     start = 16 + count * width
@@ -469,6 +473,20 @@ def sound(path, target, key):
                         "-af", f"atrim=start_sample={delay}:end_sample={blocks * 1024 - padding},asetpts=PTS-STARTPTS",
                         "-c:a", "libmp3lame", "-q:a", "2", str(target)], check=True)
     return round((blocks * 1024 - delay - padding) / 44100, 3)
+
+
+def keep(show, out):
+    """Name the finished show by what is in it and put it where the page looks."""
+    # Pages keep the files under this name until something in them changes.
+    show["made"] = hashlib.sha256(json.dumps(show, sort_keys=True).encode() + b"".join(path.read_bytes() for path in sorted(out.iterdir()))).hexdigest()[:12]
+    (out / "show.json").write_text(json.dumps(show, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    target = SHOWS / show["id"]
+    if target.exists():
+        shutil.rmtree(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(out, target)
+    target.chmod(0o755)
+    print(f"{show['title']}: {show['length']} s, {sum(f.stat().st_size for f in target.iterdir()) / 1e6:.1f} MB in {target.relative_to(HERE.parent)}")
 
 
 def main():
@@ -568,16 +586,7 @@ def main():
         turns = np.concatenate([turns, np.stack([q for _, _, q in grips], 1)], 1)
     (out / "dance.bin").write_bytes(moves.astype("<f4").tobytes() + (turns * 32767).round().astype("<i2").tobytes()
                                     + (np.stack([p for _, p, _ in grips], 1).astype("<f4").tobytes() if held else b""))
-    # Pages keep the files under this name until something in them changes.
-    show["made"] = hashlib.sha256(json.dumps(show, sort_keys=True).encode() + b"".join(path.read_bytes() for path in sorted(out.iterdir()))).hexdigest()[:12]
-    (out / "show.json").write_text(json.dumps(show, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    target = SHOWS / args.id
-    if target.exists():
-        shutil.rmtree(target)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(out, target)
-    target.chmod(0o755)
-    print(f"{args.title}: {show['length']} s, {sum(f.stat().st_size for f in target.iterdir()) / 1e6:.1f} MB in {target.relative_to(HERE.parent)}")
+    keep(show, out)
 
 
 if __name__ == "__main__":

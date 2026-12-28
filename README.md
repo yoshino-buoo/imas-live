@@ -77,7 +77,7 @@ SideM LIVE ON ST@GE! 的角色文件（`ch编号_服装_名字….unity3d`）用
 
 ### 舞台演出
 
-不放视频时，可以让角色在台上跳一首歌。`scripts/export-mltd-show.py` 把自己已有的 Theater Days 资源包（舞蹈、台本、歌曲、服装和头部）转成一份演出，用法见脚本开头。需要 `numpy`、`Pillow`、`UnityPy` 和 `ffmpeg`。结果在 `assets/local-shows/`，Git 会忽略它，发布包也不含它；请只在本机使用。
+不放视频时，可以让角色在台上跳一首歌。`scripts/export-mltd-show.py` 把自己已有的 Theater Days 资源包（舞蹈、台本、歌曲、服装和头部）转成一份演出，用法见脚本开头；`scripts/export-cgss-show.py` 对 Starlight Stage 的资源包做同样的事，灯光、光束和大屏影片也按原台本来。需要 `numpy`、`Pillow`、`UnityPy` 和 `ffmpeg`。结果在 `assets/local-shows/`，Git 会忽略它，发布包也不含它；请只在本机使用。
 
 重启服务后，「背景视频」面板里会出现「舞台演出」，点进去选歌，歌曲也在背景音乐的歌单中，房间内由房主选歌，所有人同步。演出时：
 

@@ -1,13 +1,16 @@
 // The members of a stage show: models, dance, swinging clothes and hair, and faces.
-// scripts/export-mltd-show.py makes the files. stage-show.js decides when they appear.
+// scripts/export-mltd-show.py and export-cgss-show.py make the files. stage-show.js decides
+// when they appear.
 (() => {
   'use strict';
   const T = window.THREE;
-  const MOUTHS = 14; // The first shapes of a face move the mouth, the others eyes and brows.
+  const MOUTHS = 14, SHAPES = 32; // The first shapes of a face move the mouth, the others eyes and brows.
   const STEP = 1 / 60;
   const CHANGE = .3; // Seconds to go over to another part of the dance.
   const WIDE = 1.25; // How far a strip minds a leg beside it, in distances it keeps from one below.
   const OPEN = 5; // Frames in which a fan opens out in a hand.
+  // The other game's hair and cloth, see hang(). The same rules as in audience-avatars.js.
+  const WEIGHT = .65, WALL = .2, DEEP = .07, FALL = 3, FAST = .16;
 
   // ---- Small sums on plain numbers, as [x, y, z, w] and [x, y, z] ------------
   const mul = (a, b, o) => {
@@ -85,6 +88,9 @@
     #ifdef SHINE
       uniform sampler2D around;uniform float shine;
     #endif
+    #ifdef RICH
+      uniform sampler2D gloss,places;uniform float sharp;
+    #endif
     #ifdef LINE
       uniform vec3 ink;
     #endif
@@ -116,14 +122,24 @@
       #ifdef EYE
         vec3 colour=base*light;
       #else
-        base=max(base-.04,0.);
+        #ifndef RICH
+          base=max(base-.04,0.);
+        #endif
         vec3 colour=base*mix(shadeColour,vec3(1.),smoothstep(EDGE,EDGE+SOFT,facing))*light;
         float edge=1.-abs(dot(n,eye));
         edge*=edge*edge*edge*edge*clamp((dot(n,LIGHT)-.25)*2.,0.,1.);
         #ifdef FACE
           edge*=.4; // No bright line along the nose either.
         #endif
-        colour+=rim*edge;
+        #ifdef RICH
+          // Shade and folds are painted. A picture says what shines and which edges the light from
+          // behind catches, another one in which colour.
+          vec3 where=texture2D(places,at).rgb;
+          float turned=1.-max(dot(n,eye),0.),gleam=pow(max(dot(n,normalize(LIGHT+eye)),0.),sharp);
+          colour+=texture2D(gloss,at).rgb*(light*where.r*(gleam+where.g*.35)+rim*where.b*turned*turned*turned);
+        #else
+          colour+=rim*edge;
+        #endif
       #endif
       #if defined(SHINE)||defined(GLOW)
         #ifdef CUT
@@ -140,7 +156,11 @@
         colour=mix(colour,base,step(.5,part));
       #endif
       #ifdef LINE
-        colour=ink*light;
+        #ifdef RICH
+          colour=paint.rgb*paint.rgb*ink*light;
+        #else
+          colour=ink*light;
+        #endif
       #endif
       gl_FragColor=vec4(min(colour,vec3(1.)),1.);
     }`;
@@ -222,14 +242,15 @@
       const children = bones.map(() => []);
       this.parent.forEach((p, i) => { if (p >= 0) children[p].push(i); });
       this.shapes = new Map(about.shapes.filter(s => (s.kind === 'Sphere' || s.kind === 'Capsule') && names.has(s.bone)).map(s => [s.key, {...s, i:names.get(s.bone)}]));
-      this.springs = about.springs.filter(s => names.has(s.bone) && children[names.get(s.bone)].length).map(s => {
+      this.ropes = about.bodies && this.tie(about);
+      this.springs = (this.ropes ? [] : about.springs).filter(s => names.has(s.bone) && children[names.get(s.bone)].length).map(s => {
         const i = names.get(s.bone), tail = this.offset[children[i][0]], length = Math.hypot(...tail);
         return {...s, i, length, toward:norm(tail.slice()), limit:Math.cos(Math.min(175, s.limit) * Math.PI / 180), angle:s.limit * Math.PI / 180,
                 hits:s.hits.map(key => this.shapes.get(key)).filter(Boolean), now:null, before:[0, 0, 0]};
       }).filter(s => s.length > 1e-4).sort((a, b) => a.i - b.i);
       this.loose = new Set();
       const mark = i => { this.loose.add(i); children[i].forEach(mark); };
-      this.springs.forEach(s => mark(s.i));
+      (this.ropes?.springs || this.springs).forEach(s => mark(s.i));
       this.looseOrder = [...this.loose].sort((a, b) => a - b);
       this.sprung = new Map(this.springs.map(s => [s.i, s]));
 
@@ -262,7 +283,8 @@
           if (both(p)) defines.DOUBLE = 1;
           if (p.kind === 'eye') defines.EYE = 1;
           const own = {map:{value:picture(p.map)}, shadeColour:{value:new T.Vector3(...p.shade)}};
-          if (line) { defines.LINE = 1; own.ink = {value:new T.Vector3(...(p.line === true ? [.353, .235, .118] : p.line))}; }
+          if (p.rich) { defines.RICH = 1; own.gloss = {value:picture(p.rich[0])}; own.places = {value:picture(p.rich[1])}; own.sharp = {value:p.rich[2]}; }
+          if (line) { defines.LINE = 1; own.ink = {value:new T.Vector3(...(p.line !== true ? p.line : p.rich ? [.62, .55, .58] : [.353, .235, .118]))}; }
           else {
             if (p.glow) defines.GLOW = 1;
             if (p.shine) { defines.SHINE = 1; own.around = {value:picture(p.shine[0])}; own.shine = {value:p.shine[1]}; }
@@ -304,8 +326,9 @@
         if (mesh.face) this.face = {attribute:g.attributes.position, still:read(mesh.position, Float32Array)};
       }
       this.morphs = Object.entries(about.morphs).map(([k, [index, moves]]) => ({k:+k, index:read(index, Uint16Array), moves:read(moves, Float32Array)}));
-      this.shape = new Float32Array(32);
-      this.shown = new Float32Array(32).fill(-1);
+      this.mouths = about.mouths || MOUTHS;
+      this.shape = new Float32Array(about.channels || SHAPES);
+      this.shown = this.shape.slice().fill(-1);
       this.driven = dance.bones.map(name => names.get(name));
       this.held = (dance.held || []).map(name => names.get(name)); // Fans and the like, each a bone in a hand.
       this.hip = names.get('BASE');
@@ -514,7 +537,9 @@
       this.solve(dt === null && this.legOrder);
       if (dt === null) { this.feet = this.ankles.map(i => this.place[i].map(v => v * s)); return; }
       this.panels();
-      this.swing(dt, this.time == null || Math.abs(time - this.time) > .4);
+      const reset = this.time == null || Math.abs(time - this.time) > .4;
+      if (this.ropes) this.hang(dt, reset);
+      else this.swing(dt, reset);
       this.time = time;
       this.write(s);
       const nod = mul(this.turn[this.head], inv(this.rests[this.head].q), [0, 0, 0, 1]);
@@ -677,14 +702,75 @@
       } while (steps > 0);
     }
 
+    // What the other game says about hair and cloth: a stiffness, a drag and round parts of the body.
+    tie({springs, bodies}) {
+      const {names} = this, strands = [], hair = new Set([this.names.get('ATAMA')]);
+      for (const s of springs) {
+        const i = names.get(s.bone), tail = this.offset[names.get(s.tip)];
+        if (hair.has(this.parent[i])) hair.add(i);
+        const locks = hair.has(i);
+        // Hair has no weight there, as nobody bows that deep. Balls far wider than the body keep it behind an upright head.
+        strands.push({i, length:Math.hypot(...tail), toward:norm(tail.slice()), radius:s.radius, stiff:s.stiff, gravity:s.gravity, keep:1 - Math.min(.99, s.drag),
+          weight:locks && !s.gravity ? WEIGHT : 0, falls:locks ? FALL : 0, hits:s.hits.map(k => [k, locks && bodies[k].radius >= WALL && !hair.has(names.get(bodies[k].bone))]), now:null, speed:[0, 0, 0]});
+      }
+      strands.sort((a, b) => a.i - b.i);
+      return {springs:strands, at:new Map(strands.map(s => [s.i, s])), bodies:bodies.map(b => ({i:names.get(b.bone), from:b.from, to:b.to, radius:b.radius}))};
+    }
+
+    // Every bone has a tip that keeps its speed, is pulled down and back to where the bone above
+    // carries it, and stays outside the round parts of the body.
+    hang(dt, reset) {
+      this.left = reset ? 0 : Math.min(.1, (this.left || 0) + dt);
+      let steps = reset ? 30 : Math.floor(this.left / STEP + .001);
+      this.left -= reset ? 0 : steps * STEP;
+      const {at, bodies} = this.ropes, world = ({i}, v) => rot(this.turn[i], v, [0, 0, 0]).map((c, k) => c + this.place[i][k]);
+      const balls = bodies.map(b => { const from = world(b, b.from), line = world(b, b.to).map((v, k) => v - from[k]); return {from, line, long:line[0] ** 2 + line[1] ** 2 + line[2] ** 2, radius:b.radius}; });
+      const ease = (v, a, b) => { const u = Math.max(0, Math.min(1, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
+      const upright = ease(rot(mul(this.turn[this.head], inv(this.rests[this.head].q), [0, 0, 0, 1]), [0, 1, 0], [0, 0, 0])[1], .6, .95);
+      do {
+        for (const i of this.looseOrder) {
+          const p = this.parent[i], home = mul(this.turn[p], this.rest[i], [0, 0, 0, 1]), start = this.place[i], arm = rot(this.turn[p], this.shift[i], [0, 0, 0]), s = at.get(i);
+          for (let k = 0; k < 3; k++) start[k] = this.place[p][k] + arm[k];
+          if (!s) { this.turn[i] = home; continue; }
+          const still = rot(home, s.toward, [0, 0, 0]);
+          if (!s.now || reset && steps === 30) { s.now = start.map((v, k) => v + still[k] * s.length); s.speed = [0, 0, 0]; }
+          let way = s.now.map((v, k) => v - start[k]);
+          if (steps > 0) {
+            // The weight is held up in the pose the hair was drawn in, and pulls in any other.
+            const up = s.weight ? rot(mul(home, inv(this.rests[i].q), [0, 0, 0, 1]), [0, s.weight, 0], [0, 0, 0]) : [0, 0, 0];
+            let push = s.stiff;
+            if (s.falls) { const to = norm(way.slice()); push *= 1 + s.falls * Math.min(1, 1 - (to[0] * still[0] + to[1] * still[1] + to[2] * still[2])); }
+            way = way.map((v, k) => v + s.speed[k] * s.keep + (still[k] + up[k] - (k === 1 ? s.weight : 0)) * push - (k === 1 ? s.gravity : 0));
+          }
+          norm(way);
+          for (const [number, wall] of s.hits) {
+            const {from, line, long, radius} = balls[number], tip = way.map((v, k) => start[k] + v * s.length - from[k]);
+            const t = long > 1e-8 ? Math.max(0, Math.min(1, (tip[0] * line[0] + tip[1] * line[1] + tip[2] * line[2]) / long)) : 0;
+            const away = tip.map((v, k) => v - line[k] * t), far = Math.hypot(...away), wide = radius + s.radius;
+            if (far >= wide || far < 1e-5) continue;
+            const firm = wall ? upright * (1 - ease(wide - far, DEEP * .4, DEEP)) : 1;
+            way = norm(way.map((v, k) => v * s.length + away[k] / far * firm * (wide - far)));
+          }
+          const tip = start.map((v, k) => v + way[k] * s.length);
+          if (steps > 0) {
+            const speed = tip.map((v, k) => v - s.now[k]), size = Math.hypot(...speed);
+            s.speed = size > FAST ? speed.map(v => v * FAST / size) : speed;
+          }
+          s.now = tip;
+          this.turn[i] = mul(between(still, way), home, [0, 0, 0, 1]);
+        }
+        steps--;
+      } while (steps > 0);
+    }
+
     // look: expression number, shut: eyes closed, vowel: -1 or the shape sung now.
     express(look, shut, vowel, dt) {
       if (!this.face) return;
       const goal = this.about.looks[look]?.[shut ? 1 : 0] || {}, shape = this.shape;
       let changed = false;
-      for (let k = 0; k < 32; k++) {
-        const target = k < MOUTHS && vowel >= 0 ? (k === vowel ? (k === 1 ? .77 : 1) : 0) : goal[k] || 0;
-        const pace = dt / (k < MOUTHS ? .11 : .1);
+      for (let k = 0; k < shape.length; k++) {
+        const target = k < this.mouths && vowel >= 0 ? (k === vowel ? (k === 1 ? .77 : 1) : 0) : goal[k] || 0;
+        const pace = dt / (k < this.mouths ? .11 : .1);
         shape[k] += Math.max(-pace, Math.min(pace, target - shape[k]));
         if (Math.abs(shape[k] - this.shown[k]) > .002) changed = true;
       }

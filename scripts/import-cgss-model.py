@@ -175,17 +175,22 @@ def divide(model, mesh, solid, image):
     return solid[mine & ~folds], solid[folds], solid[~mine], (light, dark)
 
 
+def behind(mesh, faces):
+    """Which triangles are the backs of ribbons and lace: they are lit like their fronts."""
+    a, b, c = mesh.pos[faces].transpose(1, 0, 2)
+    flat = np.cross(b - a, c - a)
+    flat /= np.maximum(np.linalg.norm(flat, axis=1, keepdims=True), 1e-12)
+    facing = np.einsum("fj,fvj->fv", flat, mesh.nrm[faces])
+    return (facing * np.sign(facing.sum())).min(1) < 0
+
+
 def backs(meshes):
     """Take the backs of ribbons and lace out of the outline.
 
-    They are lit like their fronts, so an outline would grow through the front and cover it."""
+    An outline would grow through the front and cover it."""
     found = {}
     for name, mesh in meshes.items():
-        a, b, c = mesh.pos[mesh.faces].transpose(1, 0, 2)
-        flat = np.cross(b - a, c - a)
-        flat /= np.maximum(np.linalg.norm(flat, axis=1, keepdims=True), 1e-12)
-        facing = np.einsum("fj,fvj->fv", flat, mesh.nrm[mesh.faces])
-        away = (facing * np.sign(facing.sum())).min(1) < 0
+        away = behind(mesh, mesh.faces)
         if away.any() and not away.all():
             found[name] = mesh.piece(mesh.faces[~away], mesh.picture)
             found[f"{name}_back"] = mesh.piece(mesh.faces[away], mesh.picture, unlined=True)
@@ -237,10 +242,11 @@ def swinging(model, objects, head):
     return {"bones": bones, "bodies": bodies}
 
 
-def poses(model, objects):
+def poses(model, objects, sets=("00",)):
     """The faces that come with the head, by name, as places of the bones they move.
 
-    Some heads call every animation Take 001. The controller's states tell them apart: its
+    The ones for all days end in 00. Songs also ask for special ones: name their sets, and
+    these keep their numbers. Some heads call every animation Take 001. The controller's states tell them apart: its
     eyeL_close00 plays the one that is elsewhere named an_chr0101_1001_face00_eyeL_close."""
     def paths(i):
         above = [model.names[i]]
@@ -261,7 +267,7 @@ def poses(model, objects):
                     clip = control["m_AnimationClips"][node["data"]["m_ClipID"]]["m_PathID"]
                     played[names[state["data"]["m_NameID"]]] = clip
     for name, key in played.items():
-        if not name.endswith("00"):
+        if not name.endswith(tuple(sets)):
             continue
         clip, pose, at = clips[key].read(), {}, 0
         values = clip.m_MuscleClip.m_Clip.data.m_ConstantClip.data  # Nothing in them moves.
@@ -272,7 +278,7 @@ def poses(model, objects):
             at += size
         if at != len(values):
             raise SystemExit(f"{clip.m_Name} has {len(values)} values instead of {at}")
-        found[name[:-2]] = {name: tuple(np.array(place.get(k, model.nodes[model.by_name[name]][axis]))
+        found[name.removesuffix("00")] = {name: tuple(np.array(place.get(k, model.nodes[model.by_name[name]][axis]))
                                                            for k, axis in ((1, "t"), (2, "r"), (3, "s"))) for name, place in pose.items()}
     return found
 

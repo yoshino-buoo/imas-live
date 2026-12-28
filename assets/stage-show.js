@@ -1,5 +1,5 @@
 // A song danced on the stage while no video is on. The shows are exported on this
-// machine by scripts/export-mltd-show.py; the server adds their songs to the music
+// machine by scripts/export-mltd-show.py and export-cgss-show.py; the server adds their songs to the music
 // list. The members follow the music, so pausing, seeking and rooms need nothing
 // of their own. Cameras are the page's usual ones.
 (() => {
@@ -7,6 +7,7 @@
   const T = window.THREE;
   const L = (zh, ja) => window.__I18N?.lang === 'ja' ? ja : zh;
   const WARM = 6; // Pictures drawn before the song starts.
+  const BEAM = .34, TOP = .3; // How much of a lamp's light its beam shows.
   const DEPTH = -3.5, DECK = 1.045; // Where the front pair stands on the far stage. They end up a metre and a half before it.
   // The last entry at or before a time. Songs run forwards, so start from the last answer.
   const track = list => {
@@ -54,6 +55,8 @@
     return {
       tints:show.screen.map(entry => entry[3]),
       faces:show.faces.map(track), lips:track(show.lips), singers:track(show.singers),
+      spots:show.spots?.map(fade), beams:show.beams && Object.fromEntries(Object.entries(show.beams).map(([name, list]) => [name, fade(list)])), tubes:show.tubes?.map(fade),
+      tint:show.beams && fade(show.screen.map(entry => [entry[0], entry[1], entry[3]])),
       light:show.light.map(fade), rim:show.rim?.map(fade), lamps:show.lamps.map(fade), screen:track(show.screen.map((entry, i) => [entry[0], i])),
       sticks:track(show.sticks), orange:track(show.orange)
     };
@@ -111,6 +114,52 @@
       void main(){${BOARDS}float lit=1.-smoothstep(.1,1.,length(at));gl_FragColor=vec4(own*lit*lit,0.);}`
   });
 
+  // Lamps of a show that brings its own: three colours of beams from the rig and from the boards,
+  // hung much as on the stage it was made for but never crossing before a member, and one from
+  // above for every member, the middle first.
+  const RIG = [-1, 1].flatMap(s => [
+    [s < 0 ? 'A' : 'C', [s * 6, 5.15, -6.5], [s * 2.3, 1.2, -5.2], .1, .85],
+    ['B', [s * 6.1, 5.15, -4.9], [s * 2.6, 1.2, -5.6], .1, .85],
+    [s < 0 ? 'C' : 'A', [s * 6, 5.15, -1.9], [s * 4.6, 1.2, -2.6], .1, .6],
+    ['A', [s * 3.3, 1.1, -7.1], [s * .7, 5.4, -5.4], .1, .75],
+    ['C', [s * 4.4, 1.1, -7], [s * 5.6, 5.4, -6], .1, .7],
+    ['B', [s * 5.7, 1.1, -2.6], [s * 5.9, 5, -4.2], .1, .6]
+  ]);
+  const ABOVE = ['D', 'E', 'E', 'F', 'F'];
+  function beams(count) {
+    const all = [...RIG, ...ABOVE.slice(0, count).map(name => [name, [0, 6.9, 0], [0, DECK, 0], .22, .72])], plane = new T.PlaneGeometry(2, 1, 1, 12), g = new T.InstancedBufferGeometry();
+    g.index = plane.index;
+    g.setAttribute('position', plane.attributes.position);
+    const own = (name, size, values) => { const a = new T.InstancedBufferAttribute(new Float32Array(values), size); g.setAttribute(name, a); return a; };
+    const from = own('from', 3, all.flatMap(b => b[1])), to = own('to', 3, all.flatMap(b => b[2])), colour = own('colour', 3, all.flatMap(() => [0, 0, 0]));
+    own('wide', 2, all.flatMap(b => b.slice(3)));
+    g.instanceCount = all.length;
+    const mesh = new T.Mesh(g, new T.ShaderMaterial({
+      transparent:true, depthWrite:false, side:T.DoubleSide, blending:T.CustomBlending, blendSrc:T.OneFactor, blendDst:T.OneFactor,
+      // Flat strips that turn about their own line towards the eye. Seen end on there is nothing to turn.
+      vertexShader:`attribute vec3 from,to,colour;attribute vec2 wide;varying vec2 at;varying vec3 own;
+        void main(){
+          float along=position.y+.5;vec3 way=to-from,p=mix(from,to,along),eye=cameraPosition-p,across=cross(way,eye);
+          at=vec2(position.x,along);
+          own=colour*smoothstep(.08,.4,length(across)/(length(way)*length(eye)));
+          gl_Position=projectionMatrix*viewMatrix*vec4(p+normalize(across)*position.x*mix(wide.x,wide.y,along),1.);
+        }`,
+      fragmentShader:`varying vec2 at;varying vec3 own;
+        void main(){
+          float edge=1.-at.x*at.x,far=1.-at.y;
+          gl_FragColor=vec4(own*edge*edge*edge*(.12+.88*far*far)*smoothstep(0.,.03,at.y)*smoothstep(0.,.25,far),0.);
+        }`
+    }));
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 5;
+    return {mesh, dispose() { plane.dispose(); g.dispose(); mesh.material.dispose(); },
+      paint(cue, time, dancers) {
+        all.forEach(([name], i) => colour.setXYZ(i, ...(cue[name]?.(time) || [0, 0, 0]).slice(0, 3).map(v => v * (i < RIG.length ? BEAM : TOP))));
+        dancers.slice(0, ABOVE.length).forEach(({middle:[x, , z]}, i) => { from.setXYZ(RIG.length + i, x, 6.9, z); to.setXYZ(RIG.length + i, x, DECK, z); });
+        from.needsUpdate = to.needsUpdate = colour.needsUpdate = true;
+      }};
+  }
+
   async function open(entry) {
     files = 0;
     const stop = loading = new AbortController(), folder = `./assets/local-shows/${entry.show}/`, version = entry.version || '0';
@@ -128,8 +177,10 @@
       if (loading !== stop) { cast.dispose(); return; }
       const shades = crosses(cast.dancers.length * 2), glow = pools(cast.dancers.length);
       root.add(glow.mesh, shades.mesh);
+      const lit = show.beams && beams(cast.dancers.length);
+      if (lit) root.add(lit.mesh);
       for (const dancer of cast.dancers) { dancer.uniforms.deck.value = DECK; for (const mesh of dancer.floor) mesh.visible = full; }
-      stage = {entry, show, root, cast, pictures, shades, glow, drawn:0, cue:{...plan(show), places:walks(show.places, cast.dancers)}, dispose() { cast.dispose(); shades.dispose(); glow.dispose(); scene.remove(root); }};
+      stage = {entry, show, root, cast, pictures, shades, glow, lit, drawn:0, cue:{...plan(show), places:walks(show.places, cast.dancers)}, dispose() { cast.dispose(); shades.dispose(); glow.dispose(); lit?.dispose(); scene.remove(root); }};
       root.visible = false;
       scene.add(root);
     } catch (error) {
@@ -165,6 +216,7 @@
   let crowd = '', sticks = null, idle = 0, stopping = false;
   const lamps = [new T.Color(), new T.Color()];
   let lampsOn = false;
+  const tubes = []; // The strips of light beside the screen, for shows that have such.
 
   function update(dt) {
     dt = Math.max(0, dt);
@@ -218,15 +270,18 @@
       uniforms.light.value.set(...lit.map(v => v * held));
       const rim = cue.rim?.[i](time);
       uniforms.rim.value.set(...(rim ? rim.slice(0, 3) : [.5, .5, .5]));
-      const [middle, , depth] = dancer.middle, glows = pool * .16;
+      const [middle, , depth] = dancer.middle, glows = pool * .16, own = cue.spots?.[i](time);
       glow.mesh.setMatrixAt(i, spot.makeTranslation(middle, DECK + .005, depth));
-      glow.value.setXYZ(i, r * glows, g * glows, b * glows);
+      if (own) glow.value.setXYZ(i, own[0], own[1], own[2]);
+      else glow.value.setXYZ(i, r * glows, g * glows, b * glows);
       dancer.feet.forEach(([a, height, b], k) => {
         shades.mesh.setMatrixAt(i * 2 + k, spot.makeTranslation(a, DECK + .008, b));
         shades.value.setX(i * 2 + k, Math.min(1, Math.max(0, (height - DECK - .26) / .167)));
       });
     });
 
+    stage.lit?.paint(cue.beams, time, cast.dancers);
+    cue.tubes?.forEach((tube, i) => { const [r, g, b] = tube(time); (tubes[i] ||= new T.Color()).setRGB(Math.min(1, r), Math.min(1, g), Math.min(1, b)); });
     for (const {mesh, value} of [glow, shades]) mesh.instanceMatrix.needsUpdate = value.needsUpdate = true;
 
     // The crowd's sticks: the members' colours, and more orange ones towards the end.
@@ -249,17 +304,18 @@
     context.fillStyle = '#04060c';
     context.fillRect(0, 0, width, height);
     if (found) {
-      const [start, seconds, sheet, , flash, columns, rows, speed] = show.screen[found[1]], tint = cue.tints[found[1]], wash = show.wash || 0, image = pictures[sheet];
+      const [start, seconds, sheet, , flash, columns, rows, speed, since = 0] = show.screen[found[1]], tint = cue.tint?.(time).slice(0, 3) || cue.tints[found[1]], wash = show.wash || 0, image = pictures[sheet];
       const css = c => `rgb(${c.slice(0, 3).map(v => Math.round(Math.min(1, v) * 255)).join()})`, bright = Math.max(...tint);
       // What is white takes the colour of the lamps in a hall kept lit, or a cool one. It would be plain grey.
       const both = ['r', 'g', 'b'].map(k => lamps[0][k] + lamps[1][k]), most = Math.max(...both);
       const hue = most > .05 && (most - Math.min(...both)) / most > .3 ? both.map(v => v / most) : [.4, .55, 1];
       const dim = calm(show, bright) ** 1.5; // The largest light of all.
+      const full = stage.lit ? .84 : .6 + (show.lift || 0) * .4; // Films in bright colours look dull any darker.
       let paint = tint;
       if (image && bright > .01) {
         if (image.width >= columns * 16) {
           // The pictures change sixteen times a second. Let each one melt into the next.
-          const w = image.width / columns, h = image.height / rows, at = time * speed, count = columns * rows;
+          const w = image.width / columns, h = image.height / rows, at = (time - since) * speed, count = columns * rows;
           for (const [frame, share] of [[Math.floor(at) % count, 1], [Math.floor(at + 1) % count, at % 1]]) {
             context.globalAlpha = share;
             context.drawImage(image, frame % columns * w + 1, Math.floor(frame / columns) * h + 1, w - 2, h - 2, 0, 0, width, height);
@@ -270,7 +326,7 @@
           paint = tint.map((v, k) => v + (v * hue[k] - v) * wash * .8);
         }
         context.globalCompositeOperation = 'multiply';
-        context.fillStyle = css(paint.map(v => v * (.6 + (show.lift || 0) * .4) * dim)); // White at full light would outshine the members.
+        context.fillStyle = css(paint.map(v => v * full * dim)); // White at full light would outshine the members.
         context.fillRect(0, 0, width, height);
         context.globalCompositeOperation = 'source-over';
       }
@@ -337,6 +393,9 @@
     },
     get on() { return lent; },
     get lamps() { return lampsOn ? lamps : null; },
+    get tubes() { return lampsOn && stage.cue.tubes ? tubes : null; },
+    // Shows with beams of their own leave little to those that swing about in this hall.
+    get ownBeams() { return lampsOn && !!stage.lit; },
     // White light that stays on the boards when the lamps go out, in a show that is dark for long.
     get white() { return (stage?.show.lift || 0) * 2; },
     get sticks() { return sticks; }
