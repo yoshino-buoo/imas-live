@@ -3143,7 +3143,7 @@ function _stopActiveMovesForPhoto(){
   surfCancel();
   if(n.pkOn){n.pkOn=!1;n.pkDur=0;_updPenUI();window.__emitEquip&&window.__emitEquip()}
   window.mygoWotagei?.stopTechnique?.();
-  ["panel","bgmPanel","showPanel","vidPanel","roomPanel","avatarPanel"].forEach(id=>{const el=r(id);el&&el.classList.remove("open")});
+  ["panel","bgmPanel","showPanel","vidPanel","roomPanel","avatarPanel","statsPanel"].forEach(id=>{const el=r(id);el&&el.classList.remove("open")});
   const pop=r("penColPop");pop&&pop.classList.remove("open");
 }
 function _photoOpen(){

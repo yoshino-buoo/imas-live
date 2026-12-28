@@ -20,13 +20,21 @@ VOD_PAGE = re.compile(r"[1-9][0-9]{0,3}")
 REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 MAX_PAGE_BYTES = 512 * 1024
 MAX_EVENT_FEEDS = 16
-MAX_SOURCE_QUERIES = 2
+MAX_SOURCE_QUERIES = 4
 MAX_SOURCE_CACHE_ENTRIES = 64
 SOURCE_CACHE_SECONDS = 15
 # Provider quality codes to try, best first. Both are served without signing in.
 VOD_QUALITIES = {"720": (64, 16), "360": (16,)}
 DEFAULT_VOD_QUALITY = "720"
 VOD_FORMATS = ("mp4", "mp4720")
+# File servers that take a file signed for another one, near and far from China. Akamai and
+# mirroraliov refuse that, so they only appear when Bilibili itself gave their address.
+VOD_HOSTS = (
+    "upos-sz-mirrorcosov.bilivideo.com",
+    "upos-sz-mirrorcos.bilivideo.com",
+    "upos-sz-mirrorali.bilivideo.com",
+    "upos-tf-all-hw.bilivideo.com",
+)
 MIRROR_HOST = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.bilivideo\.(?:com|cn)")
 REQUEST_HEADERS = {"User-Agent": "LivePractice/1.0", "Accept": "text/html"}
 BILIBILI_SESSION = web.AppKey("bilibili_session", ClientSession)
@@ -160,17 +168,29 @@ async def bilibili_session(app):
 
 
 async def _vod_api_data(session, path, params):
+    try:
+        return await _ask_vod_api(session, path, params)
+    except Unreached:
+        # One lost answer should not cost a video its size, or its place on the stage.
+        return await _ask_vod_api(session, path, params)
+
+
+class Unreached(web.HTTPBadGateway):
+    """Bilibili gave no answer, as against an answer that says no."""
+
+
+async def _ask_vod_api(session, path, params):
     url = VOD_API_ORIGIN.with_path(path)
     try:
-        async with asyncio.timeout(4):
+        async with asyncio.timeout(2.5):
             async with session.get(
                 url, params=params, headers={"Accept": "application/json"}, allow_redirects=False
             ) as response:
                 if response.status != 200:
-                    raise web.HTTPBadGateway()
+                    raise Unreached()
                 metadata = json.loads(await _read_limited(response, MAX_PAGE_BYTES))
     except (ClientError, TimeoutError, ValueError, RecursionError):
-        raise web.HTTPBadGateway() from None
+        raise Unreached() from None
 
     if not isinstance(metadata, dict) or type(metadata.get("code")) is not int:
         raise web.HTTPBadGateway()
@@ -213,12 +233,12 @@ async def _lookup_vod_source(request):
     codes = VOD_QUALITIES[_vod_quality(request)]
     for code in codes:
         try:
-            src, deadline = await _playback_address(request, cid, code)
+            source, deadline = await _playback_address(request, cid, code)
         except web.HTTPBadGateway:
             if code == codes[-1]:
                 raise
         else:
-            return {"src": src, "duration": part["duration"]}, deadline
+            return {**source, "duration": part["duration"]}, deadline
 
 
 def _vod_quality(request):
@@ -260,6 +280,7 @@ async def _playback_address(request, cid, code):
         raise web.HTTPBadGateway() from None
     if deadline is not None and deadline <= time.time():
         raise web.HTTPBadGateway()
+    source = {"src": src}
     mirror = os.environ.get("MYGO_BILIBILI_CDN_HOST", "").strip().lower()
     if (
         mirror
@@ -267,15 +288,27 @@ async def _playback_address(request, cid, code):
         and url.path.startswith("/upgcxcode/")
         and (host == "upos-hz-mirrorakam.akamaized.net" or host.endswith(("ov.bilivideo.com", "ov.bilivideo.cn")))
     ):
-        prefix = f"https://{host}/"
-        if src.startswith(prefix):
-            src = f"https://{mirror}/{src[len(prefix):]}"
-    return src, deadline
+        source["src"] = _on_host(src, host, mirror)
+    # The page measures these and plays from the one that is quickest for its viewer.
+    if url.path.startswith("/upgcxcode/") and host.startswith("upos-"):
+        places = [src, *(_on_host(src, host, other) for other in VOD_HOSTS), source["src"]]
+        source["srcs"] = list(dict.fromkeys(places))
+        size = segments[0].get("size")
+        if type(size) is int and size > 0:
+            source["size"] = size
+    return source, deadline
+
+
+def _on_host(src, host, other):
+    """The same signed address on another file server, kept as it is to the letter."""
+    prefix = f"https://{host}/"
+    return f"https://{other}/{src[len(prefix):]}" if src.startswith(prefix) else src
 
 
 class VodSources:
     def __init__(self):
         self.cached = OrderedDict()
+        self.spare = OrderedDict()  # The last good address of each video, for when asking fails.
         self.pending = {}
 
     async def get(self, request):
@@ -303,11 +336,16 @@ class VodSources:
                 self.cached[key] = (min(now + SOURCE_CACHE_SECONDS, deadline - 2), source)
                 if len(self.cached) > MAX_SOURCE_CACHE_ENTRIES:
                     self.cached.popitem(last=False)
+                self.spare[key] = (deadline - 60, source)
+                if len(self.spare) > MAX_SOURCE_CACHE_ENTRIES:
+                    self.spare.popitem(last=False)
             return 200, source
-        except web.HTTPException as error:
-            return error.status, None
-        except TimeoutError:
-            return 502, None
+        except (web.HTTPException, TimeoutError) as error:
+            # An address stays good for about two hours, so one bad answer need not stop a video.
+            until, source = self.spare.get(key, (0, None))
+            if until > time.time() and not isinstance(error, web.HTTPNotFound):
+                return 200, source
+            return getattr(error, "status", 502), None
         finally:
             self.pending.pop(key, None)
 

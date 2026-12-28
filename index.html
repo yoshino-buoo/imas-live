@@ -57,7 +57,7 @@
 <link rel="stylesheet" href="./assets/wotagei.css?v=dock-1">
 <link rel="stylesheet" href="./assets/mayoiuta.css?v=dock-1">
 <link rel="stylesheet" href="./assets/shortcuts.css?v=4">
-<link rel="stylesheet" href="./assets/ui.css?v=ui-40">
+<link rel="stylesheet" href="./assets/ui.css?v=ui-41">
 <link rel="stylesheet" href="./assets/dock.css?v=27">
 <link rel="stylesheet" href="./assets/character-select.css?v=4">
 </head>
@@ -92,7 +92,8 @@
 <div id="bar" data-nosnippet>
   <div class="grp">
     <button class="b" id="vidBtn" type="button" aria-expanded="false" aria-controls="vidPanel">背景视频</button>
-    <button class="b" id="videoReload" type="button" hidden>刷新视频</button>
+    <button class="b" id="videoReload" type="button" hidden>开启声音</button>
+    <button class="b" id="statsBtn" type="button" aria-expanded="false" aria-controls="statsPanel" hidden></button>
     <a class="b" id="douyuWatch" target="_blank" rel="noopener noreferrer" hidden>斗鱼 ↗</a>
     <button class="b" id="bgmBtn" type="button" aria-expanded="false" aria-controls="bgmPanel" hidden>BGM</button>
     <i class="sep" aria-hidden="true"></i>
@@ -156,6 +157,8 @@
   <div class="pcFoot"><span id="pcCustLbl">自定义取色</span><input id="penColPick" type="color" value="#e22b30" aria-label="自定义取色"><code id="penColHex">#E22B30</code><span class="pcLR">L<i id="pcDotL"></i>R<i id="pcDotR"></i></span></div>
   <div hidden><div class="pcGrid" id="pcGrid"></div></div>
 </div>
+
+<div id="statsPanel" class="sheet" data-nosnippet><div class="tabp on" id="statsBody"></div></div>
 
 <div id="vidPanel" class="sheet" data-nosnippet>
   <div class="tabp on">
@@ -537,7 +540,7 @@
 
     <details class="help"><summary>房间（好友同屏联机）</summary><ul>
       <li><b>邀请</b> 创建房间后，复制链接发给好友</li>
-      <li><b>视频</b> 房主和管理员可以在「背景视频」里暂停、继续和拖动进度，全房间同步。卡住或黑屏时点「刷新视频」，只重新加载自己这边，并回到当前进度</li>
+      <li><b>视频</b> 房主和管理员可以在「背景视频」里暂停、继续和拖动进度，全房间同步。卡住或黑屏时点左上角的「状况」再点「刷新视频」，只重新加载自己这边，并回到当前进度</li>
       <li><b>站位</b> 在房间列表里点击「交换位置」</li>
     </ul></details>
 
@@ -677,7 +680,7 @@
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-35"></script>
+<script src="./assets/language-static.js?v=ui-36"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/venue.js?v=13"></script>
@@ -693,7 +696,7 @@
 <script src="./assets/gyro.js?v=1"></script>
 <script src="./assets/stage-dancers.js?v=8"></script>
 <script src="./assets/stage-show.js?v=12"></script>
-<script src="./assets/simulator.js?v=ui-78"></script>
+<script src="./assets/simulator.js?v=ui-79"></script>
 <script src="./assets/imas-colors.js?v=2026-12-28-2"></script>
 <script src="./assets/pen-menu.js?v=ui-4"></script>
 
@@ -708,12 +711,14 @@
 <script defer data-stage-export="createMayoViews" src="./assets/mayoiuta-views.js?v=i18n-1"></script>
 <script defer data-stage-export="requestConcertStage" src="./assets/mayoiuta.js?v=ui-3" onerror="window.__stageLoadFailed?.()"></script>
 <script src="./assets/music-player.js?v=ui-4"></script>
-<script src="./assets/background-video.js?v=ui-15"></script>
+<script src="./assets/video-routes.js?v=1"></script>
+<script src="./assets/background-video.js?v=ui-16"></script>
 <script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=2"></script>
 <script src="./assets/live-sound.js?v=2"></script>
-<script src="./assets/auto-tempo.js?v=5"></script>
+<script src="./assets/auto-tempo.js?v=6"></script>
 <script src="./assets/start-guide.js?v=ui-1"></script>
-<script src="./assets/panels.js?v=ui-16"></script>
+<script src="./assets/panels.js?v=ui-17"></script>
+<script src="./assets/playback-stats.js?v=1"></script>
 
 <script src="./assets/fullscreen.js?v=ui-1"></script>
 

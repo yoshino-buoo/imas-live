@@ -6,10 +6,10 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const L = (zh, ja) => window.__I18N?.lang === 'ja' ? ja : zh;
-  const toggles = {vidPanel:'vidBtn', bgmPanel:'bgmBtn', showPanel:'showOpen', roomPanel:'roomBtn', panel:'setBtn', avatarPanel:'audienceAvatar'};
+  const toggles = {vidPanel:'vidBtn', bgmPanel:'bgmBtn', showPanel:'showOpen', roomPanel:'roomBtn', panel:'setBtn', avatarPanel:'audienceAvatar', statsPanel:'statsBtn'};
   const titles = {
     vidPanel:['背景视频','背景動画'], bgmPanel:['背景音乐','BGM'], showPanel:['舞台演出','ステージ'], roomPanel:['联机房间','オンラインルーム'],
-    panel:['设置','設定'], avatarPanel:['选择人物','キャラクター']
+    panel:['设置','設定'], avatarPanel:['选择人物','キャラクター'], statsPanel:['播放状况','再生状況']
   };
   // Music has no button of its own until it plays, and belongs to the video panel. So do the stage shows.
   const trigger = id => { const button = $(toggles[id] || 'cPenCol'); return id === 'showPanel' || id === 'bgmPanel' && button.hidden ? $('vidBtn') : button; };
@@ -151,7 +151,7 @@
   // Buttons shrink to icons when space runs out. Their text becomes the tooltip.
   for (const box of [$('bar'), $('topR')]) box.addEventListener('pointerover', event => {
     const button = event.target.closest('.b');
-    if (button && !['wotageiTempo', 'stageBtn', 'autoBeat', 'autoTempo', 'tempoOctave'].includes(button.id)) button.title = button.textContent.replace(/\s+/g, ' ').trim();
+    if (button && !['statsBtn', 'wotageiTempo', 'stageBtn', 'autoBeat', 'autoTempo', 'tempoOctave'].includes(button.id)) button.title = button.textContent.replace(/\s+/g, ' ').trim();
   });
 
   // ---- One line of tools ----------------------------------------------------

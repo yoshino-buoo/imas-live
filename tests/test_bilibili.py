@@ -168,6 +168,7 @@ class BilibiliVodResolverTests(unittest.IsolatedAsyncioTestCase):
         self.bvids = []
         self.playback_requests = []
         self.playback_by_quality = {}
+        self.lost = 0
         self.video_url = f"https://node.bilivideo.com/video.mp4?token=test%2Bsignature&deadline={int(time.time()) + 600}"
         self.playback = {"code": 0, "data": {"format": "mp4", "durl": [{"url": self.video_url}]}}
         self.room_video = {"type": "vod", "bv": "BV1B7411m7LV", "p": 2}
@@ -184,6 +185,9 @@ class BilibiliVodResolverTests(unittest.IsolatedAsyncioTestCase):
             self.playback_requests.append(dict(request.query))
             self.assertNotIn("Cookie", request.headers)
             self.assertNotIn("Referer", request.headers)
+            if self.lost:
+                self.lost -= 1
+                return web.Response(status=502)
             return web.json_response(self.playback_by_quality.get(request.query["qn"], self.playback))
 
         provider = web.Application()
@@ -304,6 +308,55 @@ class BilibiliVodResolverTests(unittest.IsolatedAsyncioTestCase):
         self.playback["data"]["durl"][0]["url"] = "https://node.bilivideo.com/video.mp4?deadline=1"
         async with self.client.get("/bilibili/vod/BV1B7411m7LV/2/source?room=room01") as response:
             self.assertEqual(response.status, 502)
+
+    async def test_source_offers_the_same_file_on_several_servers(self):
+        deadline = int(time.time()) + 600
+        tail = f"/upgcxcode/1/2/3.mp4?token=a%2Bb&hdnts=exp%3D1~hmac=2&deadline={deadline}"
+        akamai = "https://upos-hz-mirrorakam.akamaized.net" + tail
+        near, *others = ("https://" + host + tail for host in (
+            "upos-sz-mirrorcosov.bilivideo.com", "upos-sz-mirrorcos.bilivideo.com",
+            "upos-sz-mirrorali.bilivideo.com", "upos-tf-all-hw.bilivideo.com",
+        ))
+        for page, issued, mirror, want in (
+            (1, akamai, "", [akamai, near, *others]),
+            (2, near, "", [near, *others]),
+            (3, akamai, "upos-sz-mirrorbd.bilivideo.com", [akamai, near, *others, "https://upos-sz-mirrorbd.bilivideo.com" + tail]),
+        ):
+            with self.subTest(issued=issued, mirror=mirror):
+                self.playback = {"code": 0, "data": {"format": "mp4", "durl": [{"url": issued, "size": 5000}]}}
+                if page > 2:
+                    self.metadata["data"].append({"page": page, "duration": 62, "cid": 300})
+                with patch.dict("os.environ", {"MYGO_BILIBILI_CDN_HOST": mirror}):
+                    async with self.client.get(f"/bilibili/vod/BV1B7411m7LV/{page}/solo") as response:
+                        self.assertEqual(response.status, 200)
+                        source = await response.json()
+                self.assertEqual(source["src"], want[-1] if mirror else want[0])
+                self.assertEqual(source["srcs"], want)
+                self.assertEqual(source["size"], 5000)
+
+    async def test_source_asks_again_when_bilibili_gives_no_answer(self):
+        high = self.video_url.replace("video.mp4", "high.mp4")
+        self.playback_by_quality["64"] = {"code": 0, "data": {"format": "mp4720", "durl": [{"url": high}]}}
+        self.lost = 1
+        async with self.client.get("/bilibili/vod/BV1B7411m7LV/2/solo") as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual((await response.json())["src"], high)
+        self.assertEqual([entry["qn"] for entry in self.playback_requests], ["64", "64"])
+
+    async def test_source_keeps_the_last_good_address_when_bilibili_refuses(self):
+        path = "/bilibili/vod/BV1B7411m7LV/2/solo"
+        with patch("server.bilibili.SOURCE_CACHE_SECONDS", 0):
+            async with self.client.get(path) as response:
+                want = await response.json()
+            self.metadata = {"code": -412}
+            async with self.client.get(path) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(await response.json(), want)
+            async with self.client.get("/bilibili/vod/BV1B7411m7LV/1/solo") as response:
+                self.assertEqual(response.status, 502)
+            self.metadata = {"code": -404}
+            async with self.client.get(path) as response:
+                self.assertEqual(response.status, 404)
 
     async def test_source_rewrites_overseas_cdn_when_configured(self):
         deadline = int(time.time()) + 600

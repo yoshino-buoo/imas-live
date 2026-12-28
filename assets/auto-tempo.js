@@ -101,10 +101,12 @@
   function listen(target) {
     if (target === source) return;
     if (input) try { input.disconnect(reader); } catch {}
+    // The same video on another server: the song goes on, and so does its tempo.
+    const goesOn = target?.dataset?.roomNativeVideo && source?.dataset?.roomNativeVideo === target.dataset.roomNativeVideo;
     source = target;
     input = target && target !== live ? route(target) : null;
     input?.connect(reader);
-    begin();
+    if (goesOn) tracker.restart(); else begin();
   }
 
   function hear(values, time) {
