@@ -283,7 +283,10 @@
         for (const {from, colour} of hues) colour.lerp(from, .03);
         for (const h of heads) {
           h.ring.rotation.x = h.g.rotation.x;
-          h.flare?.position.set(0, -.23, 0).applyEuler(h.g.rotation);
+          if (h.flare) {
+            h.flare.userData.aim.set(0, -1, 0).applyEuler(h.g.rotation);
+            h.flare.position.copy(h.flare.userData.aim).multiplyScalar(.23);
+          }
           // Where the rigging has made way for a video, the lamps hang from the roof.
           h.pole.visible = !h.on.visible;
         }

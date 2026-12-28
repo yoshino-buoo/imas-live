@@ -317,6 +317,22 @@
     halo ??= radial(128, 128, white([0, 1], [.08, .72], [.2, .3], [.45, .09], [1, 0]));
     const sprite = new T.Sprite(new T.SpriteMaterial({map:halo, transparent:true, depthWrite:false, blending:T.AdditiveBlending, fog:false}));
     sprite.scale.setScalar(1.5);
+    // Where the lamp shines to. The picture always faces the camera and the lamp does not, so it
+    // would cut through the glass and leave half of it dark. It counts as nearer than the whole
+    // head instead. From behind, only some of the glow is left.
+    const aim = sprite.userData.aim = new T.Vector3(0, -1, 0);
+    sprite.material.onBeforeCompile = program => {
+      program.uniforms.aim = {value:aim};
+      program.vertexShader = 'uniform vec3 aim; varying float vFacing;\n' + program.vertexShader
+        .replace('gl_Position = projectionMatrix * mvPosition;', `gl_Position = projectionMatrix * mvPosition;
+          vec4 middle = modelViewMatrix*vec4(0., 0., 0., 1.);
+          vec3 way = normalize((modelViewMatrix*vec4(aim, 0.)).xyz);
+          vec4 nearer = projectionMatrix*(middle + vec4(0., 0., .17 + .42*max(0., -way.z), 0.));
+          gl_Position.z = nearer.z/nearer.w*gl_Position.w;
+          vFacing = mix(.3, 1., smoothstep(-.55, .1, dot(way, normalize(-middle.xyz))));`);
+      program.fragmentShader = 'varying float vFacing;\n' + program.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.a *= vFacing;');
+    };
     return sprite;
   }
 
