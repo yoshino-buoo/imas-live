@@ -57,6 +57,8 @@ from UnityPy.helpers.ResourceReader import get_resource_data
 HERE = Path(__file__).resolve().parent
 SHOWS = HERE.parent / "assets/local-shows"
 FPS = 30
+# What is held can turn more than half round in a thirtieth of a second.
+FINE = 2
 # Models are drawn for somebody of this height.
 STANDARD = 160
 MOUTHS = ["M_a", "M_i", "M_u", "M_e", "M_o"]
@@ -176,7 +178,7 @@ def things(path):
                 at += 20
                 if abs(begin) < 1e6:
                     curves[number].append((begin, *shape))
-        seconds, values = np.arange(int(clip["m_StopTime"] * FPS) + 1) / FPS, []
+        seconds, values = np.arange(int(clip["m_StopTime"] * FPS * FINE) + 1) / (FPS * FINE), []
         for keys in map(np.array, curves):
             key = keys[np.clip(np.searchsorted(keys[:, 0], seconds + 1e-5, "right") - 1, 0, len(keys) - 1)]
             u = seconds - key[:, 0]
@@ -186,6 +188,11 @@ def things(path):
 
 def grip(member, moves, bones, turns, where, turn_):
     """That way as seen from the hand that holds the thing, so it stays there whatever the arm does."""
+    # In between two frames of the dance the arm is where the page puts it.
+    frames = len(moves)
+    moves, turns = ((a[at] * (1 - part) + a[np.minimum(at + 1, frames - 1)] * part) for a in (moves, turns)
+                    for at, part in [(np.arange(frames * FINE) // FINE, (np.arange(frames * FINE) % FINE / FINE).reshape(-1, *(1,) * (a.ndim - 1)))])
+    turns = turns / np.linalg.norm(turns, axis=-1, keepdims=True)
     frames, numbers = len(moves), {bone[0]: i for i, bone in enumerate(member.bones)}
 
     def world(i):
@@ -591,13 +598,12 @@ def main():
         (out / f"{name}.bin").write_bytes(member.blob)
         show["cast"].append(name)
         print(f"{japanese}: {sum(m['count'] for m in member.meshes)} vertices, {len(member.bones)} bones, {len(member.springs)} springs")
-    reach = b""
+    data = moves.astype("<f4").tobytes() + (turns * 32767).round().astype("<i2").tobytes()
     if held[0]:
-        show["dance"]["held"] = [f"PROP_{i}" for i in range(len(held[0]))]
-        show["dance"]["bones"] += show["dance"]["held"]
-        turns = np.concatenate([turns, np.concatenate([np.stack([q for _, _, q in one], 1) for one in grips])], 1)
-        reach = np.concatenate([np.stack([p for _, p, _ in one], 1) for one in grips]).astype("<f4").tobytes()
-    (out / "dance.bin").write_bytes(moves.astype("<f4").tobytes() + (turns * 32767).round().astype("<i2").tobytes() + reach)
+        reach, ways = (np.concatenate([np.stack([one[part] for one in take], 1) for take in grips]) for part in (1, 2))
+        show["dance"]["things"] = {"names": [f"PROP_{i}" for i in range(len(held[0]))], "fps": FPS * FINE, "frames": len(reach)}
+        data += reach.astype("<f4").tobytes() + (ways * 32767).round().astype("<i2").tobytes()
+    (out / "dance.bin").write_bytes(data)
     keep(show, out)
 
 

@@ -8,7 +8,8 @@
   const STEP = 1 / 60;
   const CHANGE = .3; // Seconds to go over to another part of the dance.
   const WIDE = 1.25; // How far a strip minds a leg beside it, in distances it keeps from one below.
-  const OPEN = 5; // Frames in which a fan opens out in a hand.
+  const OPEN = .17; // Seconds in which a fan opens out in a hand.
+  const SLEEVE = .032, PALM = .09; // How thick an arm is for hair, and how far a hand reaches beyond the wrist.
   // The other game's hair and cloth, see hang(). The same rules as in audience-avatars.js.
   const WEIGHT = .65, WALL = .2, DEEP = .07, FALL = 3, FAST = .16;
 
@@ -253,6 +254,10 @@
       (this.ropes?.springs || this.springs).forEach(s => mark(s.i));
       this.looseOrder = [...this.loose].sort((a, b) => a - b);
       this.sprung = new Map(this.springs.map(s => [s.i, s]));
+      const locks = new Set([names.get('ATAMA')]);
+      this.order.forEach(i => { if (locks.has(this.parent[i])) locks.add(i); });
+      this.springs.forEach(s => { s.lock = locks.has(s.i); });
+      this.arms = ['L', 'R'].map(side => [names.get('UDE_' + side), names.get('TE_' + side)]).filter(arm => arm.every(i => i != null));
 
       // Meshes. Everything is placed in world space by the bones alone.
       this.uniforms = {light:{value:new T.Vector3(1, 1, 1)}, rim:{value:new T.Vector3()}, front:{value:new T.Vector3(0, 0, 1)}, crown:{value:new T.Vector3(0, 1, 0)}, width:{value:.0015},
@@ -330,7 +335,7 @@
       this.shape = new Float32Array(about.channels || SHAPES);
       this.shown = this.shape.slice().fill(-1);
       this.driven = dance.bones.map(name => names.get(name));
-      this.held = (dance.held || []).map(name => names.get(name)); // Fans and the like, each a bone in a hand.
+      this.held = (dance.things?.names || []).map(name => names.get(name)); // Fans and the like, each a bone in a hand.
       this.hip = names.get('BASE');
       this.head = names.get('ATAMA');
       this.time = null;
@@ -511,16 +516,28 @@
       });
       if (dt !== null) this.held.forEach((i, k) => {
         if (i == null) return;
-        const at = f => (f * this.held.length + k) * 3, grip = ([f, u]) => [0, 1, 2].map(c => dance.grips[at(f) + c] * (1 - u) + dance.grips[at(f + 1) + c] * u);
+        // A fan can turn more than half round between two frames of the dance, so these have more frames.
+        const {things} = dance, n = things.names.length, spot = ahead => { const at = Math.max(0, Math.min(things.frames - 1.001, (time + ahead) * things.fps)), f = Math.floor(at); return [f, at - f]; };
+        const at = f => (f * n + k) * 3, grip = ([f, u]) => [0, 1, 2].map(c => things.grips[at(f) + c] * (1 - u) + things.grips[at(f + 1) + c] * u);
+        const turned = (q, [f, u]) => {
+          const a = (f * n + k) * 4, b = a + n * 4;
+          for (let c = 0; c < 4; c++) q[c] = things.turns[a + c] * (1 - u) + things.turns[b + c] * u;
+          return norm(q);
+        };
+        const now2 = spot(parts[now][1]), [f, u] = now2, before2 = old && spot(parts[now - 1][1]);
         // Not in the hand yet: it opens out quickly once it is needed, where the game would cut to it.
-        const free = f => dance.grips[at(Math.max(0, Math.min(dance.frames - 1, f)))] < -9;
+        const free = f => things.grips[at(Math.max(0, Math.min(things.frames - 1, f)))] < -9, open = Math.round(OPEN * things.fps);
         let since = free(f) || free(f + 1) ? 0 : 1;
-        while (since && since <= OPEN && !free(f - since)) since++;
-        const size = since > OPEN ? 1 : since && (since - 1 + u) / OPEN;
+        while (since && since <= open && !free(f - since)) since++;
+        const size = since > open ? 1 : since && (since - 1 + u) / open;
         (this.sizes ||= new Map()).set(i, Math.max(1e-4, size));
         if (!size) return;
-        const p = grip([f, u]), q = old && !free(old[0]) && !free(old[0] + 1) && grip(old);
-        shift[i] = q ? p.map((v, c) => v * share + q[c] * (1 - share)) : p;
+        const q = turned(local[i], now2), p = grip(now2);
+        if (!before2 || free(before2[0]) || free(before2[0] + 1)) { shift[i] = p; return; }
+        const last = grip(before2), from = turned([0, 0, 0, 1], before2), sign = q[0] * from[0] + q[1] * from[1] + q[2] * from[2] + q[3] * from[3] < 0 ? -1 : 1;
+        shift[i] = p.map((v, c) => v * share + last[c] * (1 - share));
+        for (let c = 0; c < 4; c++) q[c] = q[c] * share + from[c] * (1 - share) * sign;
+        norm(q);
       });
       const step7 = (k, [f, u]) => dance.moves[f * 7 + k] * (1 - u) + dance.moves[(f + 1) * 7 + k] * u;
       const m = k => old ? step7(k, [f, u]) * share + step7(k, old) * (1 - share) : step7(k, [f, u]);
@@ -625,6 +642,11 @@
       }
       const lifts = new Map();
       const where = new Map(balls);
+      // Both arms from the elbow to the fingers. The models only keep the tips of some locks clear of them.
+      const arms = this.arms.flatMap(([elbow, wrist]) => {
+        const a = this.place[elbow], b = this.place[wrist], palm = rot(this.turn[wrist], [this.offset[wrist][0] < 0 ? -PALM : PALM, 0, 0], [0, 0, 0]);
+        return [[a, b.map((v, k) => v - a[k])], [b, palm]];
+      });
       // A skirt or coat over bare legs: each strip stays on its own outer side of the legs. That
       // side goes with a leg: what hangs in front of it lies on top once the thigh is raised.
       const hip = this.parent[this.thighs[0]], coat = !this.sheet && hip != null && mul(this.turn[hip], inv(this.rests[hip].q), [0, 0, 0, 1]);
@@ -674,6 +696,19 @@
                 if (far < need && far > 1e-5) tip = tip.map((v, k) => v + away[k] / far * (need - far) / share);
               }
             }
+          }
+          if (s.lock) for (const [from, line] of arms) {
+            const hair = tip.map((v, k) => v - start[k]), off = start.map((v, k) => v - from[k]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            const aa = dot(hair, hair), bb = dot(line, line), ab = dot(hair, line), ao = dot(hair, off), bo = dot(line, off), clip = v => Math.max(0, Math.min(1, v));
+            // Where the two come closest: that far down the lock, and that far along the arm.
+            let u = clip((ab * bo - ao * bb) / Math.max(1e-9, aa * bb - ab * ab));
+            const t = clip((ab * u + bo) / bb);
+            u = clip((ab * t - ao) / aa);
+            const away = off.map((v, k) => v + hair[k] * u - line[k] * t), far = Math.hypot(...away), need = SLEEVE + s.radius * .6;
+            if (far >= need || far < 1e-5 || u < .05) continue;
+            tip = tip.map((v, k) => v + away[k] / far * (need - far) / Math.max(.35, u));
+            way = norm(tip.map((v, k) => v - start[k]));
+            tip = start.map((v, k) => v + way[k] * s.length);
           }
           if (s.skirt && this.sheet) {
             // Between the legs the skirt below is stretched into one sheet. Stay outside it.
@@ -812,8 +847,11 @@
     };
     const [data, ...members] = await Promise.all([get('dance.bin').then(r => r.arrayBuffer()), ...show.cast.map(id =>
       Promise.all([get(id + '.json').then(r => r.json()), get(id + '.bin').then(r => r.arrayBuffer())]))]);
-    const {frames, bones, fps, held} = show.dance, dance = {frames, bones, fps, held, moves:new Float32Array(data, 0, frames * 7), turns:new Int16Array(data, frames * 28, frames * bones.length * 4)};
-    if (held) dance.grips = new Float32Array(data, frames * (28 + bones.length * 8), frames * held.length * 3);
+    const {frames, bones, fps, things} = show.dance, dance = {frames, bones, fps, moves:new Float32Array(data, 0, frames * 7), turns:new Int16Array(data, frames * 28, frames * bones.length * 4)};
+    if (things) {
+      const start = frames * (28 + bones.length * 8), count = things.frames * things.names.length;
+      dance.things = {...things, grips:new Float32Array(data, start, count * 3), turns:new Int16Array(data, start + count * 12, count * 4)};
+    }
     const dancers = members.map(([about, buffer], i) => new Dancer(about, buffer, picture, dance, show.parts?.[i] || [[0, 0]], root, show.fixed && show.length));
     const dispose = () => { dancers.forEach(d => d.dispose()); pictures.forEach(map => map.dispose()); };
     try { await Promise.all(waiting); } catch (error) { dispose(); throw error; }
