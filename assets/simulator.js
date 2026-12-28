@@ -48,11 +48,40 @@ const STICK_VERTEX=`#include <begin_vertex>
     stickP=instanceMatrix*stickP;
   #endif
   vStickNormal=normalMatrix*stickN;
-  vStickView=-(modelViewMatrix*stickP).xyz;`;
+  vStickView=-(modelViewMatrix*stickP).xyz;
+  #ifdef HELD_STICK
+    vStickAt=position;vStickAxis=normalize(normalMatrix*vec3(0.,1.,0.));
+  #endif`;
+// Inside the clear tube of a real one is a sheet of glittering film. It is made of small
+// crooked facets, and each flashes at its own angle, so it twinkles as the stick is swung.
+const STICK_FILM=`
+#ifdef HELD_STICK
+  varying vec3 vStickAt,vStickAxis;
+  vec3 stickHash(vec2 cell){
+    return fract(sin(vec3(dot(cell,vec2(127.1,311.7)),dot(cell,vec2(269.5,183.3)),dot(cell,vec2(419.2,371.9))))*43758.5453);
+  }
+  // How far the facet at this point is turned to the light, from -1 to 1. "n" go round.
+  float stickFacet(vec2 p,float n,vec3 turn){
+    vec2 cell=floor(p),at=fract(p);vec3 mine=vec3(0.);float near=9.;
+    for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){
+      vec2 o=vec2(float(x),float(y)),c=cell+o;c.x=mod(c.x,n);
+      vec3 h=stickHash(c);vec2 d=o+.1+.8*h.xy-at;float far=dot(d,d);
+      if(far<near){near=far;mine=h;}
+    }
+    return cos(6.2831853*mine.z+dot(turn,mine-.5));
+  }
+  // A few grains that shine like points.
+  float stickGrain(vec2 p,float n,vec3 turn){
+    vec2 cell=floor(p);cell.x=mod(cell.x,n);
+    vec3 h=stickHash(cell+7.);
+    return pow(.5+.5*cos(6.2831853*h.z+dot(turn,h-.5)),18.)*(1.-smoothstep(.08,.42,length(fract(p)-.5-(h.xy-.5)*.4)));
+  }
+#endif
+`;
 function stickShader(program){
-  program.vertexShader=("attribute float stickPart;\nvarying float vStickPart;\nvarying vec3 vStickNormal,vStickView;\n"+program.vertexShader)
+  program.vertexShader=("attribute float stickPart;\nvarying float vStickPart;\nvarying vec3 vStickNormal,vStickView;\n#ifdef HELD_STICK\nvarying vec3 vStickAt,vStickAxis;\n#endif\n"+program.vertexShader)
     .replace("#include <begin_vertex>",STICK_VERTEX+"\n  vStickPart=stickPart;");
-  program.fragmentShader=("varying float vStickPart;\nvarying vec3 vStickNormal,vStickView;\n"+program.fragmentShader)
+  program.fragmentShader=("varying float vStickPart;\nvarying vec3 vStickNormal,vStickView;\n"+STICK_FILM+program.fragmentShader)
     .replace("#include <color_fragment>",`#include <color_fragment>
   vec3 stickN=normalize(vStickNormal),tint=diffuseColor.rgb;
   float face=clamp(dot(stickN,normalize(vStickView)),0.,1.);
@@ -75,7 +104,26 @@ function stickShader(program){
       vec3 held=lit/max(1.,max(lit.r,max(lit.g,lit.b)));
       held=mix(pow(held,vec3(1.45)),held,smoothstep(.2,.9,face));
       held=mix(held,vec3(1.),mix(.66,.40,smoothstep(0.,.8,along))*pow(face,5.));
-      diffuseColor.rgb=mix(min(lit,1.),held,light);
+      held=mix(min(lit,1.),held,light);
+      // The film. What is too small to be seen from here is left out, or it would flicker.
+      float px=length(fwidth(vStickView.xy))*.75,film=smoothstep(.34,.5,face);
+      vec2 on=vec2(atan(vStickAt.x,vStickAt.z)/6.2831853+.5,vStickAt.y*.38);
+      vec3 turn=vStickAxis*34.+stickN*9.;
+      // It is quieter in the middle, where the light itself shines through.
+      float foil=film*(1.-smoothstep(.4,1.1,px*540.))*(1.-.45*pow(face,6.)),facet=stickFacet(on*vec2(76.,545.),76.,turn);
+      float grain=film*(1.-smoothstep(.35,.9,px*760.))*stickGrain(on*vec2(106.,760.),106.,turn.yzx);
+      vec3 pale=mix(tint/max(.001,max(tint.r,max(tint.g,tint.b))),vec3(1.),.7);
+      float away=foil*max(0.,-facet);
+      held=pow(max(held,0.),vec3(1.+.42*away))*(1.-.07*away*smoothstep(.7,.9,min(tint.r,min(tint.g,tint.b))));
+      held=mix(held,pale,foil*(.05*max(0.,facet)+.5*pow(max(0.,facet),12.)));
+      held=mix(held,vec3(1.),.85*grain);
+      // The clear wall outside it: thick at the sides, with the room's lamps along it.
+      float across=dot(stickN,normalize(cross(vStickAxis,normalize(vStickView))));
+      held=mix(held,tint*.42,.6*(1.-smoothstep(.26,.42,face)));
+      held+=(tint*.55+.12)*(1.-smoothstep(.07,.2,face))*(1.-smoothstep(.0002,.0005,px));
+      float shine=.46*smoothstep(-.70,-.62,across)*(1.-smoothstep(-.55,-.45,across))
+        +.2*smoothstep(.70,.75,across)*(1.-smoothstep(.80,.86,across));
+      diffuseColor.rgb=mix(held,vec3(1.),shine*smoothstep(0.,.05,along)*(1.-smoothstep(.93,.99,along))*mix(.65,1.,along));
     #endif
   }else if(vStickPart>.6){
     // Gold: a dark body with one narrow highlight and a little of the light.
@@ -97,6 +145,7 @@ function stickMaterial(color,options){
 function heldStickMaterial(color,options){
   const m=stickMaterial(color,Object.assign({stencilWrite:!0,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp},options));
   m.defines={HELD_STICK:"",HELD_METAL:".2"};
+  m.extensions={derivatives:!0};
   return m;
 }
 // The glow is a picture that faces the camera and starts at the wall of the tube.
@@ -120,9 +169,9 @@ function stickGlowMaterial(color){
     }`,
     fragmentShader:`uniform vec3 tint;varying vec2 vAt;varying float vHalf;
     void main(){
-      float d=max(0.,length(max(vec2(0.),abs(vAt)-vec2(.0222,vHalf)+.011))-.011); // Round corners, as the stick has.
+      float d=max(0.,length(max(vec2(0.),abs(vAt)-vec2(.0222,vHalf)+.0215))-.0215); // Round at both ends, without corners.
       float r=d+.0222; // From the middle of the tube: a close glow, and a wide soft haze.
-      gl_FragColor=vec4(tint,.40*exp(-r*r*800.)+.14*exp(-r*r*83.)+.10*exp(-d/.004));
+      gl_FragColor=vec4(tint,.48*exp(-r*r*760.)+.18*exp(-r*r*78.)+.12*exp(-d/.0045));
     }`
   }),{color:tint});
 }
