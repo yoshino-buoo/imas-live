@@ -11,14 +11,24 @@ FOLDER holds files of the game you already have: 3d_cutt_SCRIPT, a dance for eac
 3d_uvm_uv_movie_musicSONG_001, the sound, and for each member the head, body, pictures and
 cloth of the costume, whose last three digits are the idol's own number.
 
+Most songs have only the first of these dances, which all members share, and a few passages
+for single members in 3d_cutt_an_chr_sonSONG_o001_legacy. The game puts the members beside each
+other then, so they need --stand. A member with a costume of their own has it behind the
+height, as in riamu:149:3059.
+
 --cast lists the members in the order of the game's places: centre, left, right, far left, far
 right as the audience sees them, each with the height in cm. They walk and run as in the
 dance, which is one whole for all of them; the script only moves them about for close-ups,
 and that is left out. --back is how far behind the middle of our stage that happens. --stand
-holds each one at a place for the whole song instead, metres across (to the right) and
-forwards, and --instead then puts other passages of the dance in place of a run. --singers names who moves the lips
-to the song, for versions sung by some of them only. --key is the number the songs of the game
-are locked with; it is not kept here.
+gives each one a place from which they dance for the whole song instead, metres across (to the
+right) and forwards. With --fixed they do not leave it, and --instead then puts other passages
+of the dance in place of a run. --singers names who moves the lips to the song, for versions
+sung by some of them only, or, as 32.3=akari 38.9=akira 66.9=all, who does from when on. --key
+is the number the songs of the game are locked with; it is not kept here.
+
+--screens names the screens of the game that ours shows, up to three tall ones side by side,
+--films which film a number of theirs means where it is not the song's own film of that number,
+and --grid how many pictures a sheet of the films has across and down.
 
 The members are lit by the script's own colours, and its lamps come along: beams from the
 rig and the floor, one from above for each member, the strips and the spots on the boards.
@@ -75,6 +85,10 @@ def seconds(key):
     return round(key["frame"] / RATE, 3)
 
 
+def named(data, part, name):
+    return next((track for track in data[part] if track["name"] == name), None)
+
+
 def fades(track, colour):
     """Colours as [from, seconds, colour]. A key says how it is reached from the one before."""
     found, before = [], 0
@@ -122,6 +136,25 @@ def dance(path, length):
     way = np.stack([np.convolve(np.pad(place[:, k], 90, mode="edge"), reach / reach.sum(), "valid") for k in (0, 2)], 1)
     none = np.zeros(len(times))
     return np.stack([way[:, 0], none, way[:, 1], none, place[:, 0] - way[:, 0], place[:, 1], place[:, 2] - way[:, 1]], 1), bones, np.stack(turns, 1)
+
+
+def passages(data, folder, song, moves, turns):
+    """The one dance of all members with the passages for single ones behind it, and when each of them dances what."""
+    moves, turns, parts = [moves], [turns], []
+    whole = dance(folder / f"3d_cutt_an_chr_son{song}_o001_legacy.unity3d", 60) if data["charaMotOverwriteList"] else None
+    for track in data["charaMotOverwriteList"]:
+        found = [[0, 0]]
+        for key in keys(track):
+            start, first, count = seconds(key), round(-key["motionHeadTime"] * RATE), round(key["playLength"] * RATE)
+            # The page melts one into the other, for which each goes on for a moment. Beyond its end lies something else.
+            own = np.clip(np.arange(first - RATE // 2, first + count + RATE // 2), first, first + count - 1)
+            if found[-1][0] >= start:
+                found.pop()
+            found += [[start, round((sum(map(len, moves)) + RATE // 2) / RATE - start, 4)], [round(start + key["playLength"], 3), 0]]
+            moves.append(whole[0][own])
+            turns.append(whole[2][own])
+        parts.append(found)
+    return np.concatenate(moves), np.concatenate(turns), parts
 
 
 # ---- Faces -------------------------------------------------------------------
@@ -228,9 +261,8 @@ def stuff(file, line, power=32):
     return {"map": file, "kind": "skin", "shade": [1, 1, 1], "cut": False, "double": False, "line": line, "rich": [f"{stem}_spec.webp", f"{stem}_multi.webp", power]}
 
 
-def dressed(folder, number, costume, timeline, driven, out):
+def dressed(folder, number, wear, timeline, driven, out):
     find = lambda name: idol.load(folder / f"{name}.unity3d")
-    wear = f"{costume}{number:03}"
     body, head = find(f"3d_md_body{wear}_hq"), find(f"3d_chara_head_{number:04}_{wear}_hq")
     model = idol.Model(body, head)
     cloth = [o for kind in ("hq", "spec", "multi") for o in find(f"3d_tx_body{wear}_{kind}")]
@@ -277,61 +309,81 @@ def dressed(folder, number, costume, timeline, driven, out):
 
 
 # ---- Lamps and films -----------------------------------------------------------
-def film(folder, song, number, out, file, longest):
-    """A film as one sheet of pictures, each cut to our screen and enlarged softly."""
-    sheets = sorted((o.read() for o in idol.load(folder / f"3d_uvm_uv_movie_music{song}_{number:03}.unity3d") if o.type.name == "Texture2D"), key=lambda t: t.m_Name)
-    frames = []
-    for sheet in sheets:
-        image = sheet.image.convert("RGB")
-        w, h = image.width // 4, image.height // 4
-        tall = h * SHAPE / (FRAME[0] / FRAME[1])
-        for i in range(16):
-            x, y = i % 4, 3 - i // 4  # From the bottom up.
+def film(folder, names, grid, out, file, longest):
+    """One film, or several side by side, as one sheet of pictures, each cut to our screen and enlarged softly."""
+    across, down = grid
+    wide, frames = FRAME[0] // len(names), []
+    for name in names:
+        sheets = sorted((o.read() for o in idol.load(folder / f"3d_uvm_uv_movie_{name}.unity3d") if o.type.name == "Texture2D"), key=lambda t: t.m_Name)
+        own = []
+        for i in range(across * down * len(sheets)):
+            if i % (across * down) == 0:
+                image = sheets[i // (across * down)].image.convert("RGB")
+                w, h = image.width // across, image.height // down
+            x, y = i % across, down - 1 - i // across % down  # From the bottom up.
             one = image.crop((x * w, y * h, (x + 1) * w, (y + 1) * h))
             if np.asarray(one).max() < 8:
                 continue  # The rest of the last sheet is empty.
+            tall = h * SHAPE / (FRAME[0] / FRAME[1]) if len(names) == 1 else w * FRAME[1] / wide
             top = (h - tall) * .55
-            frames.append(one.resize(FRAME, Image.LANCZOS, (0, top, w, top + tall)).filter(ImageFilter.GaussianBlur(1.6)))
-    frames = frames[:longest]
+            own.append(one.resize((wide, FRAME[1]), Image.LANCZOS, (0, top, w, top + tall)).filter(ImageFilter.GaussianBlur(1.6 if w < 200 else .6)))
+            if len(own) == longest:
+                break
+        # The same film beside itself is turned about, so that no seam shows.
+        frames.append([one.transpose(Image.FLIP_LEFT_RIGHT) for one in own] if len(frames) % 2 and name == names[len(frames) - 1] else own)
+    frames = [[own[i % len(own)] for own in frames] for i in range(max(map(len, frames)))]
     columns = max(n for n in range(1, 9) if len(frames) % n == 0)
     if columns < 4 and len(frames) > 8:
         frames, columns = frames + frames[-1:] * (-len(frames) % 8), 8  # The last picture fills up the row.
     rows = len(frames) // columns
     large = Image.new("RGB", (columns * FRAME[0], rows * FRAME[1]))
     for i, one in enumerate(frames):
-        large.paste(one, (i % columns * FRAME[0], i // columns * FRAME[1]))
+        for k, picture in enumerate(one):
+            large.paste(picture, (i % columns * FRAME[0] + k * wide, i // columns * FRAME[1]))
     large.save(out / file, quality=84, method=6)
     return columns, rows
 
 
-def screens(data, folder, song, out, length):
+def screens(data, folder, song, out, length, letters, films, grid):
     """The film that runs, from its first picture on, and the light behind it."""
-    film_keys = keys(next(track for track in data["monitorControlList"] if track["name"] == "MonitorA"))
-    tints = fades(next(track for track in data["bgColor1List"] if track["name"] == "MovieColorA"), shine)
-    ends = [seconds(key) for key in film_keys[1:]] + [length]
+    tracks = [keys(named(data, "monitorControlList", f"Monitor{letter}")) for letter in letters]
+    film_keys = []
+    for at in sorted({seconds(key) for track in tracks for key in track}):
+        now = [[key for key in track if seconds(key) <= at][-1] for track in tracks]
+        shown = tuple(films.get(key["dispID"], f"music{song}_{key['dispID']:03}") for key in now)
+        if len(tracks) == 1 or not film_keys or shown != film_keys[-1][1]:
+            film_keys.append((at, shown, now[0]["speed"]))
+    tint = named(data, "bgColor1List", f"MovieColor{letters[0]}")
+    tints = fades(tint, shine) if tint else [[0, 0, [.9, .9, .9]]]
     longest, sheets = {}, []
-    for key, end in zip(film_keys, ends):
-        longest[key["dispID"]] = max(longest.get(key["dispID"], 0), int((end - seconds(key)) * FILM) + 1)
+    for (at, shown, _), end in zip(film_keys, [at for at, *_ in film_keys[1:]] + [length]):
+        longest[shown] = max(longest.get(shown, 0), int((end - at) * FILM) + 1)
     sizes = {}
-    for number in longest:
-        sizes[number] = film(folder, song, number, out, f"screen{len(sheets)}.webp", longest[number])
-        sheets.append(number)
+    for shown in longest:
+        sizes[shown] = film(folder, shown, grid, out, f"screen{len(sheets)}.webp", longest[shown])
+        sheets.append(shown)
     found = []
-    for at in sorted({entry[0] for entry in tints} | {seconds(key) for key in film_keys}):
-        key = [key for key in film_keys if seconds(key) <= at][-1]
-        begin, last, tint = [entry for entry in tints if entry[0] <= at][-1]
+    for at in sorted({entry[0] for entry in tints} | {key[0] for key in film_keys}):
+        since, shown, speed = [key for key in film_keys if key[0] <= at][-1]
+        begin, last, colour = [entry for entry in tints if entry[0] <= at][-1]
         # A film that begins in the middle of a change of light goes on with the rest of it.
-        found.append([at, round(max(0, begin + last - at), 3), sheets.index(key["dispID"]), tint, [0, 0, 0, 0], *sizes[key["dispID"]], FILM * key["speed"], seconds(key)])
+        found.append([at, round(max(0, begin + last - at), 3), sheets.index(shown), colour, [0, 0, 0, 0], *sizes[shown], FILM * speed, since])
     return found, len(sheets)
 
 
 def lights(data):
-    own = lambda name: sorted((track for track in data["bgColor1List"] if track["name"] == name), key=lambda track: keys(track)[0]["flags"])
+    def own(name):
+        """For each place. A track says by its bits whom it is for, in the oldest scripts by its name."""
+        old = [named(data, "bgColor1List", name.removesuffix("Color") + who) for who in ("Center", *["Other"] * 4)]
+        found = [track for track in data["bgColor1List"] if track["name"] == name]
+        return old if old[0] else [next(track for track in found if keys(track)[0]["flags"] >> place & 1) for place in range(5)]
     lamps = {track["name"].removeprefix("Bg"): fades(track, lambda key: shine(key, "color1")) for track in data["bgColor2List"]}
-    rate = [[seconds(key), 0, [round(key["globalRimRate"] / 5, 3)] * 3] for key in keys(data["globalLightDataLists"][0])]
+    rate = [[seconds(key), 0, [round(min(1, key["globalRimRate"] / 5), 3)] * 3] for key in keys(data["globalLightDataLists"][0])]
+    feet = [name for name in sorted(lamps) if name.startswith("Foot")]
+    feet = feet[3:7] if len(feet) > 6 else feet
     return {"light": [fades(track, shine) for track in own("CharaColor")], "rim": [rate] * 5, "spots": [fades(track, shine) for track in own("FollowSpotColor")],
             "lamps": [lamps["WashA"], lamps["WashB"]], "beams": {name[-1]: lamps[name] for name in lamps if name.startswith("Wash")},
-            "tubes": [lamps[f"Foot{letter}"] for letter in "DEFG" if f"Foot{letter}" in lamps]}
+            "tubes": [lamps[feet[i % len(feet)]] for i in range(4)]}
 
 
 def main():
@@ -341,13 +393,18 @@ def main():
     parser.add_argument("--script", required=True)
     parser.add_argument("--song", required=True)
     parser.add_argument("--sound", required=True)
-    parser.add_argument("--costume", required=True)
-    parser.add_argument("--cast", nargs="+", required=True, metavar="ID:HEIGHT")
-    parser.add_argument("--singers", nargs="+")
+    parser.add_argument("--costume", default="")
+    parser.add_argument("--cast", nargs="+", required=True, metavar="ID:HEIGHT[:COSTUME]")
+    parser.add_argument("--singers", nargs="+", metavar="ID or FROM=ID+ID")
     parser.add_argument("--stand", type=lambda text: text.split(","), metavar="ACROSS:FORWARDS,...")
+    parser.add_argument("--fixed", action="store_true")
     parser.add_argument("--back", type=float, default=.5, metavar="METRES")
     parser.add_argument("--lift", type=float, default=0, metavar="0 TO 1")
     parser.add_argument("--instead", nargs="+", default=[], metavar="MEMBER:FROM:TO:AHEAD:WHOSE")
+    parser.add_argument("--wash", type=float, default=0, metavar="0 TO 1")
+    parser.add_argument("--screens", nargs="+", default=["A"], metavar="LETTER")
+    parser.add_argument("--films", nargs="+", default=[], metavar="NUMBER=NAME")
+    parser.add_argument("--grid", type=lambda text: tuple(map(int, text.split("x"))), default=(4, 4), metavar="ACROSSxDOWN")
     parser.add_argument("--title", required=True)
     parser.add_argument("--bpm", type=float, required=True)
     parser.add_argument("--key", type=int, required=True)
@@ -356,30 +413,43 @@ def main():
         parser.error("the id may use small letters, digits and hyphens")
     if len(args.cast) > len(DANCES) or args.stand and len(args.stand) != len(args.cast):
         parser.error("five members at most, and --stand needs a place for each")
-    if args.instead and not args.stand:
-        parser.error("--instead goes with --stand")
+    if (args.instead or args.fixed) and not args.stand:
+        parser.error("--instead and --fixed go with --stand")
+    shared = not (args.folder / f"3d_cutt_an_chr_son{args.song}_02_legacy.unity3d").is_file()
+    if shared and (args.instead or not args.stand):
+        parser.error("this song has one dance for all, which needs --stand and has no --instead")
     many = script("import-cgss-models")
     roster, paint = {entry[1]: entry for entry in many.ROSTER}, many.colours()
-    cast = [(roster[name], float(height)) for name, height in (entry.split(":") for entry in args.cast)]
-    singers = args.singers or [entry[1] for entry, _ in cast]
+    cast = [(roster[name], float(height), *wear) for name, height, *wear in (entry.split(":") for entry in args.cast)]
+    everybody = [entry[1] for entry, *_ in cast]
+    turns_to_sing = [entry.split("=") for entry in args.singers or []] if "=" in "".join(args.singers or []) else [["0", "+".join(args.singers or everybody)]]
+    singing = [[float(at), everybody if who == "all" else who.split("+")] for at, who in turns_to_sing]
+    singers = {name for _, names in singing for name in names}
     out = Path(tempfile.mkdtemp(prefix="show"))
-    data = next(tree for o in idol.load(args.folder / f"3d_cutt_{args.script}.unity3d") if o.type.name == "MonoBehaviour" and "ripSyncKeys" in (tree := o.read_typetree()))
+    scripts = [tree for o in idol.load(args.folder / f"3d_cutt_{args.script}.unity3d") if o.type.name == "MonoBehaviour" and "ripSyncKeys" in (tree := o.read_typetree())]
+    # The oldest songs have the lamps in a script of their own.
+    data = next(tree for tree in scripts if keys(tree["ripSyncKeys"]))
+    data |= {part: tree[part] for tree in scripts for part in ("bgColor1List", "bgColor2List", "monitorControlList") if tree[part]}
 
     length = show.unlock((args.folder / args.sound).read_bytes(), out / f"{args.id}.mp3", args.key)
     takes, count = [], int((length + 2) * RATE)
-    for number in DANCES[:len(cast)]:
+    for number in (1,) if shared else DANCES[:len(cast)]:
         moves, bones, turns = dance(args.folder / f"3d_cutt_an_chr_son{args.song}_{number:02}_legacy.unity3d", length)
         takes.append((moves, turns))
-    screen, sheets = screens(data, args.folder, args.song, out, length)
-    colours = [paint[entry[2]] for entry, _ in cast if paint.get(entry[2])]
-    lead = [paint[entry[2]] for entry, _ in cast if entry[1] in singers and paint.get(entry[2])]
+    parts = [[[0, round(i * count / RATE, 4)]] for i in range(len(cast))]
+    if shared:
+        *takes[0], own = passages(data, args.folder, args.song, *takes[0])
+        parts, count = (own + [[[0, 0]]] * len(cast))[:len(cast)], len(takes[0][0]) / len(cast)
+    screen, sheets = screens(data, args.folder, args.song, out, length, args.screens, {int(number): name for number, name in (entry.split("=") for entry in args.films)}, args.grid)
+    colours = [paint[entry[2]] for entry, *_ in cast if paint.get(entry[2])]
+    lead = [paint[entry[2]] for entry, *_ in cast if entry[1] in singers and paint.get(entry[2])]
     result = {
-        "id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": 0, "file": f"{args.id}.mp3", "length": length, "fixed": bool(args.stand),
-        "dance": {"fps": RATE, "frames": count * len(cast), "bones": bones},
+        "id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": args.wash, "file": f"{args.id}.mp3", "length": length, "fixed": args.fixed,
+        "dance": {"fps": RATE, "frames": round(count * len(cast)), "bones": bones},
         "places": [[0, [[*map(float, place.split(":")), 0] for place in args.stand or [f"0:{-args.back}"] * len(cast)]]],
-        "parts": [[[0, round(i * count / RATE, 4)]] for i in range(len(cast))],
+        "parts": parts,
         "lips": [[seconds(key), key["vowel"] - 1 if 1 <= key["vowel"] <= 5 else -1] for key in keys(data["ripSyncKeys"])],
-        "singers": [[0, [int(entry[1] in singers) for entry, _ in cast]]],
+        "singers": [[at, [int(name in names) for name in everybody]] for at, names in singing],
         **{name: part[:len(cast)] if name in ("light", "rim", "spots") else part for name, part in lights(data).items()},
         "screen": screen, "pictures": sheets, "sticks": [[0, lead * 3 + colours]], "orange": [[0, 0]], "faces": [], "cast": []}
     for who, part in enumerate(result["parts"]):
@@ -390,14 +460,19 @@ def main():
         part.extend([at, ahead] for at, ahead in sorted(changes.items()))
     tracks = [data["facial1Set"], *data["other4FacialArray"]]
     driven = [bone for bone in ({new: old for old, new in NAMES.items()}.get(bone, bone) for bone in bones)]
-    for i, ((number, name, japanese, chinese), height) in enumerate(cast):
+    for i, ((number, name, japanese, chinese), height, *wear) in enumerate(cast):
         timeline = faces(tracks[i], int(number))
-        member, looks, numbers, mouths, channels, tall, hip = dressed(args.folder, int(number), args.costume, timeline, driven, out)
-        takes[i][0][:] *= hip / HIP  # Shorter legs take shorter steps, and the feet stay on the boards.
-        takes[i][0][:, [0, 2]] *= height / 100 / tall  # The page has the way in metres, the sway in the measure of the figure.
+        member, looks, numbers, mouths, channels, tall, hip = dressed(args.folder, int(number), wear[0] if wear else f"{args.costume}{int(number):03}", timeline, driven, out)
+        # Shorter legs take shorter steps, and the feet stay on the boards. The page has the way in metres, the sway in the measure of the figure.
+        pace = [hip / HIP * height / 100 / tall, hip / HIP]
+        if not shared:
+            takes[i][0][:] *= pace[1]
+            takes[i][0][:, [0, 2]] *= pace[0] / pace[1]
         result["faces"].append([[round(at, 3), numbers[look], shut] for at, look, _, shut in timeline])
         about = {"id": name, "name": japanese, "zh": chinese, "color": paint.get(japanese), "scale": round(height / 100 / tall, 4), "bones": member.bones, "meshes": member.meshes,
                  "shapes": [], "springs": member.springs, "bodies": member.bodies, "morphs": member.faces, "looks": looks, "mouths": mouths, "channels": channels}
+        if shared:
+            about["pace"] = [round(v, 5) for v in pace]  # The page does the same then.
         (out / f"{name}.json").write_text(json.dumps(about, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         (out / f"{name}.bin").write_bytes(member.blob)
         result["cast"].append(name)

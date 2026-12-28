@@ -204,7 +204,8 @@
   class Dancer {
     constructor(about, buffer, picture, dance, parts, root, fixed) {
       this.about = about;
-      this.dance = dance;
+      // One dance for all: shorter legs take shorter steps, across the stage and in the hip.
+      this.dance = about.pace ? {...dance, moves:dance.moves.map((v, i) => i % 7 === 3 ? v : v * about.pace[i % 7 < 3 ? 0 : 1])} : dance;
       this.parts = parts.map(entry => entry.slice()); // [from second, how far ahead in the dance]
       const bones = about.bones, n = bones.length, names = new Map(bones.map((bone, i) => [bone[0], i]));
       this.names = names;

@@ -38,7 +38,7 @@ window.concertCatalog = (() => {
   const seriesById = new Map([
     ['relations', '765'],
     ...['denpa-kanshou', 'diamond-joker', 'hanamuke-no-tori', 'hanazakari', 'hyakka-gekka'].map(id => [id, 'million']),
-    ['muzyuryoku-shuttle', 'cinderella']
+    ...['brand-new', 'muzyuryoku-shuttle', 'otahen-anthem', 'tulip'].map(id => [id, 'cinderella'])
   ]);
   function stageGroups(list) {
     const groups = new Map(['765', 'million', 'cinderella', 'other'].map(id => [id, []]));
