@@ -46,7 +46,8 @@
       const values = [];
       envelope.push(samples, (...frame) => values.push(...frame));
       // Second by second, as sound from a player would arrive.
-      for (let i = 0; i < values.length; i += 3 * TempoTracker.RATE) hear(values.slice(i, i + 3 * TempoTracker.RATE));
+      const second = TempoTracker.WIDTH * TempoTracker.RATE;
+      for (let i = 0; i < values.length; i += second) hear(values.slice(i, i + second));
       // Something else than the known tempo may be a new song: hear it out.
       const doubt = !tracker.bpm || tracker.votes && Math.abs(tracker.vote / tracker.bpm - 1) > .03;
       if (heard > (doubt ? LONGEST : TURN)) rest(tracker.bpm ? REST : 10);
@@ -114,8 +115,9 @@
     // From the audio clock to the moment this reaches the listener's ears.
     const offset = performance.now() / 1000 - context.currentTime;
     lag = Math.abs(offset - lag) > .1 ? offset : lag + .1 * (offset - lag);
-    for (let i = 0; i < values.length; i += 3) tracker.push(values[i], values[i + 1], values[i + 2]);
-    fresh += values.length / 3;
+    const {WIDTH} = TempoTracker;
+    for (let i = 0; i < values.length; i += WIDTH) tracker.push(...values.slice(i, i + WIDTH));
+    fresh += values.length / WIDTH;
     if (fresh < TempoTracker.RATE) return;
     fresh = 0;
     const found = tracker.step();

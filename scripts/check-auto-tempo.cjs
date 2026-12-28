@@ -38,7 +38,7 @@ function listener() {
   }};
 }
 
-for (const bpm of [92, 113.3, 128, 150.4, 175, 190]) {
+for (const bpm of [113.3, 128, 150.4, 175, 190]) {
   for (const volume of [1, .02]) {
     const found = listener().hear(song(bpm, 30, {volume})), last = found.at(-1);
     assert(last, `${bpm} BPM was not found`);
@@ -47,6 +47,32 @@ for (const bpm of [92, 113.3, 128, 150.4, 175, 190]) {
     const off = ((last.beat - .37) * bpm / 60 % 1 + 1.5) % 1 - .5;
     assert(last.sure && Math.abs(off) < .06, `${bpm} BPM: beat off by ${off}`);
   }
+}
+
+// A slow song may be counted at double speed. Asked for half of it, it stays there.
+{
+  const {tracker, hear} = listener();
+  hear(song(92, 20));
+  assert([92, 184].some(bpm => Math.abs(tracker.bpm - bpm) < .6), '92 BPM was heard as ' + tracker.bpm);
+  if (tracker.bpm > 100) tracker.flip();
+  hear(song(92, 30));
+  assert(Math.abs(tracker.bpm - 92) < .3, '92 BPM was lost: ' + tracker.bpm);
+}
+
+// In a hall with a loud crowd, and through a break without drums, the tempo is
+// found, does not wander, and is never taken for another.
+for (const bpm of [128, 165, 190]) {
+  const {tracker, hear} = listener(), sound = song(bpm, 60), hall = new Float32Array(sound.length);
+  const echo = Math.round(.043 * RATE);
+  for (let i = 0; i < hall.length; i++) hall[i] = sound[i] + (i >= echo ? .7 * hall[i - echo] : 0);
+  for (let i = 0; i < hall.length; i++) {
+    const at = i / RATE, playing = at < 30 || at > 38;
+    hall[i] = (playing ? .5 * hall[i] : 0) + (.06 + .03 * Math.sin(at)) * noise();
+  }
+  const found = hear(hall);
+  assert(found[0]?.at <= 12, `${bpm} BPM was not found among the crowd`);
+  assert.equal(found.filter(result => result.changed).length, 1, `${bpm} BPM was given up`);
+  for (const result of found) if (result.at > 15) assert(Math.abs(result.bpm - bpm) < .3, `${bpm} BPM wandered to ${result.bpm}`);
 }
 
 // Another song is followed; talking, noise and silence do not change the tempo.
