@@ -992,7 +992,7 @@ window.createAudienceAvatars = function (T, cast, options) {
       return;
     }
     if (!avatars.has(rig)) {
-      const bodyParts = [rig.torso,rig.hairM,rig.headM,...rig.penGlows];
+      const bodyParts = [rig.torso,rig.hairM,rig.headM];
       for (const l of rig.limbs) bodyParts.push(l.upper,l.fore,l.hand,l.gripG,l.finger,l.thigh,l.shin,l.foot);
       // Keep logical visibility and original joints for name tags, camera and effects.
       for (const part of bodyParts) part.traverse(m => m.layers.disable(0));
@@ -1048,6 +1048,7 @@ window.createAudienceAvatars = function (T, cast, options) {
         light.axis.copy(axis);
         if (rig.pens[i].visible) {
           light.color.copy(rig.pMats[i].color);
+          light.glow=0; // It has a glow of its own already, and only lights the figure here.
           light.strength=.54;
         } else if (rig.uoRigs[i].g.visible || rig.peacocks[i]?.g.visible) {
           light.color.setHex(0xff822d);

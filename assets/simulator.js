@@ -21,18 +21,18 @@ _readStageMode();
 const Ln=15,Vi=20,Wi=24,Qt=["#e22b30","#2743d2","#b4e04b","#f39939","#fd99e1","#4aa8ff","#6dffa0","#b48aff","#ff4d4d","#ff9838","#ffffff","#7fe3ff","#b6f23c","#1fd1a5","#8a5cff"],Sn=()=>({v:1,group:"765PRO ALLSTARS",members:[{color:"#f39939",name:__T("高槻やよい")},{color:"#ffe43f",name:__T("双海亜美")},{color:"#ffe43f",name:__T("双海真美")},{color:"#515558",name:__T("菊地真")},{color:"#d3dde9",name:__T("萩原雪歩")},{color:"#2743d2",name:__T("如月千早")},{color:"#e22b30",name:__T("天海春香")},{color:"#b4e04b",name:__T("星井美希")},{color:"#01adb9",name:__T("我那覇響")},{color:"#a6126a",name:__T("四条貴音")},{color:"#fd99e1",name:__T("水瀬伊織")},{color:"#9238be",name:__T("三浦あずさ")},{color:"#01a860",name:__T("秋月律子")}],oshi:6}),Xi=/^#[0-9a-f]{6}$/i,Xa=(r,v)=>typeof r=="string"?[...r.replace(/[\u0000-\u001f\u007f]/g,"")].slice(0,v).join(""):"";function Gt(r){if(!r||typeof r!="object")return null;let v=r.members;if(!Array.isArray(v)&&Array.isArray(r.m)&&(v=r.m.map(E=>Array.isArray(E)?{color:"#"+E[0],name:E[1]}:null)),!Array.isArray(v)||!v.length)return null;const It=v.slice(0,Ln).map((E,M)=>({color:E&&typeof E.color=="string"&&Xi.test(E.color)?E.color.toLowerCase():Qt[M%Qt.length],name:Xa(E&&E.name,Vi)})),dt=Number.isInteger(r.oshi)?r.oshi:Number.isInteger(r.o)?r.o:0;return{v:1,group:Xa(r.group!==void 0?r.group:r.g,Wi).trim(),members:It,oshi:dt>=0&&dt<It.length?dt:0}}const qi=r=>({v:1,...r.group?{g:r.group}:{},o:r.oshi,m:r.members.map(v=>v.name?[v.color.slice(1),v.name]:[v.color.slice(1)])});(function(){const r=t=>document.getElementById(t);function v(t,e){try{typeof gtag=="function"&&gtag("event",t,e||{})}catch{}}const It={},dt={};function E(t,e){clearTimeout(It[t]),It[t]=setTimeout(()=>v("setting_change",e===void 0?{setting:t}:{setting:t,value:e}),1500)}function M(t){dt[t]||(dt[t]=1,v("feature_use",{feature:t}))}const $=r("view");if(!window.THREE){r("err").style.display="grid";return}let Yt;try{Yt=new THREE.WebGLRenderer({antialias:!0,alpha:!0,powerPreference:"high-performance"})}catch{r("err").style.display="grid";return}Yt.setPixelRatio(Math.min(window.devicePixelRatio||1,1)),Yt.setClearColor(0x050a14,1),$.appendChild(Yt.domElement);const Je=window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches,P=new THREE.Scene;P.fog=new THREE.FogExp2(0x050a14,.038);const G=new THREE.PerspectiveCamera(52,1,.1,80),x=(t,e,a)=>new THREE.Vector3(t,e,a),I=(t,e)=>new THREE.MeshLambertMaterial(Object.assign({color:t},e||{})),xt=(t,e)=>new THREE.MeshBasicMaterial(Object.assign({color:t},e||{}));function D(t,e,a,i,o,c,s){const f=new THREE.Mesh(new THREE.BoxGeometry(t,e,a),i);return f.position.set(o,c,s),P.add(f),f}const te=t=>t-Math.floor(t),Rn=(t,e)=>te(Math.sin(t*12.9898+e*78.233)*43758.5453),nt=(t,e,a)=>(a=Math.min(1,Math.max(0,(a-t)/(e-t))),a*a*(3-2*a)),at=1,Ft=.62,mt=.2,ee=1.1;const _floor=D(40,.1,40,I(0x070d19),0,-.05,2);
 // ---- Light sticks ----------------------------------------------------------
 // The usual concert light: a white waisted grip, a broad gold ring, and a wide
-// straight tube with a flat gold-rimmed top. Total length to width is 250:30 and
+// straight tube with a gold top, rounded at its edge. Total length to width is 250:30 and
 // the lit part is three fifths of it, as on the real ones. Each stick is one mesh
 // and one draw call. Rows are [radius, height above the hand, part]: 0 grip (.3
 // in the dark crowd), 1 metal, and 2 to 2.9 from the foot of the tube to its top.
 const STICK_SHAPE=[
   [0,-.088,0],[.009,-.0875,0],[.0148,-.084,0],[.0180,-.077,0],[.0190,-.067,0],[.0182,-.050,0],[.0163,-.025,0],[.0155,-.004,0],[.0162,.018,0],[.0182,.036,0],[.0196,.046,0],
   [.0196,.046,1],[.0232,.047,1],[.0238,.049,1],[.0238,.066,1],[.0232,.068,1],[.0222,.068,1],
-  [.0222,.068,2],[.0222,.145,2.3],[.0222,.222,2.6],[.0222,.296,2.9],
-  [.0222,.296,1],[.0236,.296,1],[.0236,.303,1],[.0226,.305,1],[.0226,.305,1],[.018,.3035,1],[0,.3035,1]
+  [.0222,.068,2],[.0222,.145,2.3],[.0222,.222,2.6],[.0222,.289,2.9],
+  [.0222,.289,1],[.0227,.2915,1],[.0227,.2945,1],[.0220,.2982,1],[.0199,.3018,1],[.0166,.3042,1],[.0126,.305,1],[.006,.3054,1],[0,.3055,1]
 ];
 const CROWD_STICK=[[0,-.17,.3],[.016,-.168,.3],[.0185,-.15,.3],[.0165,-.115,.3],[.0195,-.082,.3],
-  [.0235,-.082,1],[.0235,-.064,1],[.0222,-.064,2],[.0222,.160,2.9],[.0235,.160,1],[.0235,.168,1],[.0235,.168,1],[0,.168,1]];
+  [.0235,-.082,1],[.0235,-.064,1],[.0222,-.064,2],[.0222,.154,2.9],[.0222,.154,1],[.0227,.158,1],[.0201,.1655,1],[.0128,.1690,1],[0,.1695,1]];
 function stickGeometry(shape,segments,unit=y=>y){
   const g=new THREE.LatheGeometry(shape.map(([r,y])=>new THREE.Vector2(r,unit(y))),segments);
   const parts=new Float32Array(g.attributes.position.count);
@@ -62,11 +62,25 @@ function stickShader(program){
     // tube, and the clear outer wall shows as a thin darker edge.
     float along=clamp((vStickPart-2.)/.9,0.,1.);
     float white=mix(.46,.16,smoothstep(0.,.75,along))*pow(face,3.);
-    diffuseColor.rgb=mix(tint*.5,tint*1.04,smoothstep(.1,.42,face))+(1.-tint)*white;
+    float light=0.;
+    #ifdef HELD_STICK
+      light=smoothstep(.3,.6,tint.r+tint.g+tint.b-max(tint.r,max(tint.g,tint.b))-min(tint.r,min(tint.g,tint.b)));
+    #endif
+    diffuseColor.rgb=mix(tint*.5,tint*1.04,smoothstep(.1,.42,face))+(1.-tint)*white*(1.-light);
+    #ifdef HELD_STICK
+      // Its own glow, strongest in the middle. In a light colour that is more than the
+      // screen can show in every channel, which came out white all over: bring all three
+      // down together, deepen the walls, and leave the white to a core down the middle.
+      vec3 lit=diffuseColor.rgb+tint*(.38+.18*face*face*face);
+      vec3 held=lit/max(1.,max(lit.r,max(lit.g,lit.b)));
+      held=mix(pow(held,vec3(1.45)),held,smoothstep(.2,.9,face));
+      held=mix(held,vec3(1.),mix(.66,.40,smoothstep(0.,.8,along))*pow(face,5.));
+      diffuseColor.rgb=mix(min(lit,1.),held,light);
+    #endif
   }else if(vStickPart>.6){
     // Gold: a dark body with one narrow highlight and a little of the light.
     vec3 gold=mix(vec3(.34,.25,.10),vec3(.84,.69,.36),smoothstep(.15,.8,key));
-    diffuseColor.rgb=mix(gold,vec3(1.,.95,.76),pow(key,14.))+tint*.05;
+    diffuseColor.rgb=mix(gold,vec3(1.,.95,.76),pow(key,14.))+tint*HELD_METAL;
   }else{
     vec3 grip=mix(vec3(.50,.51,.60),vec3(.94,.94,.98),smoothstep(.2,.75,key));
     diffuseColor.rgb=(grip+tint*.1)*(1.-2.*vStickPart);
@@ -74,16 +88,43 @@ function stickShader(program){
 }
 function stickMaterial(color,options){
   const m=xt(color,options);
+  m.defines={HELD_METAL:".05"};
   m.onBeforeCompile=stickShader;
   return m;
 }
-// The glow round it fades out towards its outline.
-function stickGlow(program){
-  program.vertexShader=("varying vec3 vStickNormal,vStickView;\n"+program.vertexShader)
-    .replace("#include <begin_vertex>",STICK_VERTEX);
-  program.fragmentShader=("varying vec3 vStickNormal,vStickView;\n"+program.fragmentShader)
-    .replace("#include <color_fragment>",`#include <color_fragment>
-  diffuseColor.a*=pow(clamp(dot(normalize(vStickNormal),normalize(vStickView)),0.,1.),1.8);`);
+// A stick in a player's hand has a glow round it. It marks its own pixels, the glow
+// leaves those out, and the stick adds that light to itself in its own colour.
+function heldStickMaterial(color,options){
+  const m=stickMaterial(color,Object.assign({stencilWrite:!0,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp},options));
+  m.defines={HELD_STICK:"",HELD_METAL:".2"};
+  return m;
+}
+// The glow is a picture that faces the camera and starts at the wall of the tube.
+function stickGlowMaterial(color){
+  const tint=new THREE.Color(color);
+  return Object.assign(new THREE.ShaderMaterial({
+    uniforms:{tint:{value:tint}},transparent:!0,depthWrite:!1,blending:THREE.AdditiveBlending,
+    stencilWrite:!0,stencilRef:1,stencilFunc:THREE.NotEqualStencilFunc,
+    vertexShader:`varying vec2 vAt;varying float vHalf;
+    void main(){
+      vec3 axis=normalize((modelViewMatrix*vec4(0.,1.,0.,0.)).xyz);
+      vec3 p=(modelViewMatrix*vec4(0.,0.,0.,1.)).xyz+axis*.012; // The middle of the tube.
+      float seen=length(axis.xy);
+      vec2 y=seen>.001?axis.xy/seen:vec2(0.,1.);
+      vHalf=.118*seen;
+      vAt=position.xy*vec2(.56,.56+2.*vHalf);
+      p.xy+=vec2(y.y,-y.x)*vAt.x+y*vAt.y;
+      p.z+=axis.z*clamp(vAt.y/max(.001,seen),-.13,.13);
+      p*=1.+(.034+.06*abs(axis.z))/p.z; // In front of the hand, along the line of sight.
+      gl_Position=projectionMatrix*vec4(p,1.);
+    }`,
+    fragmentShader:`uniform vec3 tint;varying vec2 vAt;varying float vHalf;
+    void main(){
+      float d=max(0.,length(max(vec2(0.),abs(vAt)-vec2(.0222,vHalf)+.011))-.011); // Round corners, as the stick has.
+      float r=d+.0222; // From the middle of the tube: a close glow, and a wide soft haze.
+      gl_FragColor=vec4(tint,.40*exp(-r*r*800.)+.14*exp(-r*r*83.)+.10*exp(-d/.004));
+    }`
+  }),{color:tint});
 }
 // Lets a glowing tube or cone fade towards its outline instead of ending in an edge.
 function softEdge(program){
@@ -399,7 +440,7 @@ Jn.set(hx,Fn.y-.04,hz),vt(k,N,Jn)}}}if(J.rotation.set(0,-_face,_kg>.01?-_kS*.15*
 const phase=te(t+o.ph*.1),d=phase<.8?1-nt(0,.8,phase):nt(.8,1,phase);
 J.position.set(f+o.side*.24,1.725*o.h+s-.027*d,h-.28-.173*d);
 J.rotation.set(.33-.52*d,0,o.side*-.15);
-}else J.position.set(0,-5,0);J.updateMatrix(),Jt.setMatrixAt(i,J.matrix);poseCrowd(i,o,f,h,s,J.position.y>0)}Te.instanceMatrix.needsUpdate=Se.instanceMatrix.needsUpdate=Jt.instanceMatrix.needsUpdate=!0}const zt=x(0,1,0),ot=x(0,0,0),L=x(0,0,0),Y=x(0,0,0);function Z(t,e){const a=new THREE.Mesh(t,e);return P.add(a),a}function vt(t,e,a){ot.subVectors(a,e);const i=ot.length()||1e-4;t.position.addVectors(e,a).multiplyScalar(.5),t.scale.set(t.userData.sx||1,i,t.userData.sz||1),t.quaternion.setFromUnitVectors(zt,ot.multiplyScalar(1/i))}function Kn(t,e,a,i,o,c,s){L.subVectors(e,t);const f=L.length()||1e-4,h=Math.min(Math.max(f,.06),a+i-.003);L.multiplyScalar(1/f);const d=(a*a-i*i+h*h)/(2*h),k=Math.sqrt(Math.max(0,a*a-d*d));Y.copy(o).addScaledVector(L,-o.dot(L)),Y.lengthSq()<1e-6&&Y.set(0,0,1),Y.normalize(),c.copy(t).addScaledVector(L,d).addScaledVector(Y,k),s.copy(t).addScaledVector(L,h)}const yt=t=>new THREE.CylinderGeometry(t,t,1,10),rt={torso:yt(.15),head:new THREE.SphereGeometry(.115,14,12),hair:new THREE.SphereGeometry(.125,14,12,0,Math.PI*2,0,Math.PI*.55),thigh:yt(.075),shin:yt(.058),foot:new THREE.BoxGeometry(.1,.07,.25),upper:yt(.05),fore:yt(.04),hand:new THREE.SphereGeometry(.05,8,8),finger:yt(.014),pen:stickGeometry(STICK_SHAPE,18,y=>(y+.03)/.38-.5),penGlow:stickGeometry([[0,-.36,2],[.03,-.34,2],[.046,-.26,2],[.05,-.1,2],[.05,.3,2],[.036,.42,2],[0,.48,2]],12),uoStick:yt(.022),uoHalo:yt(.115),uoRing:new THREE.CylinderGeometry(.105,.233,.315,24,1,!0),fanArc:new THREE.RingGeometry(.65,1.03,32,1,Math.PI/2-.866,1.572)},Le=I(15780014),Un=I(1710628),ti=I(15329776),ei=I(1578012);function _mkCapG(r,y0,y1,seg){const pts=[],n=6;for(let i=0;i<=n;i++){const a=-Math.PI/2+Math.PI/2*(i/n);pts.push(new THREE.Vector2(Math.max(1e-4,Math.cos(a)*r),y0+r+Math.sin(a)*r))}for(let i=0;i<=n;i++){const a=Math.PI/2*(i/n);pts.push(new THREE.Vector2(Math.max(1e-4,Math.cos(a)*r),y1-r+Math.sin(a)*r))}return new THREE.LatheGeometry(pts,seg||14)}
+}else J.position.set(0,-5,0);J.updateMatrix(),Jt.setMatrixAt(i,J.matrix);poseCrowd(i,o,f,h,s,J.position.y>0)}Te.instanceMatrix.needsUpdate=Se.instanceMatrix.needsUpdate=Jt.instanceMatrix.needsUpdate=!0}const zt=x(0,1,0),ot=x(0,0,0),L=x(0,0,0),Y=x(0,0,0);function Z(t,e){const a=new THREE.Mesh(t,e);return P.add(a),a}function vt(t,e,a){ot.subVectors(a,e);const i=ot.length()||1e-4;t.position.addVectors(e,a).multiplyScalar(.5),t.scale.set(t.userData.sx||1,i,t.userData.sz||1),t.quaternion.setFromUnitVectors(zt,ot.multiplyScalar(1/i))}function Kn(t,e,a,i,o,c,s){L.subVectors(e,t);const f=L.length()||1e-4,h=Math.min(Math.max(f,.06),a+i-.003);L.multiplyScalar(1/f);const d=(a*a-i*i+h*h)/(2*h),k=Math.sqrt(Math.max(0,a*a-d*d));Y.copy(o).addScaledVector(L,-o.dot(L)),Y.lengthSq()<1e-6&&Y.set(0,0,1),Y.normalize(),c.copy(t).addScaledVector(L,d).addScaledVector(Y,k),s.copy(t).addScaledVector(L,h)}const yt=t=>new THREE.CylinderGeometry(t,t,1,10),rt={torso:yt(.15),head:new THREE.SphereGeometry(.115,14,12),hair:new THREE.SphereGeometry(.125,14,12,0,Math.PI*2,0,Math.PI*.55),thigh:yt(.075),shin:yt(.058),foot:new THREE.BoxGeometry(.1,.07,.25),upper:yt(.05),fore:yt(.04),hand:new THREE.SphereGeometry(.05,8,8),finger:yt(.014),pen:stickGeometry(STICK_SHAPE,18,y=>(y+.03)/.38-.5),penGlow:new THREE.PlaneGeometry(1,1),uoStick:yt(.022),uoHalo:yt(.115),uoRing:new THREE.CylinderGeometry(.105,.233,.315,24,1,!0),fanArc:new THREE.RingGeometry(.65,1.03,32,1,Math.PI/2-.866,1.572)},Le=I(15780014),Un=I(1710628),ti=I(15329776),ei=I(1578012);function _mkCapG(r,y0,y1,seg){const pts=[],n=6;for(let i=0;i<=n;i++){const a=-Math.PI/2+Math.PI/2*(i/n);pts.push(new THREE.Vector2(Math.max(1e-4,Math.cos(a)*r),y0+r+Math.sin(a)*r))}for(let i=0;i<=n;i++){const a=Math.PI/2*(i/n);pts.push(new THREE.Vector2(Math.max(1e-4,Math.cos(a)*r),y1-r+Math.sin(a)*r))}return new THREE.LatheGeometry(pts,seg||14)}
 const _uoTex=(function(){
   const {radial,vertical,pool}=window.__glowTextures;
   return{
@@ -627,7 +668,7 @@ function _applyPeacockRig(pk,bri,t){
   const sw=2.3+1.25*Math.min(2.2,eff*.5),sh=.46+.24*Math.min(2.0,eff*.5);
   pk.streakSpr.scale.set(sw,sh,1);
 }
-function Gn(opts){const _tN=opts&&opts.lite?4:8,t=I(16052735),e=Z(rt.torso,t);e.userData.sx=1.3,e.userData.sz=.85;const a={shirt:t,torso:e,headM:Z(rt.head,Le),hairM:Z(rt.hair,ei),limbs:[-1,1].map(i=>({s:i,thigh:Z(rt.thigh,Un),shin:Z(rt.shin,Un),foot:Z(rt.foot,ti),upper:Z(rt.upper,t),fore:Z(rt.fore,Le),hand:Z(rt.hand,Le),gripG:_mkGripHand(i),finger:Z(rt.finger,Le),H:x(0,0,0),F:x(0,0,0),K:x(0,0,0),S:x(0,0,0),T:x(0,0,0),E:x(0,0,0),W:x(0,0,0),tip:x(0,0,0),idle:x(0,0,0),pt:x(0,0,0)})),hip:x(0,0,0),chest:x(0,0,0),pMats:[0,1].map(()=>stickMaterial(0xe22b30,{fog:!1})),pgMats:[0,1].map(()=>{const m=xt(0xe22b30,{transparent:!0,opacity:.5,blending:THREE.AdditiveBlending,depthWrite:!1,fog:!1});m.onBeforeCompile=stickGlow;return m}),uoRigs:[0,1].map(()=>_mkUoRig()),peacocks:[null,_mkPeacockRig()],uoRings:[0,1].map(()=>Z(rt.uoRing,softGlowMat(0xff781c,{map:_uoTex.ring,transparent:!0,opacity:.28,blending:THREE.AdditiveBlending,depthWrite:!1,side:THREE.DoubleSide,fog:!1}))),aim:x(0,at+1.34,-2.7)};a.pMat=a.pMats[1];a.pgMat=a.pgMats[1];a.pens=[0,1].map(i=>Z(rt.pen,a.pMats[i]));a.penGlows=[0,1].map(i=>Z(rt.penGlow,a.pgMats[i]));a.pen=a.pens[1];a.fanMat=xt(16777215,{transparent:!0,opacity:.2,blending:THREE.AdditiveBlending,depthWrite:!1,side:THREE.DoubleSide,fog:!1});a.fanMesh=Z(rt.fanArc,a.fanMat);a.uoSpark=(function(){const g=new THREE.Group(),m1=new THREE.SpriteMaterial({map:_uoTex.glow,color:0xffdd88,transparent:!0,opacity:0,blending:THREE.AdditiveBlending,depthWrite:!1,fog:!1}),m2=new THREE.SpriteMaterial({map:_uoTex.streak,color:0xffc060,transparent:!0,opacity:0,blending:THREE.AdditiveBlending,depthWrite:!1,fog:!1}),s1=new THREE.Sprite(m1),s2=new THREE.Sprite(m2);g.add(s1,s2);g.visible=!1;g.userData={s1,s2,m1,m2};P.add(g);return g})();a.uoTrails=[0,1].map(()=>Array.from({length:_tN*2},(_,k)=>{const f=k/_tN/2,m=new THREE.Sprite(new THREE.SpriteMaterial({map:_uoTex.trail,color:f<.25?0xffffff:f<.5?0xffd9b0:0xffa070,transparent:!0,opacity:0,blending:THREE.AdditiveBlending,depthWrite:!1,fog:!1}));P.add(m);m.userData.size=.345-.15*f;return m}));a.uoHist=[0,1].map(()=>Array.from({length:_tN+1},()=>({t:x(0,0,0),on:!1})));const _utFlat=[...a.uoTrails[0],...a.uoTrails[1]];const _urGs=a.uoRigs.map(r=>r.g),_pkGs=[a.peacocks[1].g];return [...a.pens,...a.penGlows,..._urGs,..._pkGs,...a.uoRings,..._utFlat,a.fanMesh,a.uoSpark].forEach(i=>i.visible=!1),a.meshes=[a.torso,a.headM,a.hairM,...a.pens,...a.penGlows,..._urGs,..._pkGs,...a.uoRings,..._utFlat,a.fanMesh,a.uoSpark],a.limbs.forEach(i=>a.meshes.push(i.thigh,i.shin,i.foot,i.upper,i.fore,i.hand,i.gripG,i.finger)),a}function Yn(t){if(t.surfKey){const sg=surfGroups.get(t.surfKey);sg?.parent?.remove(sg);surfGroups.delete(t.surfKey)}t.circleRoot?.parent?.remove(t.circleRoot);t.meshes.forEach(e=>(e.parent||P).remove(e)),t.shirt.dispose(),t.pMats.forEach(m=>m.dispose()),t.pgMats.forEach(m=>m.dispose()),t.fanMat.dispose(),t.uoSpark&&t.uoSpark.userData&&(t.uoSpark.userData.m1.dispose(),t.uoSpark.userData.m2.dispose()),t.uoRigs&&t.uoRigs.forEach(r=>{r.ampMat.dispose();r.tubeMat.dispose();r.glowMat.dispose();r.haloMat.dispose();r.bloomMat.dispose();r.streakMat.dispose()}),t.peacocks&&t.peacocks.forEach(p=>{if(!p)return;p.tubeMat.dispose();p.beadMat.dispose();p.haloMat.dispose();p.fanMat.dispose();p.coreMat.dispose();p.glareMat&&p.glareMat.dispose();p.streakMat&&p.streakMat.dispose()}),[...t.uoRings,...(t.uoTrails?t.uoTrails[0]:[]),...(t.uoTrails?t.uoTrails[1]:[])].forEach(e=>e.material.dispose())}const ie=Gn();window.__makeRig=Gn;window.__scene=P;window.__playerRig=ie;
+function Gn(opts){const _tN=opts&&opts.lite?4:8,t=I(16052735),e=Z(rt.torso,t);e.userData.sx=1.3,e.userData.sz=.85;const a={shirt:t,torso:e,headM:Z(rt.head,Le),hairM:Z(rt.hair,ei),limbs:[-1,1].map(i=>({s:i,thigh:Z(rt.thigh,Un),shin:Z(rt.shin,Un),foot:Z(rt.foot,ti),upper:Z(rt.upper,t),fore:Z(rt.fore,Le),hand:Z(rt.hand,Le),gripG:_mkGripHand(i),finger:Z(rt.finger,Le),H:x(0,0,0),F:x(0,0,0),K:x(0,0,0),S:x(0,0,0),T:x(0,0,0),E:x(0,0,0),W:x(0,0,0),tip:x(0,0,0),idle:x(0,0,0),pt:x(0,0,0)})),hip:x(0,0,0),chest:x(0,0,0),pMats:[0,1].map(()=>heldStickMaterial(0xe22b30,{fog:!1})),pgMats:[0,1].map(()=>stickGlowMaterial(0xe22b30)),uoRigs:[0,1].map(()=>_mkUoRig()),peacocks:[null,_mkPeacockRig()],uoRings:[0,1].map(()=>Z(rt.uoRing,softGlowMat(0xff781c,{map:_uoTex.ring,transparent:!0,opacity:.28,blending:THREE.AdditiveBlending,depthWrite:!1,side:THREE.DoubleSide,fog:!1}))),aim:x(0,at+1.34,-2.7)};a.pMat=a.pMats[1];a.pgMat=a.pgMats[1];a.pens=[0,1].map(i=>Z(rt.pen,a.pMats[i]));a.penGlows=[0,1].map(i=>Z(rt.penGlow,a.pgMats[i]));a.pen=a.pens[1];a.fanMat=xt(16777215,{transparent:!0,opacity:.2,blending:THREE.AdditiveBlending,depthWrite:!1,side:THREE.DoubleSide,fog:!1});a.fanMesh=Z(rt.fanArc,a.fanMat);a.uoSpark=(function(){const g=new THREE.Group(),m1=new THREE.SpriteMaterial({map:_uoTex.glow,color:0xffdd88,transparent:!0,opacity:0,blending:THREE.AdditiveBlending,depthWrite:!1,fog:!1}),m2=new THREE.SpriteMaterial({map:_uoTex.streak,color:0xffc060,transparent:!0,opacity:0,blending:THREE.AdditiveBlending,depthWrite:!1,fog:!1}),s1=new THREE.Sprite(m1),s2=new THREE.Sprite(m2);g.add(s1,s2);g.visible=!1;g.userData={s1,s2,m1,m2};P.add(g);return g})();a.uoTrails=[0,1].map(()=>Array.from({length:_tN*2},(_,k)=>{const f=k/_tN/2,m=new THREE.Sprite(new THREE.SpriteMaterial({map:_uoTex.trail,color:f<.25?0xffffff:f<.5?0xffd9b0:0xffa070,transparent:!0,opacity:0,blending:THREE.AdditiveBlending,depthWrite:!1,fog:!1}));P.add(m);m.userData.size=.345-.15*f;return m}));a.uoHist=[0,1].map(()=>Array.from({length:_tN+1},()=>({t:x(0,0,0),on:!1})));const _utFlat=[...a.uoTrails[0],...a.uoTrails[1]];const _urGs=a.uoRigs.map(r=>r.g),_pkGs=[a.peacocks[1].g];return [...a.pens,...a.penGlows,..._urGs,..._pkGs,...a.uoRings,..._utFlat,a.fanMesh,a.uoSpark].forEach(i=>i.visible=!1),a.meshes=[a.torso,a.headM,a.hairM,...a.pens,...a.penGlows,..._urGs,..._pkGs,...a.uoRings,..._utFlat,a.fanMesh,a.uoSpark],a.limbs.forEach(i=>a.meshes.push(i.thigh,i.shin,i.foot,i.upper,i.fore,i.hand,i.gripG,i.finger)),a}function Yn(t){if(t.surfKey){const sg=surfGroups.get(t.surfKey);sg?.parent?.remove(sg);surfGroups.delete(t.surfKey)}t.circleRoot?.parent?.remove(t.circleRoot);t.meshes.forEach(e=>(e.parent||P).remove(e)),t.shirt.dispose(),t.pMats.forEach(m=>m.dispose()),t.pgMats.forEach(m=>m.dispose()),t.fanMat.dispose(),t.uoSpark&&t.uoSpark.userData&&(t.uoSpark.userData.m1.dispose(),t.uoSpark.userData.m2.dispose()),t.uoRigs&&t.uoRigs.forEach(r=>{r.ampMat.dispose();r.tubeMat.dispose();r.glowMat.dispose();r.haloMat.dispose();r.bloomMat.dispose();r.streakMat.dispose()}),t.peacocks&&t.peacocks.forEach(p=>{if(!p)return;p.tubeMat.dispose();p.beadMat.dispose();p.haloMat.dispose();p.fanMat.dispose();p.coreMat.dispose();p.glareMat&&p.glareMat.dispose();p.streakMat&&p.streakMat.dispose()}),[...t.uoRings,...(t.uoTrails?t.uoTrails[0]:[]),...(t.uoTrails?t.uoTrails[1]:[])].forEach(e=>e.material.dispose())}const ie=Gn();window.__makeRig=Gn;window.__scene=P;window.__playerRig=ie;
 // Resolve the light after the pose has placed both hands, including the circle root transform.
 // Keep the original light budget roughly unchanged by splitting its output
 // between the two visible rods, rather than lighting an empty space above them.
