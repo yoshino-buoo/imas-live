@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unicodedata import category
 
-from .media import LIVE_ROOM_ID, YOUTUBE_ID, now_ms
+from .media import HUYA_ROOM_ID, LIVE_ROOM_ID, YOUTUBE_ID, now_ms
 
 
 PAGE_SIZE = 100
@@ -18,6 +18,8 @@ _LIVE_ORIGINS = {
     "bilibili": "https://live.bilibili.com",
     "douyu": "https://www.douyu.com",
     "youtube": "https://www.youtube.com/live",
+    "qie": "https://www.qie.tv",
+    "huya": "https://www.huya.com",
 }
 
 
@@ -91,7 +93,9 @@ class ChatStore:
                 existing_events_sql = connection.execute(
                     "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'fixed_room_live_events'"
                 ).fetchone()
-                if existing_events_sql is not None and "'youtube'" not in existing_events_sql[0]:
+                if existing_events_sql is not None and any(
+                    token not in existing_events_sql[0] for token in ("'youtube'", "'qie'", "'huya'")
+                ):
                     connection.execute("DROP INDEX IF EXISTS fixed_room_live_event_room_id")
                     connection.execute("ALTER TABLE fixed_room_live_events RENAME TO fixed_room_live_events_legacy")
                     ChatStore._create_live_events_table(connection)
@@ -235,17 +239,22 @@ class ChatStore:
                 id INTEGER PRIMARY KEY,
                 room_key TEXT NOT NULL REFERENCES chat_rooms (room_key),
                 action TEXT NOT NULL CHECK (action IN ('set', 'stop', 'replace', 'close')),
-                provider TEXT NOT NULL CHECK (provider IN ('bilibili', 'douyu', 'youtube')),
+                provider TEXT NOT NULL CHECK (provider IN ('bilibili', 'douyu', 'youtube', 'qie', 'huya')),
                 source_room_id TEXT NOT NULL,
                 source_url TEXT NOT NULL,
                 actor TEXT,
                 at INTEGER NOT NULL,
                 CHECK (
                     (
-                        provider IN ('bilibili', 'douyu')
+                        provider IN ('bilibili', 'douyu', 'qie')
                         AND source_room_id GLOB '[1-9]*'
                         AND source_room_id NOT GLOB '*[^0-9]*'
                         AND length(source_room_id) <= 12
+                    )
+                    OR (
+                        provider = 'huya'
+                        AND length(source_room_id) BETWEEN 1 AND 40
+                        AND source_room_id NOT GLOB '*[^-0-9A-Za-z_]*'
                     )
                     OR (
                         provider = 'youtube'
@@ -302,7 +311,7 @@ class ChatStore:
     ) -> None:
         """Commit a live selection or clear any live source for an active fixed generation."""
         if action == "set":
-            valid_id = YOUTUBE_ID if provider == "youtube" else LIVE_ROOM_ID
+            valid_id = YOUTUBE_ID if provider == "youtube" else HUYA_ROOM_ID if provider == "huya" else LIVE_ROOM_ID
             if (
                 not isinstance(provider, str) or provider not in _LIVE_ORIGINS
                 or not isinstance(source_room_id, str) or valid_id.fullmatch(source_room_id) is None

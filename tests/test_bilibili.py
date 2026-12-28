@@ -305,6 +305,44 @@ class BilibiliVodResolverTests(unittest.IsolatedAsyncioTestCase):
         async with self.client.get("/bilibili/vod/BV1B7411m7LV/2/source?room=room01") as response:
             self.assertEqual(response.status, 502)
 
+    async def test_source_rewrites_overseas_cdn_when_configured(self):
+        deadline = int(time.time()) + 600
+        cases = (
+            (
+                f"https://upos-hz-mirrorakam.akamaized.net/upgcxcode/1/2/3.mp4?token=a%2Bb&deadline={deadline}",
+                {"MYGO_BILIBILI_CDN_HOST": "upos-sz-mirrorcos.bilivideo.com"},
+                f"https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/1/2/3.mp4?token=a%2Bb&deadline={deadline}",
+            ),
+            (
+                f"https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/1/2/3.mp4?token=a%2Bb&deadline={deadline}",
+                {"MYGO_BILIBILI_CDN_HOST": "upos-sz-mirrorcos.bilivideo.com"},
+                f"https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/1/2/3.mp4?token=a%2Bb&deadline={deadline}",
+            ),
+            (
+                f"https://upos-hz-mirrorakam.akamaized.net/upgcxcode/1/2/3.mp4?token=a%2Bb&deadline={deadline}",
+                {},
+                f"https://upos-hz-mirrorakam.akamaized.net/upgcxcode/1/2/3.mp4?token=a%2Bb&deadline={deadline}",
+            ),
+            (
+                f"https://node.bilivideo.com/upgcxcode/1/2/3.mp4?token=a%2Bb&deadline={deadline}",
+                {"MYGO_BILIBILI_CDN_HOST": "upos-sz-mirrorcos.bilivideo.com"},
+                f"https://node.bilivideo.com/upgcxcode/1/2/3.mp4?token=a%2Bb&deadline={deadline}",
+            ),
+        )
+        for index, (source_url, env, want) in enumerate(cases, start=1):
+            with self.subTest(source_url=source_url, env=env):
+                self.playback = {"code": 0, "data": {"format": "mp4", "durl": [{"url": source_url}]}}
+                self.room_video["p"] = index
+                if index > len(self.metadata["data"]):
+                    self.metadata["data"].append({"page": index, "duration": 62, "cid": 200 + index})
+                with patch.dict("os.environ", env, clear=False):
+                    if "MYGO_BILIBILI_CDN_HOST" not in env:
+                        import os
+                        os.environ.pop("MYGO_BILIBILI_CDN_HOST", None)
+                    async with self.client.get(f"/bilibili/vod/BV1B7411m7LV/{index}/solo?q=720") as response:
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual((await response.json())["src"], want)
+
     async def test_unknown_part_and_video_return_not_found(self):
         async with self.client.get("/bilibili/vod/BV1B7411m7LV/3") as response:
             self.assertEqual(response.status, 404)

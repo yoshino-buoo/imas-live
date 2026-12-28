@@ -2000,7 +2000,7 @@ window.__inRoom=()=>!!T;
 window.__toast=(message,label,action)=>tt(message,label,action);
 window.__myPid=u.myPid;
 window.__roomJoinAt=()=>u.joinedAt;
-const localRelayCapabilities=["chat_ack","action_batch","roster_delta","voice_v1","room_media","douyu_live","youtube_media","circle_v1","circle_v2","circle_wall_consent"];
+const localRelayCapabilities=["chat_ack","action_batch","roster_delta","voice_v1","room_media","douyu_live","youtube_media","qie_live","huya_live","circle_v1","circle_v2","circle_wall_consent"];
 window.__emitActTh=(key,ms,k,data)=>{
   if(!T||!Be()||!u.joined||u.order.length<=1)return;
   const now=performance.now(),rem=ms-(now-(_thLast[key]||0));

@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import logging
 import os
 import ssl
 import sqlite3
@@ -25,7 +26,7 @@ from .shows import register_shows
 
 SITE_ROOT = Path(__file__).resolve().parents[1]
 # In a working copy files change without a new version in their address.
-WORKING_COPY = (SITE_ROOT / ".git").exists()
+WORKING_COPY = (SITE_ROOT / ".git").exists() and os.environ.get("MYGO_IMMUTABLE_ASSETS") != "1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,7 +85,7 @@ async def room_link(request):
 
 async def robots(request):
     return web.Response(text="User-agent: *\nDisallow: /admin/\nDisallow: /bilibili/\nDisallow: /douyu/\n"
-                             "Disallow: /realtime\nDisallow: /rooms\nDisallow: /r/\n")
+                             "Disallow: /qie/\nDisallow: /huya/\nDisallow: /realtime\nDisallow: /rooms\nDisallow: /r/\n")
 
 
 async def response_headers(request, response):
@@ -93,10 +94,16 @@ async def response_headers(request, response):
     # Other sites may not frame the page and borrow its microphone or admin session.
     response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
     if request.path.startswith("/assets/") and response.status in (200, 206, 304):
-        # The page names a file's version in its address, so that copy never changes.
-        response.headers.setdefault("Cache-Control", (
-            "public, max-age=31536000, immutable" if request.query.get("v") and not WORKING_COPY else "no-cache"
-        ))
+        if request.path.startswith("/assets/local-models/") and request.path != "/assets/local-models/index.json":
+            response.headers.setdefault(
+                "Cache-Control",
+                "public, max-age=86400, stale-while-revalidate=604800" if not WORKING_COPY else "no-cache",
+            )
+        else:
+            # The page names a file's version in its address, so that copy never changes.
+            response.headers.setdefault("Cache-Control", (
+                "public, max-age=31536000, immutable" if request.query.get("v") and not WORKING_COPY else "no-cache"
+            ))
 
 
 def create_app(
@@ -285,6 +292,10 @@ def create_app(
 
 
 def main():
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
     parser = argparse.ArgumentParser(description="Serve THE IDOLM@STER Live Practice and its rooms")
     parser.add_argument("--host", default=os.environ.get("MYGO_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=os.environ.get("MYGO_PORT", "8080"))

@@ -20,6 +20,12 @@
     "重新连接直播": "配信に再接続",
     "在斗鱼打开": "DouYu で開く",
     "在斗鱼打开直播": "DouYu で配信を開く",
+    "在企鹅体育打开": "企鵝体育で開く",
+    "在企鹅体育打开直播": "企鵝体育で配信を開く",
+    "企鹅体育 ↗": "企鵝体育 ↗",
+    "在虎牙打开": "Huya で開く",
+    "在虎牙打开直播": "Huya で配信を開く",
+    "虎牙 ↗": "Huya ↗",
     "在 YouTube 打开": "YouTube で開く",
     "YouTube ↗": "YouTube ↗",
     "直播间暂未开播": "配信はまだ始まっていません",
@@ -28,15 +34,22 @@
     "已将 YouTube 视频加载到舞台背景板，点击画面播放即可！": "YouTube の動画を背景スクリーンに読み込みました！再生ボタンを押してください",
     "时长不可用": "長さ不明",
     "斗鱼直播": "DouYu の配信",
+    "企鹅体育直播": "企鵝体育の配信",
+    "虎牙直播": "Huya の配信",
     "YouTube 直播": "YouTube の配信",
     "YouTube 视频": "YouTube の動画",
     "B 站直播": "bilibili の配信",
     "B 站视频": "bilibili の動画",
     "请输入 B 站视频、直播或斗鱼直播链接": "bilibili の動画・配信または DouYu の配信 URL を入力してください",
     "请输入 B 站、YouTube 视频/直播或斗鱼直播链接": "bilibili・YouTube の動画・配信または DouYu の配信 URL を入力してください",
+    "B 站、YouTube、企鹅体育、虎牙或斗鱼链接": "bilibili・YouTube・企鵝体育・Huya・DouYu の URL",
+    "请输入 B 站、YouTube、企鹅体育、虎牙或斗鱼链接": "bilibili・YouTube・企鵝体育・Huya・DouYu の URL を入力してください",
     "当前联机服务器还不支持斗鱼直播": "接続中のサーバーは DouYu の配信に対応していません",
+    "当前联机服务器还不支持企鹅体育直播": "接続中のサーバーは企鵝体育の配信に対応していません",
+    "当前联机服务器还不支持虎牙直播": "接続中のサーバーは Huya の配信に対応していません",
     "当前联机服务器还不支持 YouTube": "接続中のサーバーは YouTube に対応していません",
-    "未找到斗鱼房间，请试试带房间号的链接": "DouYu の配信が見つかりません。ルーム番号を含む URL をお試しください"
+    "未找到斗鱼房间，请试试带房间号的链接": "DouYu の配信が見つかりません。ルーム番号を含む URL をお試しください",
+    "未找到企鹅体育房间，请试试带房间号的链接": "企鵝体育の配信が見つかりません。ルーム番号を含む URL をお試しください"
   });
   const vidBtn = $("vidBtn"), panel = $("vidPanel"),
         inp = $("biliIn"), hideChk = $("hideBand"),
@@ -59,6 +72,10 @@
   const liveOrigin = "https://www.bilibili.com";
   const douyuOrigin = "https://www.douyu.com";
   const douyuHosts = new Set(["www.douyu.com", "m.douyu.com", "douyu.com"]);
+  const qieOrigin = "https://www.qie.tv";
+  const qieHosts = new Set(["www.qie.tv", "m.qie.tv", "qie.tv", "live.qq.com", "m.live.qq.com", "www.live.qq.com"]);
+  const huyaOrigin = "https://www.huya.com";
+  const huyaHosts = new Set(["www.huya.com", "m.huya.com", "huya.com", "liveshare.huya.com"]);
   const youtubeEmbedOrigin = "https://www.youtube.com";
   const youtubeMessageOrigins = new Set(["https://www.youtube.com", "https://www.youtube-nocookie.com"]);
   const youtubeHosts = new Set([
@@ -93,6 +110,7 @@
   let nativeStage = null;
   let nativePending = null;
   let nativePendingTimer = 0;
+  let nativeLastAutoSyncAt = 0;
   let preparingNativeRooms = 0;
   const preparedRooms = new Map();
   const nativeSources = new Map();
@@ -159,7 +177,7 @@
   async function fetchMediaTitle(media) {
     if (media.provider === "youtube") return youtubeTitle;
     if (!/^https?:$/.test(location.protocol)) return "";
-    const provider = media.provider === "douyu" ? "douyu" : "bilibili";
+    const provider = ["douyu", "qie", "huya"].includes(media.provider) ? media.provider : "bilibili";
     const path = media.type === "live"
       ? "/" + provider + "/title/live/" + encodeURIComponent(media.room_id)
       : "/bilibili/title/vod/" + encodeURIComponent(media.bv) + "?p=" + media.p;
@@ -261,6 +279,17 @@
       const alias=url.pathname.match(/^\/([A-Za-z][A-Za-z0-9_-]{0,39})\/?$/)?.[1];
       return alias?{type:"live",provider:"douyu",publicId:alias}:null;
     }
+    if(qieHosts.has(url.hostname)){
+      const direct=url.pathname.match(/^\/(?:room\/)?([1-9]\d{0,11})\/?$/)?.[1];
+      if(direct)return {type:"live",provider:"qie",room_id:direct};
+      const alias=url.pathname.match(/^\/([A-Za-z][A-Za-z0-9_-]{0,39})\/?$/)?.[1];
+      return alias?{type:"live",provider:"qie",publicId:alias}:null;
+    }
+    if(huyaHosts.has(url.hostname)){
+      const id=url.pathname.match(/^\/(?:iframe\/)?([A-Za-z0-9_-]{1,40})\/?$/)?.[1];
+      if(!id||["g","l","v","cache.php","index.html"].includes(id.toLowerCase()))return null;
+      return {type:"live",provider:"huya",room_id:id};
+    }
     if (url.hostname === "live.bilibili.com") {
       const id = url.pathname.match(/^\/(?:blanc\/)?([1-9]\d{0,11})\/?$/)?.[1];
       return id ? {type:"live",publicId:id} : null;
@@ -284,7 +313,7 @@
     if (location.protocol !== "file:") {
       const timeout = setTimeout(() => controller.abort(), 5000);
       try {
-        const path=provider==="douyu"?"/douyu/live/":"/bilibili/live/";
+        const path=provider==="douyu"?"/douyu/live/":provider==="qie"?"/qie/live/":"/bilibili/live/";
         const response = await fetch(path + encodeURIComponent(publicId), {signal:controller.signal});
         if (response.ok) {
           const {room_id} = await response.json();
@@ -292,7 +321,7 @@
         }
       } catch {} finally { clearTimeout(timeout); }
     }
-    if(provider==="douyu")return null;
+    if(provider==="douyu"||provider==="qie")return null;
     return eventLiveRooms[publicId] ?? publicId;
   }
 
@@ -308,7 +337,7 @@
         : "https://www.youtube.com/watch?v=" + media.id;
     }
     if (media.type==="live") {
-      const origin=media.provider==="douyu"?douyuOrigin:"https://live.bilibili.com";
+      const origin=media.provider==="douyu"?douyuOrigin:media.provider==="qie"?qieOrigin:media.provider==="huya"?huyaOrigin:"https://live.bilibili.com";
       return origin+"/"+media.room_id;
     }
     return "https://www.bilibili.com/video/"+media.bv+(media.p>1?"?p="+media.p:"");
@@ -329,7 +358,7 @@
     vidBtn.textContent = openingPlayer ? T("正在打开视频") :
       active ? (mode === "capture" ? T("共有中") : T("動画再生中")) : T("背景動画");
     vidBtn.classList.toggle("playing", active);
-    inp.placeholder=T("B 站、YouTube 视频/直播或斗鱼直播链接");
+    inp.placeholder=T("B 站、YouTube、企鹅体育、虎牙或斗鱼链接");
     inp.setAttribute("aria-label", inp.placeholder);
     inp.disabled=!canSet;
     timeRow.hidden=!state.joined||!canSet||live;
@@ -344,6 +373,9 @@
     captureControls.hidden=state.joined;
     syncSeekSource(state);
     const douyu=currentMedia?.provider==="douyu";
+    const qie=currentMedia?.provider==="qie";
+    const huya=currentMedia?.provider==="huya";
+    const cnEmbed=douyu||qie||huya;
     const youtube=currentMedia?.provider==="youtube";
     const effectiveLive=currentMedia?.type==="live"||(youtube&&youtubeIsLive);
     const needsSound=lacksSound();
@@ -358,22 +390,24 @@
       effectiveLive ? T("重新连接直播") : T("刷新并回到当前进度");
     external.hidden=!currentMedia;
     if(currentMedia)external.href=sourceUrl(currentMedia);
-    external.textContent=T(douyu?"在斗鱼打开":youtube?"在 YouTube 打开":"在 B 站打开");
-    const showGuestWatch=!canSet&&(douyu||(youtube&&liveNotice==="embed_blocked"));
+    external.textContent=T(douyu?"在斗鱼打开":qie?"在企鹅体育打开":huya?"在虎牙打开":youtube?"在 YouTube 打开":"在 B 站打开");
+    const showGuestWatch=!canSet&&(cnEmbed||(youtube&&liveNotice==="embed_blocked"));
     douyuWatch.hidden=!showGuestWatch;
     if(douyuWatch.hidden)douyuWatch.removeAttribute("href");
     else douyuWatch.href=sourceUrl(currentMedia);
-    douyuWatch.textContent=T(douyu?"斗鱼 ↗":"YouTube ↗");
-    douyuWatch.setAttribute("aria-label",T(douyu?"在斗鱼打开直播":"在 YouTube 打开"));
+    douyuWatch.textContent=T(douyu?"斗鱼 ↗":qie?"企鹅体育 ↗":huya?"虎牙 ↗":"YouTube ↗");
+    douyuWatch.setAttribute("aria-label",T(douyu?"在斗鱼打开直播":qie?"在企鹅体育打开直播":huya?"在虎牙打开直播":"在 YouTube 打开"));
     if(currentFrame){
       currentFrame.title=T(
         douyu ? "斗鱼直播" :
+        qie ? "企鹅体育直播" :
+        huya ? "虎牙直播" :
         youtube ? (effectiveLive ? "YouTube 直播" : "YouTube 视频") :
         currentMedia?.type==="live" ? "B 站直播" : "B 站视频"
       );
     }
     if(currentFrame?.dataset.roomVideo){
-      const canActivateFrame=(canSet&&douyu)||tapForSound&&(currentMedia?.type==="live"||youtube);
+      const canActivateFrame=(canSet&&cnEmbed)||tapForSound&&(currentMedia?.type==="live"||youtube);
       currentFrame.style.pointerEvents=canActivateFrame?"auto":"none";
     }
     liveStatus.hidden=liveNotice!=="offline"&&liveNotice!=="embed_blocked";
@@ -808,6 +842,22 @@
       else fallbackNativeVideo(holder);
     };
     holder.video.addEventListener("error",onError);
+    if(!holder.solo){
+      holder.video.addEventListener("playing",()=>{
+        const activeMedia=nativeMedia(holder);
+        if(!activeMedia||activeMedia.paused||!room.state.joined||holder.video.seeking)return;
+        const duration=holder.video.duration>0&&Number.isFinite(holder.video.duration)?holder.video.duration:holder.source.duration;
+        const target=Math.min(duration,roomPosition(activeMedia));
+        const now=Date.now();
+        if(target>=duration){
+          if(!holder.video.paused)holder.video.pause();
+          if(!holder.video.ended)holder.video.currentTime=duration;
+        }else if(Math.abs(holder.video.currentTime-target)>0.8&&now-nativeLastAutoSyncAt>3000){
+          nativeLastAutoSyncAt=now;
+          holder.video.currentTime=target;
+        }
+      });
+    }
     for(const event of ["ended","playing","resize"])holder.video.addEventListener(event,updUI);
     scrEl.replaceChildren(holder.video);
     active=true;
@@ -996,6 +1046,25 @@
   setInterval(()=>{
     if(panel.classList.contains("open"))updateSeekProgress();
   },500);
+  setInterval(()=>{
+    const holder=nativeStage;
+    if(!holder||holder.solo||!room.state.joined||!room.state.video)return;
+    const activeMedia=nativeMedia(holder);
+    const video=holder.video;
+    if(!activeMedia||activeMedia.paused||video.paused||video.seeking||video.readyState<2)return;
+    const duration=video.duration>0&&Number.isFinite(video.duration)?video.duration:holder.source.duration;
+    const target=Math.min(duration,roomPosition(activeMedia));
+    if(target>=duration){
+      video.pause();
+      if(!video.ended)video.currentTime=duration;
+      return;
+    }
+    const now=Date.now();
+    if(Math.abs(video.currentTime-target)>2.0&&now-nativeLastAutoSyncAt>5000){
+      nativeLastAutoSyncAt=now;
+      video.currentTime=target;
+    }
+  },3000);
 
   function loadVideo(media, shared) {
     soloRequest++;
@@ -1027,6 +1096,9 @@
     resetYoutubeState();
     if(youtube&&live)youtubeIsLive=true;
     const douyu=live&&media.provider==="douyu";
+    const qie=live&&media.provider==="qie";
+    const huya=live&&media.provider==="huya";
+    const cnEmbed=douyu||qie||huya;
     const sharedVod=shared&&!live;
     const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||
       (/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
@@ -1034,11 +1106,16 @@
     const android=/Android/.test(navigator.userAgent);
     const mobileVod=legacyMobileVod||(sharedVod&&!youtube&&android);
     const mobileDouyu=douyu&&(appleMobile||android);
+    const mobileQie=qie&&(appleMobile||android);
     let player="https://player.bilibili.com/player.html";
     if(youtube){
       player=youtubeEmbedOrigin+"/embed/"+ytId;
     }else if(douyu){
       player=mobileDouyu?"https://m.douyu.com/"+media.room_id:sourceUrl(media)+"#js-player-video-first";
+    }else if(qie){
+      player=mobileQie?"https://m.qie.tv/"+media.room_id:"https://www.qie.tv/"+media.room_id;
+    }else if(huya){
+      player="https://liveshare.huya.com/iframe/"+encodeURIComponent(media.room_id);
     }else if(live)player=liveOrigin+"/blackboard/live/live-activity-player.html";
     // Bilibili's redirected player can leave the screen blank in iOS WebKit.
     else if(legacyMobileVod)player=liveOrigin+"/blackboard/html5mobileplayer.html";
@@ -1060,7 +1137,7 @@
       if(!live&&startSec>0)params.start=startSec;
       if(/^https?:$/.test(location.protocol))params.origin=location.origin;
       src.search=new URLSearchParams(params);
-    }else if(!douyu){
+    }else if(!cnEmbed){
       const params=live ? {cid:media.room_id,enableCtrlUI:shared?0:1,enableAutoPlayTips:1,danmaku:0,entrance:0,recommend:0} :
         {isOutside:"true",bvid:media.bv,p:media.p,t:Math.floor(shared?roomPosition(media):media.sec),high_quality:1,
          danmaku:0,autoplay:media.paused?0:mobileVod?"true":shared?1:0,muted:0};
@@ -1076,6 +1153,12 @@
     }else if(douyu){
       ifr.dataset.provider="douyu";
       ifr.classList.toggle("douyu-compact",!mobileDouyu);
+      ifr.setAttribute("sandbox","allow-scripts allow-same-origin");
+    }else if(qie){
+      ifr.dataset.provider="qie";
+      ifr.setAttribute("sandbox","allow-scripts allow-same-origin");
+    }else if(huya){
+      ifr.dataset.provider="huya";
       ifr.setAttribute("sandbox","allow-scripts allow-same-origin");
     }
     ifr.setAttribute("scrolling", "no");
@@ -1100,7 +1183,7 @@
       });
     }
     if(ejectVideoMuted&&!youtube){
-      if(live&&!douyu)ifr.addEventListener("load",()=>setBilibiliLiveVolume(ifr,12),{once:true});
+      if(live&&!cnEmbed)ifr.addEventListener("load",()=>setBilibiliLiveVolume(ifr,12),{once:true});
       else if(shared&&!live){
         ejectedFallbackFrame=ifr;
         ifr.src="about:blank";
@@ -1238,12 +1321,20 @@
     if((state.joined&&!state.canControl)||liveLookup)return;
     let media=parseVideoSource(inp.value);
     if(!media){
-      showToast("请输入 B 站、YouTube 视频/直播或斗鱼直播链接");
+      showToast("请输入 B 站、YouTube、企鹅体育、虎牙或斗鱼链接");
       inp.focus();
       return;
     }
     if(media.provider==="douyu"&&state.joined&&!state.douyu){
       showToast("当前联机服务器还不支持斗鱼直播");
+      return;
+    }
+    if(media.provider==="qie"&&state.joined&&!state.qie){
+      showToast("当前联机服务器还不支持企鹅体育直播");
+      return;
+    }
+    if(media.provider==="huya"&&state.joined&&!state.huya){
+      showToast("当前联机服务器还不支持虎牙直播");
       return;
     }
     if(media.provider==="youtube"&&state.joined&&!state.youtube){
@@ -1260,7 +1351,7 @@
       liveLookup=null;
       updUI();
       if(!roomId){
-        showToast("未找到斗鱼房间，请试试带房间号的链接");
+        showToast(media.provider==="qie"?"未找到企鹅体育房间，请试试带房间号的链接":"未找到斗鱼房间，请试试带房间号的链接");
         return;
       }
       const {publicId,...resolved}=media;
@@ -1371,10 +1462,9 @@
   }
 
   // The room number of a Bilibili live on the screen, for the tempo detector.
-  window.__biliLiveRoom = () => active && mode === "bili" && currentMedia?.type === "live" &&
-    currentMedia.provider !== "douyu" && currentMedia.provider !== "youtube" ? String(currentMedia.room_id) : "";
-  const roomBiliLive = () => active && mode === "bili" && !!currentFrame?.dataset.roomVideo &&
-    currentMedia?.type === "live" && currentMedia.provider !== "douyu" && currentMedia.provider !== "youtube";
+  const isBiliLive = media => media?.type === "live" && !["douyu", "qie", "huya", "youtube"].includes(media.provider);
+  window.__biliLiveRoom = () => active && mode === "bili" && isBiliLive(currentMedia) ? String(currentMedia.room_id) : "";
+  const roomBiliLive = () => active && mode === "bili" && !!currentFrame?.dataset.roomVideo && isBiliLive(currentMedia);
 
   // Has to run inside a press: the browser decides by that whether sound may start.
   function activateBiliLiveSound() {
@@ -1541,7 +1631,7 @@
       return;
     }
     if(event.origin!==liveOrigin||event.source!==currentFrame?.contentWindow||currentMedia?.type!=="live"||
-       currentMedia.provider==="douyu"||
+       ["douyu","qie","huya"].includes(currentMedia.provider)||
        typeof event.data!=="string"||!event.data.startsWith("playerOperation-"))return;
     let message;
     try{message=JSON.parse(event.data.slice("playerOperation-".length))}catch{return}
@@ -1658,7 +1748,7 @@
           ? ("YouTube Live #" + youtubeIdOf(currentMedia))
           : ("YouTube Video（" + currentMedia.id + "）");
       }
-      const source=currentMedia.provider==="douyu"?"Douyu":"Bilibili";
+      const source=currentMedia.provider==="douyu"?"Douyu":currentMedia.provider==="qie"?"Qie Sports":currentMedia.provider==="huya"?"Huya":"Bilibili";
       return currentMedia.type === "live"
         ? (source + " Live #" + currentMedia.room_id)
         : ("THE IDOLM@STER Special LIVE（" + currentMedia.bv + (currentMedia.p > 1 ? " P" + currentMedia.p : "") + "）");
@@ -1701,7 +1791,7 @@
       return;
     }
     if (currentMedia.type === "live") {
-      if (currentMedia.provider !== "douyu") {
+      if (!["douyu","qie","huya"].includes(currentMedia.provider)) {
         setBilibiliLiveVolume(currentFrame, next ? Math.round(liveVolume * .15) : liveVolume);
       }
     } else if (room.state.joined) {

@@ -17,7 +17,9 @@ from aiohttp import WSCloseCode, WSMsgType, web
 from . import circle_rules as rules
 from .admin import ROOM_CODE, AdminAccess
 from .chat_store import ChatStore
-from .media import DOUYU_CAPABILITY, MEDIA_CAPABILITY, YOUTUBE_CAPABILITY, RoomMedia, now_ms
+from .media import (
+    DOUYU_CAPABILITY, HUYA_CAPABILITY, MEDIA_CAPABILITY, QIE_CAPABILITY, YOUTUBE_CAPABILITY, RoomMedia, now_ms,
+)
 from .circle_rules import (
     CIRCLE_ACK_LIMIT, CIRCLE_AUTH_CAPABILITY, CIRCLE_CAPABILITIES, CIRCLE_CAPABILITY,
     CIRCLE_MAX, CIRCLE_OPS, CIRCLE_REQUEST_MEMORY,
@@ -43,7 +45,8 @@ READ_BURST = 16
 WRITE_BURST = 8
 CAPABILITIES = frozenset(
     {
-        "action_batch", "roster_delta", MEDIA_CAPABILITY, DOUYU_CAPABILITY, YOUTUBE_CAPABILITY, VOICE_CAPABILITY,
+        "action_batch", "roster_delta", MEDIA_CAPABILITY, DOUYU_CAPABILITY, YOUTUBE_CAPABILITY,
+        QIE_CAPABILITY, HUYA_CAPABILITY, VOICE_CAPABILITY,
         CIRCLE_CAPABILITY, CIRCLE_AUTH_CAPABILITY, "circle_wall_consent", "chat_ack",
     }
 )
@@ -90,6 +93,7 @@ class _Peer:
 
     def _enqueue(self, message: bytes | _Action, *, defer: bool) -> None:
         if len(self.outgoing) >= MAX_OUTGOING_FRAMES:
+            LOGGER.warning("peer abort: outgoing queue full (%d)", len(self.outgoing))
             self.abort()
             return
         self.outgoing.append(message)
@@ -461,6 +465,8 @@ class RoomRelay:
             show_video = (
                 (provider != "douyu" or DOUYU_CAPABILITY in peer.capabilities)
                 and (provider != "youtube" or YOUTUBE_CAPABILITY in peer.capabilities)
+                and (provider != "qie" or QIE_CAPABILITY in peer.capabilities)
+                and (provider != "huya" or HUYA_CAPABILITY in peer.capabilities)
             )
             can_control = self._can_control_room(peer, host_id)
             key = (show_video, can_control)
@@ -521,6 +527,8 @@ class RoomRelay:
             and (
                 (media.get("type") == "live" and media.get("provider") == "douyu" and DOUYU_CAPABILITY not in peer.capabilities)
                 or (media.get("provider") == "youtube" and YOUTUBE_CAPABILITY not in peer.capabilities)
+                or (media.get("type") == "live" and media.get("provider") == "qie" and QIE_CAPABILITY not in peer.capabilities)
+                or (media.get("type") == "live" and media.get("provider") == "huya" and HUYA_CAPABILITY not in peer.capabilities)
             )
         ):
             return "invalid_media"
@@ -1086,10 +1094,13 @@ class RoomRelay:
                 await socket.send_frame(_reply(reply_topic, ref, "invalid_join"), WSMsgType.TEXT)
                 return socket
 
+            room_code = topic[len(TOPIC_PREFIX):]
             if len(self._game_sockets) >= MAX_CONNECTIONS:
+                LOGGER.warning("room=%s join_rejected pid=%s reason=server_full", room_code, pid)
                 await socket.send_frame(_reply(topic, ref, "server_full"), WSMsgType.TEXT)
                 return socket
             if self.voice.is_kicked(topic, pid):
+                LOGGER.warning("room=%s join_rejected pid=%s reason=room_kicked", room_code, pid)
                 await socket.send_frame(_reply(topic, ref, "room_kicked"), WSMsgType.TEXT)
                 return socket
 
@@ -1097,14 +1108,17 @@ class RoomRelay:
             persistent = room is not None and room.fixed_name is not None
             empty_ephemeral = not persistent and (room is None or not room.player_count)
             if (room is not None and room.closing) or (payload.get("join_existing") is True and empty_ephemeral):
+                LOGGER.warning("room=%s join_rejected pid=%s reason=room_closed", room_code, pid)
                 await socket.send_frame(_reply(topic, ref, "room_closed"), WSMsgType.TEXT)
                 return socket
             if room is None:
                 room = self._rooms[topic] = _Room()
             if pid in room.peers:
+                LOGGER.warning("room=%s join_rejected pid=%s reason=player_in_use", room_code, pid)
                 await socket.send_frame(_reply(topic, ref, "player_in_use"), WSMsgType.TEXT)
                 return socket
             if len(room.peers) >= self._max_room_players:
+                LOGGER.warning("room=%s join_rejected pid=%s reason=room_full", room_code, pid)
                 await socket.send_frame(_reply(topic, ref, "room_full"), WSMsgType.TEXT)
                 return socket
 
@@ -1125,6 +1139,7 @@ class RoomRelay:
                 admin_session=admin_session,
             )
             room.peers[pid] = peer
+            LOGGER.info("room=%s join pid=%s players=%d fixed=%s", room_code, pid, len(room.peers), persistent)
             voice_ticket = self.voice.register(
                 topic, pid,
                 notify=lambda event, data: peer.send(_encode(topic, event, data)),
@@ -1166,10 +1181,15 @@ class RoomRelay:
                 writer.cancel()
                 try:
                     await self._leave(topic, pid)
+                    remaining = len(self._rooms[topic].peers) if topic in self._rooms else 0
+                    LOGGER.info(
+                        "room=%s leave pid=%s remaining=%d close_code=%s",
+                        room_code, pid, remaining, socket.close_code,
+                    )
                 finally:
                     await asyncio.gather(writer, return_exceptions=True)
-        except (OSError, TimeoutError):
-            pass
+        except (OSError, TimeoutError) as exc:
+            LOGGER.info("ws_disconnect error=%s", type(exc).__name__)
         finally:
             pool.discard(socket)
             if socket.prepared and not socket.closed:

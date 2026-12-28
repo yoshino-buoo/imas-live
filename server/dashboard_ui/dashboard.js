@@ -544,6 +544,8 @@ const liveSourceActions = new Map([
 const liveSourceProviders = new Map([
   ["bilibili", { name: "B 站", base: "https://live.bilibili.com/", prefix: " #", valid: /^[1-9][0-9]{0,11}$/ }],
   ["douyu", { name: "斗鱼", base: "https://www.douyu.com/", prefix: " #", valid: /^[1-9][0-9]{0,11}$/ }],
+  ["qie", { name: "企鹅体育", base: "https://www.qie.tv/", prefix: " #", valid: /^[1-9][0-9]{0,11}$/ }],
+  ["huya", { name: "虎牙", base: "https://www.huya.com/", prefix: " ", valid: /^[A-Za-z0-9_-]{1,40}$/ }],
   ["youtube", { name: "YouTube", base: "https://www.youtube.com/live/", prefix: " ", valid: /^[A-Za-z0-9_-]{11}$/ }],
 ]);
 

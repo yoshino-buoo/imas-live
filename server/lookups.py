@@ -1,5 +1,6 @@
 """Public video lookups, and the limit on how often one visitor may ask."""
 
+import logging
 import time
 from collections import OrderedDict
 from ipaddress import ip_address
@@ -14,9 +15,11 @@ from .bilibili import (
     resolve_bilibili_vod_source,
     resolve_bilibili_vod_title,
 )
+from .cn_live import resolve_huya_title, resolve_qie_room, resolve_qie_title
 from .douyu import resolve_douyu_room, resolve_douyu_title
 
 
+LOGGER = logging.getLogger(__name__)
 LOOKUPS_PER_MINUTE = 60
 MAX_LOOKUP_CLIENTS = 4096
 
@@ -39,6 +42,9 @@ LOOKUP_ROUTES = (
     ("/bilibili/title/live/{id}", resolve_bilibili_live_title),
     ("/douyu/live/{alias}", resolve_douyu_room),
     ("/douyu/title/live/{id}", resolve_douyu_title),
+    ("/qie/live/{alias}", resolve_qie_room),
+    ("/qie/title/live/{id}", resolve_qie_title),
+    ("/huya/title/live/{id}", resolve_huya_title),
 )
 
 
@@ -77,8 +83,27 @@ def lookup_middleware():
 
     @web.middleware
     async def middleware(request, handler):
-        if request.path.startswith(("/bilibili/", "/douyu/")):
-            limit.check(client_address(request))
+        if request.path.startswith(("/bilibili/", "/douyu/", "/qie/", "/huya/")):
+            client = client_address(request)
+            try:
+                limit.check(client)
+            except web.HTTPTooManyRequests:
+                LOGGER.warning("lookup rate_limited path=%s client=%s", request.path, client)
+                raise
+            started = time.monotonic()
+            try:
+                response = await handler(request)
+            except web.HTTPException as exc:
+                ms = (time.monotonic() - started) * 1000
+                if exc.status >= 500 or ms >= 1500:
+                    LOGGER.warning("lookup error path=%s status=%d ms=%.0f", request.path, exc.status, ms)
+                elif exc.status >= 400 and exc.status != 403:
+                    LOGGER.info("lookup miss path=%s status=%d ms=%.0f", request.path, exc.status, ms)
+                raise
+            ms = (time.monotonic() - started) * 1000
+            if ms >= 1500:
+                LOGGER.warning("lookup slow path=%s status=%d ms=%.0f", request.path, response.status, ms)
+            return response
         return await handler(request)
 
     return middleware

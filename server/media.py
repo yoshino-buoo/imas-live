@@ -8,8 +8,11 @@ from dataclasses import dataclass
 MEDIA_CAPABILITY = "room_media"
 DOUYU_CAPABILITY = "douyu_live"
 YOUTUBE_CAPABILITY = "youtube_media"
+QIE_CAPABILITY = "qie_live"
+HUYA_CAPABILITY = "huya_live"
 BVID = re.compile(r"BV[A-Za-z0-9]{10}")
 LIVE_ROOM_ID = re.compile(r"[1-9][0-9]{0,11}")
+HUYA_ROOM_ID = re.compile(r"[A-Za-z0-9_-]{1,40}")
 YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 
 
@@ -45,12 +48,12 @@ def _video(media: dict) -> dict:
     if mode == "live":
         room_id = media.get("room_id")
         provider = media.get("provider", "bilibili")
-        if provider not in ("bilibili", "douyu", "youtube"):
+        if provider not in ("bilibili", "douyu", "youtube", "qie", "huya"):
             raise ValueError("unknown live provider")
-        valid_id = YOUTUBE_ID if provider == "youtube" else LIVE_ROOM_ID
+        valid_id = YOUTUBE_ID if provider == "youtube" else HUYA_ROOM_ID if provider == "huya" else LIVE_ROOM_ID
         if not isinstance(room_id, str) or not valid_id.fullmatch(room_id):
             raise ValueError("invalid live room ID")
-        if provider in ("douyu", "youtube"):
+        if provider in ("douyu", "youtube", "qie", "huya"):
             return {"type": "live", "room_id": room_id, "provider": provider}
         return {"type": "live", "room_id": room_id}
 

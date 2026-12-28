@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import re
 import time
 from collections import OrderedDict
@@ -26,6 +27,7 @@ SOURCE_CACHE_SECONDS = 15
 VOD_QUALITIES = {"720": (64, 16), "360": (16,)}
 DEFAULT_VOD_QUALITY = "720"
 VOD_FORMATS = ("mp4", "mp4720")
+MIRROR_HOST = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.bilivideo\.(?:com|cn)")
 REQUEST_HEADERS = {"User-Agent": "LivePractice/1.0", "Accept": "text/html"}
 BILIBILI_SESSION = web.AppKey("bilibili_session", ClientSession)
 
@@ -258,6 +260,16 @@ async def _playback_address(request, cid, code):
         raise web.HTTPBadGateway() from None
     if deadline is not None and deadline <= time.time():
         raise web.HTTPBadGateway()
+    mirror = os.environ.get("MYGO_BILIBILI_CDN_HOST", "").strip().lower()
+    if (
+        mirror
+        and MIRROR_HOST.fullmatch(mirror)
+        and url.path.startswith("/upgcxcode/")
+        and (host == "upos-hz-mirrorakam.akamaized.net" or host.endswith(("ov.bilivideo.com", "ov.bilivideo.cn")))
+    ):
+        prefix = f"https://{host}/"
+        if src.startswith(prefix):
+            src = f"https://{mirror}/{src[len(prefix):]}"
     return src, deadline
 
 
