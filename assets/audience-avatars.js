@@ -769,7 +769,9 @@ window.createAudienceAvatars = function (T, cast, options) {
         local.addScaledVector(handZ,-local.dot(handZ)).normalize();
         dir.addScaledVector(local,bias);
       }
-      dir.normalize().addScaledVector(handZ,along*.79).normalize();
+      // Let the hand follow the forearm a little, or the wrist breaks when the arm goes up. A fitted
+      // hand holds the stick as measured, and much more than this would fan its fingers out.
+      dir.normalize().addScaledVector(handZ,along*(hold?.lean?.3:.79)).normalize();
       handY.crossVectors(handZ,basis.copy(dir).multiplyScalar(-s)).normalize();
       handZ.crossVectors(basis,handY).normalize();
       wrist.setFromRotationMatrix(handFrame.makeBasis(basis,handY,handZ));
@@ -793,12 +795,19 @@ window.createAudienceAvatars = function (T, cast, options) {
     }
     // Imported hands say where a stick crosses their palm. See scripts/fan_grip.py.
     const fitted = rod && hold;
+    // The stick crosses their palm aslant, as in a real fist.
+    if (fitted?.lean) {
+      wrist.multiply(turnQ.setFromUnitVectors(local.set(-s*fitted.lean[0],fitted.lean[1],1).normalize(),front));
+      dir.copy(right).multiplyScalar(-s).applyQuaternion(wrist);
+      handY.copy(up).applyQuaternion(wrist);
+    }
     palm.copy(end).addScaledVector(dir,-size*(fitted?fitted.at[0]:grip?gripOffset:.049));
     if (rail) {
       palm.y+=.048*rail;
       palm.z-=.026*rail;
     }
     if (rod) palm.addScaledVector(handY,(fitted?-fitted.at[1]:.019)*size);
+    if (fitted?.at[2]) palm.addScaledVector(local.copy(rod).normalize(),fitted.at[2]*size);
     // A stick that swings freely starts halfway to the side, between both extremes.
     const frame = armFrame;
     if (rod) {

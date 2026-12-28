@@ -20,19 +20,25 @@ const _readStageMode=()=>{SHALLOW=stageMode==="near"&&!window.SITE_CONFIG?.conce
 _readStageMode();
 const Ln=15,Vi=20,Wi=24,Qt=["#e22b30","#2743d2","#b4e04b","#f39939","#fd99e1","#4aa8ff","#6dffa0","#b48aff","#ff4d4d","#ff9838","#ffffff","#7fe3ff","#b6f23c","#1fd1a5","#8a5cff"],Sn=()=>({v:1,group:"765PRO ALLSTARS",members:[{color:"#f39939",name:__T("高槻やよい")},{color:"#ffe43f",name:__T("双海亜美")},{color:"#ffe43f",name:__T("双海真美")},{color:"#515558",name:__T("菊地真")},{color:"#d3dde9",name:__T("萩原雪歩")},{color:"#2743d2",name:__T("如月千早")},{color:"#e22b30",name:__T("天海春香")},{color:"#b4e04b",name:__T("星井美希")},{color:"#01adb9",name:__T("我那覇響")},{color:"#a6126a",name:__T("四条貴音")},{color:"#fd99e1",name:__T("水瀬伊織")},{color:"#9238be",name:__T("三浦あずさ")},{color:"#01a860",name:__T("秋月律子")}],oshi:6}),Xi=/^#[0-9a-f]{6}$/i,Xa=(r,v)=>typeof r=="string"?[...r.replace(/[\u0000-\u001f\u007f]/g,"")].slice(0,v).join(""):"";function Gt(r){if(!r||typeof r!="object")return null;let v=r.members;if(!Array.isArray(v)&&Array.isArray(r.m)&&(v=r.m.map(E=>Array.isArray(E)?{color:"#"+E[0],name:E[1]}:null)),!Array.isArray(v)||!v.length)return null;const It=v.slice(0,Ln).map((E,M)=>({color:E&&typeof E.color=="string"&&Xi.test(E.color)?E.color.toLowerCase():Qt[M%Qt.length],name:Xa(E&&E.name,Vi)})),dt=Number.isInteger(r.oshi)?r.oshi:Number.isInteger(r.o)?r.o:0;return{v:1,group:Xa(r.group!==void 0?r.group:r.g,Wi).trim(),members:It,oshi:dt>=0&&dt<It.length?dt:0}}const qi=r=>({v:1,...r.group?{g:r.group}:{},o:r.oshi,m:r.members.map(v=>v.name?[v.color.slice(1),v.name]:[v.color.slice(1)])});(function(){const r=t=>document.getElementById(t);function v(t,e){try{typeof gtag=="function"&&gtag("event",t,e||{})}catch{}}const It={},dt={};function E(t,e){clearTimeout(It[t]),It[t]=setTimeout(()=>v("setting_change",e===void 0?{setting:t}:{setting:t,value:e}),1500)}function M(t){dt[t]||(dt[t]=1,v("feature_use",{feature:t}))}const $=r("view");if(!window.THREE){r("err").style.display="grid";return}let Yt;try{Yt=new THREE.WebGLRenderer({antialias:!0,alpha:!0,powerPreference:"high-performance"})}catch{r("err").style.display="grid";return}Yt.setPixelRatio(Math.min(window.devicePixelRatio||1,1)),Yt.setClearColor(0x050a14,1),$.appendChild(Yt.domElement);const Je=window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches,P=new THREE.Scene;P.fog=new THREE.FogExp2(0x050a14,.038);const G=new THREE.PerspectiveCamera(52,1,.1,80),x=(t,e,a)=>new THREE.Vector3(t,e,a),I=(t,e)=>new THREE.MeshLambertMaterial(Object.assign({color:t},e||{})),xt=(t,e)=>new THREE.MeshBasicMaterial(Object.assign({color:t},e||{}));function D(t,e,a,i,o,c,s){const f=new THREE.Mesh(new THREE.BoxGeometry(t,e,a),i);return f.position.set(o,c,s),P.add(f),f}const te=t=>t-Math.floor(t),Rn=(t,e)=>te(Math.sin(t*12.9898+e*78.233)*43758.5453),nt=(t,e,a)=>(a=Math.min(1,Math.max(0,(a-t)/(e-t))),a*a*(3-2*a)),at=1,Ft=.62,mt=.2,ee=1.1;const _floor=D(40,.1,40,I(0x070d19),0,-.05,2);
 // ---- Light sticks ----------------------------------------------------------
-// The usual concert light: a white waisted grip, a broad gold ring, and a wide
-// straight tube with a gold top, rounded at its edge. Total length to width is 250:30 and
-// the lit part is three fifths of it, as on the real ones. Each stick is one mesh
-// and one draw call. Rows are [radius, height above the hand, part]: 0 grip (.3
-// in the dark crowd), 1 metal, and 2 to 2.9 from the foot of the tube to its top.
+// The usual concert light, measured from photographs of a real one: 250 mm long and
+// 30 wide, of which 80 are the waisted grip, 21 a gold-plated ring with a bead at
+// either end, and 149 the tube. The grip is 5 longer here, for the fingers;
+// scripts/fan_grip.py closes every hand around this very shape. A flat gold lid of 2 mm closes it. Each stick is one
+// mesh and one draw call. Rows are [radius, height above the hand, part]: 0 grip (.3
+// in the dark crowd), 1 metal, up to 1.4 where the tube shines on it, and 2 to 2.9
+// from the foot of the tube to its top. A row given twice makes a sharp edge.
 const STICK_SHAPE=[
-  [0,-.088,0],[.009,-.0875,0],[.0148,-.084,0],[.0180,-.077,0],[.0190,-.067,0],[.0182,-.050,0],[.0163,-.025,0],[.0155,-.004,0],[.0162,.018,0],[.0182,.036,0],[.0196,.046,0],
-  [.0196,.046,1],[.0232,.047,1],[.0238,.049,1],[.0238,.066,1],[.0232,.068,1],[.0222,.068,1],
-  [.0222,.068,2],[.0222,.145,2.3],[.0222,.222,2.6],[.0222,.289,2.9],
-  [.0222,.289,1],[.0227,.2915,1],[.0227,.2945,1],[.0220,.2982,1],[.0199,.3018,1],[.0166,.3042,1],[.0126,.305,1],[.006,.3054,1],[0,.3055,1]
+  [0,-.0880,0],[.0032,-.0873,0],[.0103,-.0847,0],[.0145,-.0802,0],[.0170,-.0757,0],[.0189,-.0712,0],[.0205,-.0667,0],[.0218,-.0622,0],[.0225,-.0533,0],[.0220,-.0443,0],[.0213,-.0353,0],
+  [.0204,-.0263,0],[.0197,-.0174,0],[.0193,-.0084,0],[.0194,.0006,0],[.0199,.0096,0],[.0209,.0186,0],[.0220,.0275,0],[.0228,.0365,0],[.0234,.0440,0],[.0236,.0459,0],
+  [.0234,.0455,1],[.0240,.0456,1],[.0248,.0465,1],[.0248,.0479,1],[.0240,.049,1],[.0236,.0493,1],
+  [.0236,.0493,1],[.0244,.0498,1],[.0247,.0507,1],[.0247,.0507,1],[.0247,.0733,1],[.0247,.0733,1],[.0244,.0742,1.05],[.0236,.0747,1.1],
+  [.0236,.0747,1.1],[.0240,.075,1.15],[.0248,.0761,1.2],[.0248,.0775,1.3],[.0240,.0784,1.4],[.0222,.0785,1.4],
+  [.0222,.0785,2],[.0222,.1555,2.3],[.0222,.2325,2.6],[.0222,.3093,2.9],
+  [.0222,.3093,1.4],[.0229,.3094,1.35],[.0232,.3099,1.25],[.0232,.3099,1.25],[.0232,.312,1],[.0232,.312,1],[.0229,.3127,1],[.0222,.313,1],[.0222,.313,1],[0,.3131,1]
 ];
-const CROWD_STICK=[[0,-.17,.3],[.016,-.168,.3],[.0185,-.15,.3],[.0165,-.115,.3],[.0195,-.082,.3],
-  [.0235,-.082,1],[.0235,-.064,1],[.0222,-.064,2],[.0222,.154,2.9],[.0222,.154,1],[.0227,.158,1],[.0201,.1655,1],[.0128,.1690,1],[0,.1695,1]];
+const STICK_SIDES=36;
+const CROWD_STICK=[[0,-.17,.3],[.016,-.168,.3],[.0185,-.15,.3],[.0165,-.125,.3],[.0205,-.0925,.3],
+  [.0245,-.0925,1],[.0245,-.064,1],[.0222,-.064,2],[.0222,.1662,2.9],[.0231,.1662,1],[.0231,.1695,1],[.0231,.1695,1],[0,.1696,1]];
 function stickGeometry(shape,segments,unit=y=>y){
   const g=new THREE.LatheGeometry(shape.map(([r,y])=>new THREE.Vector2(r,unit(y))),segments);
   const parts=new Float32Array(g.attributes.position.count);
@@ -75,6 +81,36 @@ const STICK_FILM=`
     vec2 cell=floor(p);cell.x=mod(cell.x,n);
     vec3 h=stickHash(cell+7.);
     return pow(.5+.5*cos(6.2831853*h.z+dot(turn,h-.5)),18.)*(1.-smoothstep(.08,.42,length(fract(p)-.5-(h.xy-.5)*.4)));
+  }
+  // Gold plating is a mirror. What it shows of a hall are upright strips, almost white and
+  // almost black, which wander over it as the stick is swung. "t" goes round the stick.
+  float stickStrip(float t,float at,float half_,float soft){
+    return 1.-smoothstep(half_,half_+soft,abs(mod(t-at+3.1415927,6.2831853)-3.1415927));
+  }
+  vec3 stickGold(float light){
+    vec3 gold=mix(vec3(.15,.095,.03),vec3(.66,.49,.17),smoothstep(0.,.5,light));
+    gold=mix(gold,vec3(.94,.80,.42),smoothstep(.45,.85,light));
+    return mix(gold,vec3(1.,.985,.90),smoothstep(.85,1.15,light));
+  }
+  // A crown is cut into the lid, and the light comes out through it. Lengths are in
+  // radii of the lid; the result is the way to the nearest edge, less than 0 inside.
+  float stickBox(vec2 p,vec2 b){vec2 d=abs(p)-b;return length(max(d,0.))+min(max(d.x,d.y),0.);}
+  // A point as wide as "wide" at its foot, drawn in like the arch of a church window.
+  float stickPoint(vec2 p,vec2 foot,vec2 tip,float wide){
+    vec2 v=tip-foot;float h=clamp(dot(p-foot,v)/dot(v,v),0.,1.);
+    return length(p-foot-v*h)-wide*(1.-h)*(1.-.45*h)-.012;
+  }
+  float stickCrown(vec2 p){
+    p=vec2(abs(p.x),p.y+.03);
+    // Two bands, then five slender points on a curved foot, each with a pearl.
+    float bow=.10*p.x*p.x,d=stickBox(p-vec2(0.,-.40+bow),vec2(.40,.035))-.015;
+    float foot=max(stickBox(p-vec2(0.,-.25+bow),vec2(.43+.18*(p.y+.25),.055)),-(length(vec2(mod(p.x+.07,.14)-.07,p.y+.25-bow))-.026));
+    float points=min(stickPoint(p,vec2(0.,-.20),vec2(0.,.34),.13),stickPoint(p,vec2(.215,-.19),vec2(.31,.24),.105));
+    points=min(points,stickPoint(p,vec2(.40,-.17),vec2(.60,.13),.085));
+    d=min(d,min(foot,max(points,-.20+bow-p.y)));
+    d=min(d,length(p-vec2(0.,.42))-.062);
+    d=min(d,length(p-vec2(.325,.31))-.048);
+    return min(d,length(p-vec2(.64,.185))-.044);
   }
 #endif
 `;
@@ -130,12 +166,45 @@ function stickShader(program){
       diffuseColor.rgb=mix(held,vec3(1.),shine*smoothstep(0.,.05,along)*(1.-smoothstep(.93,.99,along))*mix(.65,1.,along));
     #endif
   }else if(vStickPart>.6){
-    // Gold: a dark body with one narrow highlight and a little of the light.
-    vec3 gold=mix(vec3(.34,.25,.10),vec3(.84,.69,.36),smoothstep(.15,.8,key));
-    diffuseColor.rgb=mix(gold,vec3(1.,.95,.76),pow(key,14.))+tint*HELD_METAL;
+    #ifdef HELD_STICK
+      vec3 eye=normalize(vStickView),side=normalize(cross(vStickAxis,eye));
+      float px=length(fwidth(vStickView.xy))*.75,fine=1.-smoothstep(.0014,.0045,px);
+      float up=dot(stickN,vStickAxis),turn=2.*asin(clamp(dot(stickN,side),-1.,1.))+vStickAxis.x*1.6+vStickAxis.z*1.1;
+      float strips=.62+.62*stickStrip(turn,-1.22,.30,.10)+.20*stickStrip(turn,-.55,.22,.10)-.60*stickStrip(turn,-.06,.13,.06)
+        -.12*stickStrip(turn,.45,.3,.1)+.26*stickStrip(turn,1.25,.22,.12)-.45*stickStrip(turn,2.05,.10,.08)-.25*stickStrip(turn,2.9,.4,.3);
+      float light=mix(.66,strips,fine);
+      // What leans up catches the lamps, what leans down only sees the floor.
+      light+=.30*smoothstep(.3,.75,up)-.42*smoothstep(.25,.8,-up);
+      float lid=smoothstep(.93,.97,up)*step(.3,vStickAt.y);
+      vec3 back=reflect(-eye,stickN);
+      light=mix(light,.52+.55*pow(max(0.,dot(back,normalize(vec3(-.35,.72,.6)))),3.)+.10*sin(dot(vStickAt.xz,vec2(70.,95.))+turn),lid);
+      vec3 metal=stickGold(light);
+      float near=clamp((vStickPart-1.)/.4,0.,1.);
+      metal=mix(metal,tint*(.55+.75*light),.6*near*near)+tint*HELD_METAL;
+      if(lid>.0){
+        vec2 at=vStickAt.xz*vec2(-1.,1.)/.0222;
+        float d=stickCrown(at),soft=max(px/.0222,.012);
+        vec3 lit=mix(tint/max(.001,max(tint.r,max(tint.g,tint.b))),vec3(1.),.62);
+        metal+=tint*mix(.34,.10,min(tint.r,min(tint.g,tint.b)))*lid*exp(-max(d,0.)*9.);
+        metal=mix(metal,lit,lid*(1.-smoothstep(-soft,soft,d)));
+      }
+      diffuseColor.rgb=min(metal,1.);
+    #else
+      // Gold: a dark body with one narrow highlight and a little of the light.
+      vec3 gold=mix(vec3(.32,.23,.08),vec3(.90,.75,.36),smoothstep(.15,.8,key));
+      diffuseColor.rgb=mix(gold,vec3(1.,.95,.76),pow(key,14.))+tint*HELD_METAL;
+    #endif
   }else{
-    vec3 grip=mix(vec3(.50,.51,.60),vec3(.94,.94,.98),smoothstep(.2,.75,key));
-    diffuseColor.rgb=(grip+tint*.1)*(1.-2.*vStickPart);
+    // Silver paint with a pearly shine.
+    #ifdef HELD_STICK
+      vec3 eye=normalize(vStickView);
+      float turn=2.*asin(clamp(dot(stickN,normalize(cross(vStickAxis,eye))),-1.,1.))+vStickAxis.x*1.2+vStickAxis.z*.8;
+      float shine=.50+.46*stickStrip(turn,-1.15,.22,.65)-.16*stickStrip(turn,.15,.15,.7)+.34*stickStrip(turn,1.45,.10,.45)-.22*stickStrip(turn,2.7,.2,.6);
+      vec3 grip=mix(vec3(.38,.41,.46),mix(vec3(.77,.80,.85),vec3(.98,.985,.98),smoothstep(.6,1.,shine)),smoothstep(0.,.75,shine));
+    #else
+      vec3 grip=mix(vec3(.48,.51,.55),vec3(.93,.95,.97),smoothstep(.2,.75,key));
+    #endif
+    diffuseColor.rgb=(grip+tint*.05)*(1.-2.*vStickPart);
   }`);
 }
 function stickMaterial(color,options){
@@ -148,7 +217,7 @@ function stickMaterial(color,options){
 // leaves those out, and the stick adds that light to itself in its own colour.
 function heldStickMaterial(color,options){
   const m=stickMaterial(color,Object.assign({stencilWrite:!0,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp},options));
-  m.defines={HELD_STICK:"",HELD_METAL:".2"};
+  m.defines={HELD_STICK:"",HELD_METAL:".04"};
   m.extensions={derivatives:!0};
   return m;
 }
@@ -161,13 +230,13 @@ function stickGlowMaterial(color){
     vertexShader:`varying vec2 vAt;varying float vHalf;
     void main(){
       vec3 axis=normalize((modelViewMatrix*vec4(0.,1.,0.,0.)).xyz);
-      vec3 p=(modelViewMatrix*vec4(0.,0.,0.,1.)).xyz+axis*.012; // The middle of the tube.
+      vec3 p=(modelViewMatrix*vec4(0.,0.,0.,1.)).xyz+axis*.0275; // The middle of the tube.
       float seen=length(axis.xy);
       vec2 y=seen>.001?axis.xy/seen:vec2(0.,1.);
-      vHalf=.118*seen;
+      vHalf=.1232*seen;
       vAt=position.xy*vec2(.56,.56+2.*vHalf);
       p.xy+=vec2(y.y,-y.x)*vAt.x+y*vAt.y;
-      p.z+=axis.z*clamp(vAt.y/max(.001,seen),-.13,.13);
+      p.z+=axis.z*clamp(vAt.y/max(.001,seen),-.135,.135);
       p*=1.+(.034+.06*abs(axis.z))/p.z; // In front of the hand, along the line of sight.
       gl_Position=projectionMatrix*vec4(p,1.);
     }`,
@@ -493,7 +562,7 @@ Jn.set(hx,Fn.y-.04,hz),vt(k,N,Jn)}}}if(J.rotation.set(0,-_face,_kg>.01?-_kS*.15*
 const phase=te(t+o.ph*.1),d=phase<.8?1-nt(0,.8,phase):nt(.8,1,phase);
 J.position.set(f+o.side*.24,1.725*o.h+s-.027*d,h-.28-.173*d);
 J.rotation.set(.33-.52*d,0,o.side*-.15);
-}else J.position.set(0,-5,0);J.updateMatrix(),Jt.setMatrixAt(i,J.matrix);poseCrowd(i,o,f,h,s,J.position.y>0)}Te.instanceMatrix.needsUpdate=Se.instanceMatrix.needsUpdate=Jt.instanceMatrix.needsUpdate=!0}const zt=x(0,1,0),ot=x(0,0,0),L=x(0,0,0),Y=x(0,0,0);function Z(t,e){const a=new THREE.Mesh(t,e);return P.add(a),a}function vt(t,e,a){ot.subVectors(a,e);const i=ot.length()||1e-4;t.position.addVectors(e,a).multiplyScalar(.5),t.scale.set(t.userData.sx||1,i,t.userData.sz||1),t.quaternion.setFromUnitVectors(zt,ot.multiplyScalar(1/i))}function Kn(t,e,a,i,o,c,s){L.subVectors(e,t);const f=L.length()||1e-4,h=Math.min(Math.max(f,.06),a+i-.003);L.multiplyScalar(1/f);const d=(a*a-i*i+h*h)/(2*h),k=Math.sqrt(Math.max(0,a*a-d*d));Y.copy(o).addScaledVector(L,-o.dot(L)),Y.lengthSq()<1e-6&&Y.set(0,0,1),Y.normalize(),c.copy(t).addScaledVector(L,d).addScaledVector(Y,k),s.copy(t).addScaledVector(L,h)}const yt=t=>new THREE.CylinderGeometry(t,t,1,10),rt={torso:yt(.15),head:new THREE.SphereGeometry(.115,14,12),hair:new THREE.SphereGeometry(.125,14,12,0,Math.PI*2,0,Math.PI*.55),thigh:yt(.075),shin:yt(.058),foot:new THREE.BoxGeometry(.1,.07,.25),upper:yt(.05),fore:yt(.04),hand:new THREE.SphereGeometry(.05,8,8),finger:yt(.014),pen:stickGeometry(STICK_SHAPE,18,y=>(y+.03)/.38-.5),penGlow:new THREE.PlaneGeometry(1,1),uoStick:yt(.022),uoHalo:yt(.115),uoRing:new THREE.CylinderGeometry(.105,.233,.315,24,1,!0),fanArc:new THREE.RingGeometry(.65,1.03,32,1,Math.PI/2-.866,1.572)},Le=I(15780014),Un=I(1710628),ti=I(15329776),ei=I(1578012);function _mkCapG(r,y0,y1,seg){const pts=[],n=6;for(let i=0;i<=n;i++){const a=-Math.PI/2+Math.PI/2*(i/n);pts.push(new THREE.Vector2(Math.max(1e-4,Math.cos(a)*r),y0+r+Math.sin(a)*r))}for(let i=0;i<=n;i++){const a=Math.PI/2*(i/n);pts.push(new THREE.Vector2(Math.max(1e-4,Math.cos(a)*r),y1-r+Math.sin(a)*r))}return new THREE.LatheGeometry(pts,seg||14)}
+}else J.position.set(0,-5,0);J.updateMatrix(),Jt.setMatrixAt(i,J.matrix);poseCrowd(i,o,f,h,s,J.position.y>0)}Te.instanceMatrix.needsUpdate=Se.instanceMatrix.needsUpdate=Jt.instanceMatrix.needsUpdate=!0}const zt=x(0,1,0),ot=x(0,0,0),L=x(0,0,0),Y=x(0,0,0);function Z(t,e){const a=new THREE.Mesh(t,e);return P.add(a),a}function vt(t,e,a){ot.subVectors(a,e);const i=ot.length()||1e-4;t.position.addVectors(e,a).multiplyScalar(.5),t.scale.set(t.userData.sx||1,i,t.userData.sz||1),t.quaternion.setFromUnitVectors(zt,ot.multiplyScalar(1/i))}function Kn(t,e,a,i,o,c,s){L.subVectors(e,t);const f=L.length()||1e-4,h=Math.min(Math.max(f,.06),a+i-.003);L.multiplyScalar(1/f);const d=(a*a-i*i+h*h)/(2*h),k=Math.sqrt(Math.max(0,a*a-d*d));Y.copy(o).addScaledVector(L,-o.dot(L)),Y.lengthSq()<1e-6&&Y.set(0,0,1),Y.normalize(),c.copy(t).addScaledVector(L,d).addScaledVector(Y,k),s.copy(t).addScaledVector(L,h)}const yt=t=>new THREE.CylinderGeometry(t,t,1,10),rt={torso:yt(.15),head:new THREE.SphereGeometry(.115,14,12),hair:new THREE.SphereGeometry(.125,14,12,0,Math.PI*2,0,Math.PI*.55),thigh:yt(.075),shin:yt(.058),foot:new THREE.BoxGeometry(.1,.07,.25),upper:yt(.05),fore:yt(.04),hand:new THREE.SphereGeometry(.05,8,8),finger:yt(.014),pen:stickGeometry(STICK_SHAPE,STICK_SIDES,y=>(y+.03)/.38-.5),penGlow:new THREE.PlaneGeometry(1,1),uoStick:yt(.022),uoHalo:yt(.115),uoRing:new THREE.CylinderGeometry(.105,.233,.315,24,1,!0),fanArc:new THREE.RingGeometry(.65,1.03,32,1,Math.PI/2-.866,1.572)},Le=I(15780014),Un=I(1710628),ti=I(15329776),ei=I(1578012);function _mkCapG(r,y0,y1,seg){const pts=[],n=6;for(let i=0;i<=n;i++){const a=-Math.PI/2+Math.PI/2*(i/n);pts.push(new THREE.Vector2(Math.max(1e-4,Math.cos(a)*r),y0+r+Math.sin(a)*r))}for(let i=0;i<=n;i++){const a=Math.PI/2*(i/n);pts.push(new THREE.Vector2(Math.max(1e-4,Math.cos(a)*r),y1-r+Math.sin(a)*r))}return new THREE.LatheGeometry(pts,seg||14)}
 const _uoTex=(function(){
   const {radial,vertical,pool}=window.__glowTextures;
   return{
