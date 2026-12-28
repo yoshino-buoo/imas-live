@@ -1340,6 +1340,9 @@ const AUTO_KEY="imas.autobeat.v1";
 const autoParts={clap:"LR","uo-spin":"LR",shoulder:"LR",fan:"R","arm-press":"R","wave-left":"L","arm-left":"L","wave-right":"R","arm-right":"R",headbang:"H",
   "technique:call-offbeat-strike":"LR","technique:call-offbeat-hop":"LR","technique:call-quick-swing":"LR"};
 const autoCallName=id=>id.startsWith("technique:")?id.slice(10):"";
+// Spinning a pair of UO has a speed of its own, whatever the song: a little under
+// five turns a second.
+const UO_SPIN=30;
 const autoRuns=new Map();
 let autoBeat=false,autoDriving=false;
 try{autoBeat=localStorage.getItem(AUTO_KEY)==="1"}catch{}
@@ -1469,8 +1472,9 @@ function autoStep(t,e){
     }else if(id==="uo-spin"){
       // A spent stick is replaced, as it is when tapping by hand.
       if(n.uoSt!==2||_uoSpent(n)||n.uoV<2){if(n.uoSt!==1||!n.uoWantSpin)uoFn();continue}
-      n.uoV=Math.min(58,2*TAU/length);n.uoT=t;
-      if(report)window.__emitActTh?.("uo",95,"uo",{v:+n.uoV.toFixed(1)});
+      n.uoV=UO_SPIN;n.uoT=t;
+      // Often enough that it does not slow down in between for friends.
+      if(!(t-run.sent<.16)){run.sent=t;window.__emitActTh?.("uo",95,"uo",{v:UO_SPIN,h:.3})}
     }
   }
   autoDriving=false;
@@ -2359,7 +2363,7 @@ function _applyPeerAct(peer,act,t){
     s.uoSt=0;s.uoCrkT=0;s.uoCrkW=0;s.uoIgn=!1;s.uoAge=-1;s.uoBri=0;s.uoV=0;s.uo=!1;s.uoWantSpin=!1;
   }else if(k==="uo"){
     if(s.uoSt===0){s.uoSt=2;s.uoIgn=!0;s.uoAge=.5}
-    s.uoT=t;s.uoV=Math.max(10,Math.min(58,+act.v||15));
+    s.uoT=t;s.uoV=Math.max(10,Math.min(58,+act.v||15));s.uoKeep=Math.max(0,Math.min(.5,+act.h||0));
   }else if(k==="fn"){
     s.fanT=t;s.fanHold=Math.max(.22,Math.min(.55,+act.h||.34));
     if(s.fanV<1)s.fanPh=0;
@@ -2462,7 +2466,7 @@ function _stepPeer(s,t,e){
   s.kg+=((s.kata?1:0)-s.kg)*Math.min(1,e*(s.kata?14:7));
   // 9. 转 UO (T) + 对敲/亮度衰减
   _stepUoState(s,e,!1);
-  if(s.uoV>0){s.uoV*=Math.exp(-(t-s.uoT<.18?.9:3.6)*e);if(s.uoV<1.5)s.uoV=0}
+  if(s.uoV>0&&!(t-s.uoT<s.uoKeep)){s.uoV*=Math.exp(-(t-s.uoT<.18?.9:3.6)*e);if(s.uoV<1.5)s.uoV=0}
   s.uoPh=(s.uoPh+s.uoV*e)%2e4;s.uo=s.uoV>1.8&&s.uoSt!==1;
   s.ug+=((s.uo?1:0)-s.ug)*Math.min(1,e*(s.uo?18:9));
   // 10. 扇形挥棒 (M)
