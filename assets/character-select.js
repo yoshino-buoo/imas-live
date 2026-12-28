@@ -3,7 +3,7 @@
 // downloaded, by you and by everyone in your room, once you put it on.
 window.createCharacterSelect = function (models, host) {
   'use strict';
-  const {root, current, wear, state} = host;
+  const {root, current, wear, state, warm} = host;
   const $ = id => document.getElementById(id);
   const L = (zh, ja) => window.__I18N?.lang === 'ja' ? ja : zh;
   const PLAIN = '#94abc4';
@@ -67,6 +67,18 @@ window.createCharacterSelect = function (models, host) {
 
   const sections = [], cards = new Map();
   const known = window.imasNames;
+  // A portrait is fetched when its card comes near the view.
+  const loadPortrait = img => {
+    if (!img?.dataset.src) return;
+    img.src = img.dataset.src;
+    delete img.dataset.src;
+    portraitObserver?.unobserve(img);
+  };
+  const portraitObserver = 'IntersectionObserver' in window
+    ? new IntersectionObserver(entries => {
+        for (const entry of entries) if (entry.isIntersecting) loadPortrait(entry.target);
+      }, {root: list, rootMargin: '60px 0px'})
+    : null;
   for (const [id, zh, ja, latin] of GROUPS) {
     const members = models.filter(model => (GROUPS.some(([key]) => key === model.group) ? model.group : 'other') === id);
     if (!members.length) continue;
@@ -110,26 +122,35 @@ window.createCharacterSelect = function (models, host) {
     face.alt = '';
     label.lang = 'ja'; // The Japanese forms of the characters, whatever the page speaks.
     face.width = face.height = 104;
-    face.loading = 'lazy';
     face.decoding = 'async';
-    face.src = root + model.id + '/portrait.webp';
+    face.fetchPriority = 'low';
+    if (portraitObserver) {
+      face.dataset.src = root + model.id + '/portrait.webp';
+      portraitObserver.observe(face);
+    } else {
+      face.loading = 'lazy';
+      face.src = root + model.id + '/portrait.webp';
+    }
     node.style.setProperty('--own', model.color || PLAIN);
     node.append(face, label);
     node.addEventListener('click', () => { if (looking === model.id) choose(model.id); else look(model.id); });
-    cards.set(model.id, {model, node, label, key:known?.key(model.name, model.zh, model.id) ?? [model.name, model.zh, model.id].join('\n').toLowerCase()});
+    cards.set(model.id, {model, node, face, label, key:known?.key(model.name, model.zh, model.id) ?? [model.name, model.zh, model.id].join('\n').toLowerCase()});
     return node;
   }
 
-  let looking;
+  let looking, warmTimer;
   function look(id) {
     looking = id;
     const model = cards.get(id)?.model;
     if (!model) return;
+    loadPortrait(cards.get(id).face);
+    clearTimeout(warmTimer);
+    if (warm) warmTimer = setTimeout(() => warm(id), 150);
     const colour = model.color || PLAIN;
     panel.style.setProperty('--own', colour);
     panel.style.setProperty('--ink', ink(colour));
     giant.textContent = model.id.toUpperCase();
-    const src = root + id + '/figure.webp';
+    const src = root + id + '/figure.webp?v=2';
     if (!picture.src.endsWith(src.slice(1))) {
       picture.classList.remove('in', 'face');
       picture.onload = () => picture.classList.add('in');
@@ -139,6 +160,7 @@ window.createCharacterSelect = function (models, host) {
         picture.classList.add('face');
         picture.src = root + id + '/portrait.webp';
       };
+      picture.fetchPriority = 'high';
       picture.src = src;
     }
     paint();

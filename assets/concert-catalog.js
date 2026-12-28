@@ -34,5 +34,21 @@ window.concertCatalog = (() => {
     return tracks;
   }
 
-  return {installedTracks, trackUrl, fistWindows};
+  // Older playlist entries have no series metadata. Keep unknown shows selectable.
+  const seriesById = new Map([
+    ['relations', '765'],
+    ...['denpa-kanshou', 'diamond-joker', 'hanazakari', 'hyakka-gekka'].map(id => [id, 'million']),
+    ['muzyuryoku-shuttle', 'cinderella']
+  ]);
+  function stageGroups(list) {
+    const groups = new Map(['765', 'million', 'cinderella', 'other'].map(id => [id, []]));
+    for (const track of list) {
+      if (!track?.show) continue;
+      const series = track.series || seriesById.get(track.show);
+      (groups.get(series) || groups.get('other')).push(track);
+    }
+    return [...groups].filter(([, tracks]) => tracks.length);
+  }
+
+  return {installedTracks, trackUrl, fistWindows, stageGroups};
 })();

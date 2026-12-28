@@ -367,23 +367,69 @@
 
   // The songs have a page of their own behind the video panel (panels.js), however many there are.
   const opener = document.getElementById('showOpen'), box = document.getElementById('showList'), buttons = new Map();
+  const categories = [
+    {names:['偶像大师', 'アイドルマスター'], series:{
+      '765':['本家', '本家'], million:['剧场', 'シアター'], cinderella:['346', '346']
+    }},
+    {names:['其他', 'その他'], series:{other:null}}
+  ];
   const list = () => {
-    for (const track of window.BGM_LIST || []) {
-      if (!track.show || window.SITE_CONFIG?.concertPack) continue;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'showItem';
-      button.textContent = track.title;
-      button.addEventListener('click', () => {
-        if (window.__biliOn) { window.__toast(L('先停止视频，才能看舞台演出', '動画を止めるとステージを見られます')); return; }
-        if (window.practiceMusic?.start(track.file)) window.panels?.closeOthers();
-        else window.__toast(L('由房主选歌', '曲はホストが選びます'));
-      });
-      buttons.set(button, track);
+    if (window.SITE_CONFIG?.concertPack) return;
+    const groups = window.concertCatalog.stageGroups(window.BGM_LIST || []);
+    const labels = [];
+    const nav = document.createElement('div');
+    nav.className = 'showCategories';
+    const pages = [];
+    function select(current) {
+      for (const page of pages) {
+        page.content.hidden = page !== current;
+        page.tab.setAttribute('aria-pressed', String(page === current));
+      }
     }
-    box.append(...buttons.keys());
-    opener.hidden = !buttons.size;
+    for (const {names, series} of categories) {
+      const entries = groups.filter(([id]) => Object.hasOwn(series, id));
+      if (!entries.length) continue;
+      const tab = document.createElement('button'), content = document.createElement('div');
+      tab.type = 'button';
+      content.className = 'showSongs';
+      const page = {tab, content};
+      pages.push(page);
+      labels.push([tab, names]);
+      tab.addEventListener('click', () => select(page));
+      nav.append(tab);
+      for (const [id, tracks] of entries) {
+        if (series[id]) {
+          const heading = document.createElement('h3');
+          labels.push([heading, series[id]]);
+          content.append(heading);
+        }
+        for (const track of tracks) content.append(songButton(track));
+      }
+    }
+    if (!pages.length) return;
+    const translate = () => {
+      for (const [node, names] of labels) node.textContent = L(...names);
+    };
+    translate();
+    window.addEventListener('langchange', translate);
+    if (pages.length > 1) box.append(nav);
+    box.append(...pages.map(page => page.content));
+    select(pages[0]);
+    opener.hidden = false;
   };
+  function songButton(track) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'showItem';
+    button.textContent = track.title;
+    button.addEventListener('click', () => {
+      if (window.__biliOn) { window.__toast(L('先停止视频，才能看舞台演出', '動画を止めるとステージを見られます')); return; }
+      if (window.practiceMusic?.start(track.file)) window.panels?.closeOthers();
+      else window.__toast(L('由房主选歌', '曲はホストが選びます'));
+    });
+    buttons.set(button, track);
+    return button;
+  }
   function mark(on) {
     const playing = on ? window.practiceMusic?.show?.file : null;
     for (const [button, track] of buttons) {

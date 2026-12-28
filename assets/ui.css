@@ -167,6 +167,12 @@ body #panel.open,#penColPop.open{height:min(620px,var(--room,100dvh))}
 #bgmOpen:hover,#showOpen:hover{background:var(--fill)}
 #showOpen[hidden]{display:none}
 #showList{display:flex;flex-direction:column;margin:-4px -20px 0}
+.showCategories{display:flex;flex-wrap:wrap;gap:4px;padding:0 16px 10px;border-bottom:1px solid var(--line)}
+.showCategories button{min-height:36px;padding:6px 12px;border:0;border-radius:999px;background:none;color:var(--mute);font-size:13px;font-weight:600}
+.showCategories button:hover{background:var(--fill)}
+.showCategories button[aria-pressed=true]{background:var(--fill-2);color:var(--text)}
+.showSongs:not([hidden]){display:flex;flex-direction:column}
+.showSongs h3{margin:0;padding:14px 20px 7px;color:var(--mute);font-size:13px;line-height:1.4}
 .showItem{
   flex:none;min-height:48px;padding:8px 20px;border:0;border-top:1px solid var(--line);background:none;color:var(--text);
   font-size:14px;font-weight:600;line-height:1.4;text-align:left;overflow-wrap:anywhere

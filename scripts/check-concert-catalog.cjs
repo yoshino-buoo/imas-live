@@ -21,6 +21,15 @@ assert.equal(tracks[2].bpm, 190);
 window.SITE_CONFIG.concertPack = false;
 const plain = installedTracks([{file:'焚音打.mp3', performance:'tanebi', bpm:190}]);
 assert.equal(plain[0].performance, undefined);
+// The stage menu lists the shows by series, and those it does not know at the end.
+const grouped = window.concertCatalog.stageGroups([
+  ...plain, 'plain.mp3', {file:'other.mp3'}, {show:'muzyuryoku-shuttle'}, {show:'relations'},
+  {show:'hanazakari'}, {show:'new'}, {show:'future', series:'cinderella'}
+]);
+assert.deepEqual(grouped.map(([key, rows]) => [key, rows.map(t => t.show)]), [
+  ['765', ['relations']], ['million', ['hanazakari']], ['cinderella', ['muzyuryoku-shuttle', 'future']],
+  ['other', ['new']]
+]);
 assert.equal(plain[0].bpm, 190);
 assert.deepEqual(fistWindows.mayoiuta.map(cue=>cue.id), [0]);
 assert.deepEqual(fistWindows.tanebi.map(cue=>cue.id), [1,2]);
