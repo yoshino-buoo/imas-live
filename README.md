@@ -102,6 +102,13 @@ Git 仓库不含角色模型。在已有模型的电脑上打包，默认写入 
 python3 scripts/models-pack.py pack
 ```
 
+也可以按企划分开打包，例如灰姑娘单独一个 `dist/imas-models-cinderella.zip`，其他企划一个。两个包可以先后导入，互不影响：
+
+```sh
+python3 scripts/models-pack.py pack --only cinderella
+python3 scripts/models-pack.py pack --without cinderella
+```
+
 把压缩包拷到另一台电脑，在仓库目录导入，刷新页面就能选。已有的其他模型会保留，编号相同的会替换。
 
 ```sh

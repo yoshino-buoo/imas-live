@@ -37,6 +37,19 @@ class ModelsPackTests(unittest.TestCase):
         self.assertEqual((other / "temari/model.json").read_text(), "old")
         self.assertEqual({path.name for path in other.iterdir()}, {"index.json", "temari", "kotone", "saki"})
 
+    def test_packs_one_series_or_all_others(self):
+        home = self.models("a", kotone="", uzuki="", rin="")
+        groups = {"kotone": "gakuen", "uzuki": "cinderella", "rin": "cinderella"}
+        (home / "index.json").write_text(json.dumps([{"id": model, "group": group} for model, group in groups.items()]))
+        for choice, expected in (({"only": "cinderella"}, {"uzuki", "rin"}), ({"without": "cinderella"}, {"kotone"})):
+            with self.subTest(choice=choice):
+                models_pack.pack(self.pack, home, **choice)
+                fresh = self.folder / next(iter(choice))
+                models_pack.unpack(self.pack, fresh)
+                self.assertEqual({path.name for path in fresh.iterdir()}, {"index.json", *expected})
+        with self.assertRaises(SystemExit):
+            models_pack.pack(self.pack, home, only="nobody")
+
     def test_refuses_unsafe_or_incomplete_packs(self):
         index = json.dumps([{"id": "kotone"}])
         whole = {"index.json": index, "kotone/model.json": "", "kotone/geometry.bin": ""}

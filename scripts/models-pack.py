@@ -2,6 +2,8 @@
 """Move imported character models between computers. Git ignores the models.
 
     python3 scripts/models-pack.py pack                       writes dist/imas-models.zip
+    python3 scripts/models-pack.py pack --only cinderella     writes dist/imas-models-cinderella.zip
+    python3 scripts/models-pack.py pack --without cinderella  leaves a series out
     python3 scripts/models-pack.py import imas-models.zip     adds them to this copy
 
 Importing keeps models that are already here and replaces ones with the same id.
@@ -31,20 +33,25 @@ def read_index(text):
     return index
 
 
-def pack(target, models=MODELS):
+def pack(target, models=MODELS, only=None, without=None):
     if not (models / "index.json").is_file():
         raise SystemExit("There are no imported models here")
     index = read_index((models / "index.json").read_text(encoding="utf-8"))
-    files = ["index.json"]
+    series = {entry.get("group") for entry in index}
+    if unknown := {only, without} - series - {None}:
+        raise SystemExit(f"No models of {unknown.pop()} here")
+    index = [entry for entry in index if (not only or entry.get("group") == only) and (not without or entry.get("group") != without)]
+    files = []
     for entry in index:
         names = {path.name for path in (models / entry["id"]).glob("*") if path.is_file() and not path.name.startswith(".")}
         if not NEEDED <= names:
             raise SystemExit(f"{entry['id']} is incomplete")
         files += [f"{entry['id']}/{name}" for name in sorted(names)]
-    if unknown := [name for name in files[1:] if not FILE.fullmatch(name)]:
+    if unknown := [name for name in files if not FILE.fullmatch(name)]:
         raise SystemExit("Unexpected file: " + unknown[0])
     target.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("index.json", json.dumps(index, ensure_ascii=False, indent=1) + "\n")
         for name in files:
             archive.write(models / name, name)
     return index
@@ -89,13 +96,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     make = commands.add_parser("pack", help="put this copy's models into one file")
-    make.add_argument("target", type=Path, nargs="?", default=ROOT / "dist/imas-models.zip")
+    make.add_argument("target", type=Path, nargs="?")
+    some = make.add_mutually_exclusive_group()
+    some.add_argument("--only", metavar="SERIES", help="just this series, as in index.json's group")
+    some.add_argument("--without", metavar="SERIES", help="all but this series")
     add = commands.add_parser("import", help="add the models from such a file")
     add.add_argument("source", type=Path)
     args = parser.parse_args()
     if args.command == "pack":
-        index = pack(args.target)
-        print(f"{args.target}  {args.target.stat().st_size / 1e6:.1f} MB, {len(index)} models")
+        target = args.target or ROOT / f"dist/imas-models{'-' + args.only if args.only else ''}.zip"
+        index = pack(target, only=args.only, without=args.without)
+        print(f"{target}  {target.stat().st_size / 1e6:.1f} MB, {len(index)} models")
     else:
         if not zipfile.is_zipfile(args.source):
             raise SystemExit(f"Not a model pack: {args.source}")
