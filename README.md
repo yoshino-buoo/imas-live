@@ -63,9 +63,11 @@ Song for Prism 的模型如果已经导出成 `rig.json`，用 `scripts/import-s
 
 SideM LIVE ON ST@GE! 的角色文件（`ch编号_服装_名字….unity3d`）用 `scripts/import-sidem-models.py 文件夹` 一次导入，`--costume` 选服装编号，单人用 `scripts/import-sidem-model.py`。这些脸没有形状变形，闭眼和张嘴取自文件里自带的表情动画。同样需要 `UnityPy`。
 
+デレステ的文件（保持游戏里的文件名放在一个文件夹里）用 `scripts/import-cgss-model.py 文件夹 角色编号 id` 导入，`--build` 写角色的「身高_体重_胸围」体型编号，`--costume` 选服装，默认是人人都有的 0001。头和身体是分开的文件，脚本会接到一起，表情同样取自自带的动画。全员一起导入用 `scripts/import-cgss-models.py 文件夹`：默认穿各自第一张 SSR 的服装，例外写在脚本的 `COSTUMES` 里，也可以用 `id --costume 3639` 给一个人换装。文件夹里有 `3d_chara_body_服装编号` 时，头发、裙子、袖子和飘带会用游戏自己的布料参数在页面里摆动。还需要 `lz4`。
+
 导入时会按每个角色的手型计算握棒姿势，存进 `model.json` 的 `grip`。以前导入的模型运行一次 `scripts/fan_grip.py` 就能补上，立绘用 `scripts/fan_figure.py` 补。
 
-点工具栏上的人物名打开选人页面：点头像先看立绘，点「换上」才加载模型。页面按 `--group` 分段（`765` 本家、`million` 剧场、`961`、`gakuen` 初星学园、`shiny` 283、`sidem` 315），剧场再按 `--type` 分成 Princess、Fairy、Angel。人名统一显示日文，搜索支持中文、日文、假名和罗马字。也可以用 `?avatar=<id>` 直接打开。模型在有人穿上时才下载，最多保留最近的 4 个，其余会释放。
+点工具栏上的人物名打开选人页面：点头像先看立绘，点「换上」才加载模型。页面按 `--group` 分段（`765` 本家、`million` 剧场、`961`、`cinderella` 346、`gakuen` 初星学园、`shiny` 283、`sidem` 315），剧场再按 `--type` 分成 Princess、Fairy、Angel，346 分成 Cute、Cool、Passion。人名统一显示日文，搜索支持中文、日文、假名和罗马字。也可以用 `?avatar=<id>` 直接打开。模型在有人穿上时才下载，最多保留最近的 4 个，其余会释放。
 
 人物按 MLTD 的画法着色：光跟着镜头走，只有原色和一层窄阴影，再加一圈约 1 像素的描边，没有渐变和高光。着色器在 `assets/audience-avatars.js` 的 `materialFor` 里。
 

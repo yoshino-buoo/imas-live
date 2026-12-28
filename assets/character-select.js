@@ -11,12 +11,13 @@ window.createCharacterSelect = function (models, host) {
     ['765', '本家', '本家', 'ALLSTARS'],
     ['million', '剧场', 'シアター', 'MILLION LIVE!'],
     ['961', '961', '961', ''],
+    ['cinderella', '346', '346', 'CINDERELLA GIRLS'],
     ['gakuen', '初星学园', '初星学園', 'GAKUEN IDOLM@STER'],
     ['shiny', '283', '283', 'SHINY COLORS'],
     ['sidem', '315', '315', 'SIDEM'],
     ['other', '其他', 'その他', '']
   ];
-  const TYPES = {Princess:'#ff5a9d', Fairy:'#4d8dff', Angel:'#ffb91f'};
+  const TYPES = {Princess:'#ff5a9d', Fairy:'#4d8dff', Angel:'#ffb91f', Cute:'#ff5a9d', Cool:'#4d8dff', Passion:'#ffb91f'};
   const nameOf = model => model.name; // As they are written at home. The search also knows the Chinese names.
   const make = (tag, name, text) => {
     const node = document.createElement(tag);

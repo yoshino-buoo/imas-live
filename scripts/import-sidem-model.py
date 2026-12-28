@@ -191,7 +191,7 @@ def write(out, model, meshes, kind, moves, tone):
     out.mkdir(parents=True)
     pos, nrm, uv, slots, weights, faces, parts, used, binds, names, materials = ([] for _ in range(11))
     start = first = 0
-    wide = max(mesh.slots.shape[1] for mesh in meshes.values())
+    wide = max(4, *(mesh.slots.shape[1] for mesh in meshes.values()))
     record = {}
     for name, mesh in meshes.items():
         pad = ((0, 0), (0, wide - mesh.slots.shape[1]))
@@ -202,7 +202,7 @@ def write(out, model, meshes, kind, moves, tone):
         normals = mesh.nrm
         if kind == "face":  # Nose and lips would throw hard little shadows. Light the face as one round shape.
             front = meshes["g_face"].pos
-            away = (mesh.pos - [0, (front[:, 1].min() + front[:, 1].max()) / 2, front[:, 2].min()]) * [1, .6, 1]
+            away = (getattr(mesh, "seen", mesh.pos) - [0, (front[:, 1].min() + front[:, 1].max()) / 2, front[:, 2].min()]) * [1, .6, 1]
             normals = away / np.linalg.norm(away, axis=1, keepdims=True)
         pos.append(mesh.pos), nrm.append(normals), uv.append(mesh.uv)
         faces.append(mesh.faces.ravel() + start)
@@ -216,7 +216,9 @@ def write(out, model, meshes, kind, moves, tone):
             image.save(out / f"{colour}.png")
             shade(image, *tone).save(out / f"{dark}.png")
         glint = kind == "face" and GLINT.search(name)  # Painted on black, added as light.
-        record[name] = {"name": "eye_highlight" if glint else name[2:], "keywords": [], "floats": {"_Cull": 2, "_DstBlend": 1 if glint else 0},
+        # Only solid parts get an outline. A mesh that must not have one counts as cut out.
+        cut = ["_ALPHATEST_ON"] if getattr(mesh, "unlined", False) else []
+        record[name] = {"name": "eye_highlight" if glint else name[2:], "keywords": cut, "floats": {"_Cull": 2, "_DstBlend": 1 if glint else 0},
                         "tex": {"_BaseMap": {"tex": colour}, "_ShadeMap": {"tex": dark}}, "line": [.24, .15, .12] if kind != "body" else [.15, .11, .12]}
         materials.append(name)
     slots, weights, binds = np.concatenate(slots), np.concatenate(weights), np.concatenate(binds)

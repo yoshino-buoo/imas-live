@@ -9,6 +9,7 @@ card, figure.webp the whole body with the arms lowered from the T pose.
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from PIL import Image
 MODELS = Path(__file__).resolve().parents[1] / "assets/local-models"
 KEY = np.array([-.42, .5, .76])  # Direction of the light, from the front and above.
 ARMS = {"Arm": 66, "ForeArm": 7, "Hand": 4}  # Degrees each joint is lowered.
+HIGHEST = 34  # A wide skirt keeps the arm up, but no further than this.
 
 
 def turn(axis, degrees):
@@ -50,25 +52,90 @@ class Model:
         # The iris and its light lie on top of everything already drawn there.
         self.parts.sort(key=lambda part: (None, "eye", "glint").index(part["layer"]))
 
-    def posed(self, yaw):
-        """Lower the arms and turn the whole figure a little."""
+    def arms(self, lowered):
+        """What lowering both arms does to each joint."""
         joints, matrices = self.about["joints"], np.tile(np.eye(4), (len(self.names), 1, 1))
+
+        def hinge(name, degrees):
+            pivot, step = np.array(joints[name]), np.eye(4)
+            step[:3, :3] = turn("z", degrees)
+            step[:3, 3] = pivot - step[:3, :3] @ pivot
+            return step
+
         for side, sign in (("L", -1), ("R", 1)):
             parent = np.eye(4)
             for name in ("Arm", "ForeArm", "Hand"):
-                pivot, step = np.array(joints[side + name]), np.eye(4)
-                step[:3, :3] = turn("z", sign * ARMS[name])
-                step[:3, 3] = pivot - step[:3, :3] @ pivot
-                parent = parent @ step
+                parent = parent @ hinge(side + name, sign * (lowered if name == "Arm" else ARMS[name]))
                 matrices[self.names.index(side + name)] = parent
             for digit in ("Index", "Middle", "Ring", "Pinky", "Thumb"):
                 bend = parent
                 for i in (1, 2, 3):
-                    pivot, step = np.array(joints[f"{side}{digit}{i}"]), np.eye(4)
-                    step[:3, :3] = turn("z", sign * (0 if digit == "Thumb" else 14))
-                    step[:3, 3] = pivot - step[:3, :3] @ pivot
-                    bend = bend @ step
+                    bend = bend @ hinge(f"{side}{digit}{i}", sign * (0 if digit == "Thumb" else 14))
                     matrices[self.names.index(f"{side}{digit}{i}")] = bend
+        return matrices
+
+    def carrier(self, name):
+        """The joint of the body that a piece of cloth hangs by in the end."""
+        above = {spring["joint"]: spring["parent"] for spring in self.about.get("cloth", {}).get("springs", ())}
+        while name in above:
+            name = above[name]
+        return name
+
+    def hang(self, matrices):
+        """Let loose cloth and hair come to rest, as swing() in audience-avatars.js does."""
+        about, joints = self.about["cloth"], self.about["joints"]
+        place = lambda joint, point: matrices[self.names.index(joint)][:3] @ [*point, 1]
+        bodies = [(place(body["joint"], body["from"]), place(body["joint"], body["to"]), body["radius"]) for body in about["bodies"]]
+        for spring in about["springs"]:
+            above, root = matrices[self.names.index(spring["parent"])], np.array(joints[spring["joint"]])
+            pivot, arm = place(spring["parent"], root), np.array(spring["tip"]) - root
+            length, still = np.linalg.norm(arm), above[:3, :3] @ (arm / np.linalg.norm(arm))
+            way = still * spring["stiffness"] - [0, spring["gravity"], 0]
+            if not way.any():
+                way = still
+            tip = pivot + way / np.linalg.norm(way) * length
+            for _ in range(4):
+                for i in spring["hits"]:
+                    start, end, radius = bodies[i]
+                    line = end - start
+                    near = start + line * np.clip((tip - start) @ line / max(line @ line, 1e-9), 0, 1)
+                    far = np.linalg.norm(tip - near)
+                    if far < radius + spring["radius"]:
+                        tip = near + (tip - near) / max(far, 1e-6) * (radius + spring["radius"])
+                tip = pivot + (tip - pivot) / np.linalg.norm(tip - pivot) * length
+            way = (tip - pivot) / length
+            x, y, z = np.cross(still, way)
+            cross, step = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]]), np.eye(4)
+            step[:3, :3] = (np.eye(3) + cross + cross @ cross / max(1 + still @ way, 1e-3)) @ above[:3, :3]
+            step[:3, 3] = pivot - step[:3, :3] @ root
+            matrices[self.names.index(spring["joint"])] = step
+
+    def lowered(self):
+        """How far the arms come down before a hand is in the skirt."""
+        arm = [bool(re.match("[LR](Arm|ForeArm|Hand|Index|Middle|Ring|Pinky|Thumb)", self.carrier(name))) for name in self.names]
+        hand = [on and "Arm" not in name and "Cloth" not in name for on, name in zip(arm, self.names)]
+        points, weights = (np.concatenate([part[key] for part in self.parts if not part["layer"]]) for key in ("points", "weights"))
+        waist = self.about["joints"]["Hips"][1] + .12
+        cloth = points[(weights[:, arm].sum(1) < .05) & (points[:, 1] < waist)]
+        held = weights[:, hand].sum(1) > .5
+        points, weights = points[held], weights[held]
+        # How far the clothes reach to each side, by height and depth in small cells.
+        cells, size = {}, .03
+        for x, y, z in cloth:
+            key = x > 0, int(y // size), int(z // size)
+            cells[key] = max(cells.get(key, 0), abs(x))
+        for degrees in range(ARMS["Arm"], HIGHEST, -2):
+            placed = np.einsum("vj,jab,vb->va", weights, self.arms(degrees), np.c_[points, np.ones(len(points))])
+            if all(abs(x) > cells.get((x > 0, int(y // size) + i, int(z // size) + j), 0) for x, y, z, _ in placed for i in (-1, 0, 1) for j in (-1, 0, 1)):
+                return degrees
+        return HIGHEST
+
+    def posed(self, yaw):
+        """Lower the arms and turn the whole figure a little."""
+        self.low = getattr(self, "low", None) or self.lowered()
+        matrices = self.arms(self.low)
+        if "cloth" in self.about:
+            self.hang(matrices)
         view, parts = turn("y", yaw), []
         for part in self.parts:
             blend = np.einsum("vj,jab->vab", part["weights"], matrices)
@@ -143,9 +210,13 @@ def update(folder):
     parts = model.posed(-14)
     top = max(part["points"][:, 1].max() for part in parts)
     # Every figure is as tall as in the scene, where necks share one height.
-    height = 1.72 * neck / 1.256
-    raster(parts, -height / 4, -.03 * height / 1.72, height / 2, 440, 880, 2, .0014).save(folder / "figure.webp", quality=86)
-    print(f"{folder.name}: drawn" + ("" if top < height * .98 else ", top cut off"), flush=True)
+    # Small idols with large heads or hats get a little more room.
+    height = max(1.72 * neck / 1.256, top / .98)
+    # A long train on one side may need the room that is free on the other.
+    left, right = min(part["points"][:, 0].min() for part in parts), max(part["points"][:, 0].max() for part in parts)
+    aside = max(min(-height / 4 - left, height / 4 - right), 0) - max(min(right - height / 4, left + height / 4), 0)
+    raster(parts, -height / 4 - aside, -.03 * height / 1.72, height / 2, 440, 880, 2, .0014).save(folder / "figure.webp", quality=86)
+    print(f"{folder.name}: drawn", flush=True)
 
 
 if __name__ == "__main__":

@@ -71,7 +71,7 @@ def expression(text):
 
 class Rig:
     def __init__(self, parts):
-        self.nodes, self.world = {}, {}
+        self.nodes, self.world, self.swinging = {}, {}, {}
         for tag, part in parts.items():
             for key, node in part["transforms"].items():
                 parent = node["parent"]
@@ -99,13 +99,15 @@ class Rig:
             name = self.nodes[key]["name"]
             if name in JOINTS:
                 return JOINTS[name]
+            if name in self.swinging:
+                return self.swinging[name]
             if name in TORSO:
                 return "Spine2"
             key = self.nodes[key]["parent"]
         return "Hips"
 
-    def position(self, name):
-        return (self.matrix(self.by_name[name])[:3, 3] * MIRROR).round(5).tolist()
+    def position(self, name, offset=(0, 0, 0)):
+        return ((self.matrix(self.by_name[name]) @ [*offset, 1])[:3] * MIRROR).round(5).tolist()
 
 
 def lowest(points, faces):
@@ -159,7 +161,7 @@ def main():
     parser.add_argument("--rest", default="", help="blend shapes of a calm face, written the same way. "
                         "Excitement then leads from this face all the way to --cheer")
     parser.add_argument("--texture-size", type=int, default=1024)
-    parser.add_argument("--group", help="section of the character page: 765, million, 961, gakuen or shiny")
+    parser.add_argument("--group", help="section of the character page: 765, million, 961, cinderella, gakuen, shiny or sidem")
     parser.add_argument("--type", help="Princess, Fairy or Angel")
     args = parser.parse_args()
     build(args, parser.error)
@@ -196,7 +198,10 @@ def build(args, fail):
     if swing.is_file():
         strands, most = fan_hair.settle(rig, json.loads(swing.read_text(encoding="utf-8")))
         print(f"{strands} hair bones hang down, turned by up to {most:.0f} degrees")
-    joints = list(JOINTS.values())
+    # Hair, skirts and sleeves may keep their bones and swing on the page.
+    springs = getattr(args, "springs", None) or {"bones": [], "bodies": []}
+    rig.swinging = {spring["bone"]: f"Cloth{i}" for i, spring in enumerate(springs["bones"])}
+    joints = [*JOINTS.values(), *rig.swinging.values()]
     index = {name: i for i, name in enumerate(joints)}
     out = ROOT / "assets/local-models" / args.id
     out.mkdir(parents=True, exist_ok=True)
@@ -328,9 +333,17 @@ def build(args, fail):
     # mouth is always a little open, and never wide.
     if getattr(args, "rest", None):
         about["cheer"] = [0, 1]
+    if springs["bones"]:
+        about["cloth"] = {
+            "springs": [{"joint": rig.swinging[spring["bone"]], "parent": rig.joint(rig.nodes[rig.by_name[spring["bone"]]]["parent"]),
+                         "tip": rig.position(spring["tip"]), **{key: spring[key] for key in ("stiffness", "drag", "gravity", "radius", "hits")}}
+                        for spring in springs["bones"]],
+            "bodies": [{"joint": rig.joint(rig.by_name[body["bone"]]), "from": rig.position(body["bone"], body["from"]),
+                        "to": rig.position(body["bone"], body["to"]), "radius": body["radius"]} for body in springs["bodies"]]}
     (out / "model.json").write_text(json.dumps({
         **about, "neck": rig.position("Neck"),
-        "joints": {name: rig.position(source) for source, name in JOINTS.items()}, "meshes": meshes,
+        "joints": {**{name: rig.position(source) for source, name in JOINTS.items()},
+                   **{joint: rig.position(bone) for bone, joint in rig.swinging.items()}}, "meshes": meshes,
     }, ensure_ascii=False, indent=1), encoding="utf-8")
     fan_grip.update(out)
     fan_figure.update(out)

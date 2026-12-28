@@ -60,6 +60,9 @@ window.createAudienceAvatars = function (T, cast, options) {
     for (const bone of ['Arm','ForeArm','Hand','UpLeg','Leg','Foot']) joints.push(side + bone);
     for (const digit of digits) for (let i = 1; i <= 3; i++) joints.push(side + digit + i);
   }
+  // Loose cloth and hair, for the models that bring its bones. See swing().
+  const CLOTHS = 56, bodyJoints = joints.length;
+  for (let i=0; i<CLOTHS; i++) joints.push('Cloth'+i);
   const index = Object.fromEntries(joints.map((name,i) => [name,i]));
   // Collapse secondary chains onto the bone that moves their attachment.
   function joint(bone) {
@@ -72,8 +75,15 @@ window.createAudienceAvatars = function (T, cast, options) {
   const root = new T.Group();
   root.name = 'MyGO audience';
   const rows = 256, width = (joints.length+1) * 4;
-  const data = new Float32Array(rows * width * 4);
-  const palette = new T.DataTexture(data, width, rows, T.RGBAFormat, T.FloatType);
+  // The whole picture is sent every frame, so it only grows as tall as the crowd in view.
+  let tall = personal ? 16 : rows, data = new Float32Array(tall * width * 4);
+  const palette = new T.DataTexture(data, width, tall, T.RGBAFormat, T.FloatType);
+  function makeRoom(count) {
+    if (count<=tall || tall>=rows) return;
+    while (tall<count && tall<rows) tall*=2;
+    data = new Float32Array(tall * width * 4);
+    palette.image = {data, width, height:tall};
+  }
   palette.magFilter = palette.minFilter = T.NearestFilter;
   palette.generateMipmaps = false;
 
@@ -428,7 +438,7 @@ window.createAudienceAvatars = function (T, cast, options) {
   function batch(id) {
     const c = cast[id], rest = {};
     c.mesh.updateMatrixWorld(true);
-    for (const name of joints) rest[name] = V().setFromMatrixPosition(c.byName[name].matrixWorld);
+    for (const name of joints) if (c.byName[name]) rest[name] = V().setFromMatrixPosition(c.byName[name].matrixWorld);
     const info = new T.InstancedBufferAttribute(new Float32Array(rows*4),4);
     info.setUsage(T.DynamicDrawUsage);
     const meshes = c.skins.flatMap(skin => {
@@ -471,7 +481,7 @@ window.createAudienceAvatars = function (T, cast, options) {
       });
     });
     // Pivot of the neck in bind space. The original five share one height.
-    return {rest, info, meshes, count:0, neck:c.neck || V(0,1.259,-.012), scale:c.scale || 1, grip:c.grip, cheer:c.cheer || [.12,.43]};
+    return {rest, info, meshes, count:0, neck:c.neck || V(0,1.259,-.012), scale:c.scale || 1, grip:c.grip, cloth:c.cloth && strands(c.cloth,rest), cheer:c.cheer || [.12,.43]};
   }
   const batches = Object.fromEntries(ids.filter(id => cast[id]).map(id => [id,batch(id)]));
   function add(id, actor) {
@@ -490,10 +500,10 @@ window.createAudienceAvatars = function (T, cast, options) {
   const up = V(0,1,0), right = V(1,0,0), front = V(0,0,1);
   const pose = Object.fromEntries(joints.map(name => [name,new T.Matrix4()]));
   const scale = V(), offset = V(), axis = V(), basis = V(), diff = V();
-  const swing = Q(), rot = Q(), yaw = Q(), torso = Q(), head = Q(), wrist = Q();
+  const shortest = Q(), rot = Q(), yaw = Q(), torso = Q(), head = Q(), wrist = Q();
   const neck = V(), headPos = V(), origin = V(), shoulder = V(), ankle = V(), palm = V(), elbow = V();
   const tip = V(), dir = V(), bend = V(), world = new T.Matrix4();
-  let rest, neckRest, size, hold, used = 0;
+  let rest, neckRest, size, hold, now = 0, used = 0;
 
   // All native vertices are in the same bind coordinates. Position each joint at
   // its target, then rotate and stretch only along the length of the segment.
@@ -510,7 +520,7 @@ window.createAudienceAvatars = function (T, cast, options) {
     basis.subVectors(to,from);
     const stretch = basis.length()/length;
     rot.copy(frame);
-    if (stretch > .001) rot.premultiply(swing.setFromUnitVectors(axis,basis.normalize()));
+    if (stretch > .001) rot.premultiply(shortest.setFromUnitVectors(axis,basis.normalize()));
     return place(name,from,rot,horizontal?stretch:size,horizontal?size:stretch);
   }
   const curl = new T.Matrix4(), pivot = new T.Matrix4();
@@ -802,15 +812,139 @@ window.createAudienceAvatars = function (T, cast, options) {
     fingers(side,s,grip,pointing,grip&&!rod,rail>.55,fitted&&fitted.bend);
   }
 
+  // Loose cloth and hair as the game does it: every bone has a tip that keeps its speed, is pulled down
+  // and back to where the bone above would carry it, and stays outside the round parts of the
+  // body. The numbers are the game's own, for sixty steps a second.
+  // They say nothing of weight for hair, as nobody bows that deep there. WEIGHT is how much of
+  // what holds a lock in place is its weight: no change on an upright head, but it hangs from a
+  // lowered one.
+  const WEIGHT = .65;
+  // Balls far wider than the body are walls that keep hair behind an upright head. A bow takes the
+  // hair through them, and they would throw it aside: they give way to a lowered head, and to
+  // hair that is deep inside until it has fallen back by itself.
+  const WALL = .2, DEEP = .07;
+  // The game's drag is for small swings. Hair thrown right over would float back: the farther it is
+  // from where it belongs, the harder it falls.
+  const FALL = 3;
+  function strands({springs, bodies}, rest) {
+    const order = new Map(springs.map((s,i) => [s.joint,i])), hair = new Set(['Head']);
+    for (const s of springs) if (hair.has(s.parent)) hair.add(s.joint);
+    return {
+      springs:springs.map(s => {
+        const arm = V().fromArray(s.tip).sub(rest[s.joint]), length = arm.length();
+        // What hangs by its weight alone slips round the arm. The rest is sewn on.
+        const slips = /ForeArm$/.test(s.parent) && s.gravity>=s.stiffness;
+        const weight = hair.has(s.joint) && !s.gravity ? WEIGHT : 0, still = arm.divideScalar(length);
+        const walls = new Set(hair.has(s.joint) ? s.hits.filter(h => bodies[h].radius>=WALL && !hair.has(bodies[h].joint)) : []);
+        return {...s, walls, weight, falls:hair.has(s.joint) ? FALL : 0, pull:still.clone().setY(still.y+weight), above:order.get(s.parent) ?? -1, still, length, slips, keeps:Math.log(1-Math.min(.99,s.drag))};
+      }),
+      bodies:bodies.map(b => ({...b, from:V().fromArray(b.from), to:V().fromArray(b.to)}))
+    };
+  }
+  const pin = V(), still = V(), way = V(), line = V(), near = V(), along = V(), flatA = V(), flatB = V();
+  const columnX = V(), columnY = V(), columnZ = V(), spinFrame = new T.Matrix4(), bodyTurn = Q(), bent = Q();
+  const clothQ = Array.from({length:CLOTHS}, Q), bodyFrom = [], bodyTo = [];
+  // How a joint is turned, without the stretch along its length.
+  function turnOf(out, name) {
+    pose[name].extractBasis(columnX,columnY,columnZ);
+    return out.setFromRotationMatrix(spinFrame.makeBasis(columnX.normalize(),columnY.normalize(),columnZ.normalize()));
+  }
+  // The angle a sleeve slips round the forearm, so that it hangs down and not to the side.
+  function slip(state, s, ease) {
+    const side = s.parent[0];
+    along.subVectors(rest[side+'Hand'],rest[side+'ForeArm']).normalize().applyQuaternion(bodyTurn);
+    flatA.copy(s.still).applyQuaternion(bodyTurn);
+    flatA.addScaledVector(along,-flatA.dot(along)).normalize();
+    flatB.set(0,-1,0).addScaledVector(along,along.y);
+    // An upright arm has no round to go: there the sleeve only folds down.
+    const lying = T.MathUtils.smoothstep(flatB.length(),.2,.65), last = state.slip[side];
+    flatB.normalize();
+    let wanted = Math.atan2(diff.crossVectors(flatA,flatB).dot(along),flatA.dot(flatB));
+    // Half a turn is the same either way. Stay on the side it came from.
+    if (Math.abs(wanted)>2.6 && wanted*last<0) wanted += 2*Math.PI*Math.sign(last);
+    state.slip[side] = last+(wanted*lying-last)*ease;
+  }
+  function swing(avatar, {cloth:{springs, bodies}}) {
+    let state = avatar.cloth;
+    if (state?.springs!==springs) state = avatar.cloth = {springs, tips:new Float32Array(springs.length*3), speeds:new Float32Array(springs.length*3), slip:{L:0,R:0}, clock:-1};
+    const {tips, speeds} = state, passed = now-state.clock;
+    // Someone new, or out of sight for a while: no swing left over from before.
+    const fresh = passed<0 || passed>.4;
+    if (!fresh && passed<.002) return replace(state);
+    state.clock = now;
+    const steps = fresh ? 30 : Math.ceil(passed*60/1.3), k = fresh ? 1 : passed*60/steps, ease = fresh ? 1 : 1-Math.exp(-14*passed);
+    for (const [i,b] of bodies.entries()) {
+      (bodyFrom[i] ||= V()).copy(b.from).applyMatrix4(pose[b.joint]);
+      (bodyTo[i] ||= V()).copy(b.to).applyMatrix4(pose[b.joint]);
+    }
+    const slipped = {L:false,R:false};
+    const upright = T.MathUtils.smoothstep(columnY.setFromMatrixColumn(pose.Head,1).normalize().y,.6,.95);
+    for (let step=0; step<steps; step++) for (let i=0; i<springs.length; i++) {
+      const s = springs[i], j = 3*i, reach = s.length*size;
+      if (s.above<0) {
+        turnOf(bodyTurn,s.parent);
+        if (s.slips) {
+          const side = s.parent[0];
+          if (!slipped[side]) slip(state,s,ease);
+          slipped[side] = true;
+          along.subVectors(rest[side+'Hand'],rest[side+'ForeArm']).normalize().applyQuaternion(bodyTurn);
+          bodyTurn.premultiply(bent.setFromAxisAngle(along,state.slip[side]));
+        }
+      } else bodyTurn.copy(clothQ[s.above]);
+      pin.copy(rest[s.joint]).applyMatrix4(pose[s.parent]);
+      still.copy(s.still).applyQuaternion(bodyTurn);
+      if (fresh && !step) {
+        tip.copy(pin).addScaledVector(still,reach).toArray(tips,j);
+        speeds[j]=speeds[j+1]=speeds[j+2]=0;
+      }
+      way.copy(s.pull).applyQuaternion(bodyTurn);
+      const stay = Math.exp(s.keeps*k);
+      let push = s.stiffness*size*k;
+      if (s.falls) {
+        diff.set(way.x,way.y-s.weight,way.z).normalize();
+        const off = Math.min(1,1-diff.dot(tip.fromArray(tips,j).sub(pin).normalize()));
+        push *= 1+s.falls*off;
+      }
+      const vx = speeds[j]*stay+way.x*push, vy = speeds[j+1]*stay+(way.y-s.weight)*push-s.gravity*size*k, vz = speeds[j+2]*stay+way.z*push;
+      way.set(tips[j]+vx*k,tips[j+1]+vy*k,tips[j+2]+vz*k).sub(pin).setLength(reach);
+      for (const hit of s.hits) {
+        tip.addVectors(pin,way);
+        const b = bodies[hit], from = bodyFrom[hit], wide = (b.radius+s.radius)*size;
+        line.subVectors(bodyTo[hit],from);
+        const long = line.lengthSq();
+        near.copy(from);
+        if (long>1e-8) near.addScaledVector(line,T.MathUtils.clamp(diff.subVectors(tip,from).dot(line)/long,0,1));
+        diff.subVectors(tip,near);
+        const far = diff.length();
+        if (far>=wide || far<1e-5) continue;
+        const firm = s.walls.has(hit) ? upright*(1-T.MathUtils.smoothstep(wide-far,DEEP*.4*size,DEEP*size)) : 1;
+        way.addScaledVector(diff,firm*(wide-far)/far).setLength(reach);
+      }
+      tip.addVectors(pin,way);
+      // Never faster than a thrown sleeve, or a jump across the hall would whirl everything up.
+      diff.set(tip.x-tips[j],tip.y-tips[j+1],tip.z-tips[j+2]).divideScalar(k).clampLength(0,.16);
+      diff.toArray(speeds,j);
+      tip.toArray(tips,j);
+      clothQ[i].setFromUnitVectors(still,way.divideScalar(reach)).multiply(bodyTurn);
+      place(s.joint,pin,clothQ[i]);
+    }
+    state.turns ||= new Float32Array(springs.length*4);
+    for (let i=0; i<springs.length; i++) clothQ[i].toArray(state.turns,4*i);
+  }
+  // Drawn again within the same moment, as for the big screen: the cloth has not moved on.
+  function replace({springs, turns}) {
+    for (const [i,s] of springs.entries()) place(s.joint,pin.copy(rest[s.joint]).applyMatrix4(pose[s.parent]),clothQ[i].fromArray(turns,4*i));
+  }
+
   function emit(batch, brightness, showHead, parent, clock, phase, cheer) {
     const cycle = 3.7 + .58*Math.cos(phase);
     const blink = 1 - T.MathUtils.smoothstep(Math.abs((clock+phase)%cycle-cycle*.5),.025,.112);
-    batch.info.setXYZW(batch.count++, (used+.5)/rows, brightness, showHead?blink:-1,cheer);
+    batch.info.setXYZW(batch.count++, (used+.5)/tall, brightness, showHead?blink:-1,cheer);
     let k = used++*width*4;
-    for (const name of joints) {
-      const m = parent ? world.multiplyMatrices(parent,pose[name]) : pose[name];
+    for (let i=0; i<joints.length; i++, k+=16) {
+      if (i>=bodyJoints+(batch.cloth?.springs.length || 0)) continue;
+      const m = parent ? world.multiplyMatrices(parent,pose[joints[i]]) : pose[joints[i]];
       m.toArray(data,k);
-      k+=16;
     }
     writeLight(k,parent);
   }
@@ -878,7 +1012,8 @@ window.createAudienceAvatars = function (T, cast, options) {
     avatar.facing = facing || 0;
     tracked.add(avatar);
   }
-  function drawPlayer({rig,id,facing,seed}, clock, scene) {
+  function drawPlayer(avatar, clock, scene) {
+    const {rig,id,facing,seed} = avatar;
     if (!rig.torso.visible || !rig.torso.parent) return;
     const parent = rig.torso.parent;
     if (parent!==scene) parent.updateWorldMatrix(true,false);
@@ -931,6 +1066,7 @@ window.createAudienceAvatars = function (T, cast, options) {
       }
       arm(side,l.s,goal,!!stick||l.gripG.visible,l.finger.visible,diff.subVectors(l.tip,l.W),axis,rail,l.uprightGrip && tilt<1.3,l.clap||0,l);
     }
+    if (batch.cloth) swing(avatar,batch);
     const raised = Math.max(rig.limbs[0].W.y,rig.limbs[1].W.y)-rig.chest.y;
     const cheer = batch.cheer[0]+(batch.cheer[1]-batch.cheer[0])*T.MathUtils.smoothstep(raised,-.2,.26);
     emit(batch,rig===window.__playerRig ? 1.06 : .91,rig.headM.visible,transform,clock,seed,cheer);
@@ -1019,6 +1155,8 @@ window.createAudienceAvatars = function (T, cast, options) {
     }
     view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     used=halos.instanceCount=0;
+    now=clock;
+    makeRoom(tracked.size);
     const {house,front,rim,side,phase} = cues;
     const ambientOnly=window.__biliOn&&window.__hideLights;
     haze.visible=floor.visible=!ambientOnly&&!personal;
