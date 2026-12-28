@@ -98,11 +98,22 @@ def turn(q):
     return [q[0], -q[1], -q[2], q[3]]
 
 
+def halves(*angles):
+    return [(np.sin(a), np.cos(a)) for a in np.radians(angles) / 2]
+
+
 def euler(x, y, z):
     """Quaternions of Unity's angles: about z first, then x, then y."""
-    (sx, cx), (sy, cy), (sz, cz) = ((np.sin(a), np.cos(a)) for a in np.radians([x, y, z]) / 2)
+    (sx, cx), (sy, cy), (sz, cz) = halves(x, y, z)
     return np.stack([cy * sx * cz + sy * cx * sz, sy * cx * cz - cy * sx * sz,
                      cy * cx * sz - sy * sx * cz, cy * cx * cz + sy * sx * sz], -1)
+
+
+def maya(x, y, z):
+    """The same for things that are held, whose angles are those of the drawing program: about x first, then y, then z."""
+    (sx, cx), (sy, cy), (sz, cz) = halves(x, y, z)
+    return np.stack([sx * cy * cz - cx * sy * sz, cx * sy * cz + sx * cy * sz,
+                     cx * cy * sz - sx * sy * cz, cx * cy * cz + sx * sy * sz], -1)
 
 
 # ---- Dance -------------------------------------------------------------------
@@ -183,7 +194,7 @@ def things(path):
             key = keys[np.clip(np.searchsorted(keys[:, 0], seconds + 1e-5, "right") - 1, 0, len(keys) - 1)]
             u = seconds - key[:, 0]
             values.append(((key[:, 1] * u + key[:, 2]) * u + key[:, 3]) * u + key[:, 4])
-        yield found[1], np.stack(values[:3], 1) * [-1, 1, 1], euler(*values[3:6]) * [1, -1, -1, 1]
+        yield found[1], np.stack(values[:3], 1) * [-1, 1, 1], maya(*values[3:6]) * [1, -1, -1, 1]
 
 
 def grip(member, moves, bones, turns, where, turn_):
@@ -318,21 +329,30 @@ def around(cube):
 
 def sway(text):
     """Springs and the shapes they bounce off, from the settings beside a model."""
-    shapes, springs, count = [], [], {}
+    shapes, springs, count, common = [], [], {}, {}
     for block in re.split(r"\n(?=\S)", text):
         head, *lines = block.split("\n")
         kind, _, path = head.partition(": ")
         fields = dict(line.strip().split(": ", 1) for line in lines if ": " in line)
         bone = path.strip().split("/")[-1]
-        if kind == "SwayCollider":
+        numbers = lambda name: [float(v) for v in fields[name].split(",")]
+        if kind == "SwayManager":
+            common = fields
+        elif kind == "SwayCollider":
             number = count[bone] = count.get(bone, -1) + 1
             shapes.append({"key": f"{bone}#{number}", "bone": bone, "kind": fields["type"], "radius": float(fields["radius"]),
                            "length": float(fields["distance"]) if fields["type"] == "Capsule" else 0, "axis": "XYZ".index(fields["axis"]),
-                           "offset": point([float(v) for v in fields["offset"].split(",")])})
+                           "offset": point(numbers("offset"))})
+            if fields["type"] == "Bridge":  # From this bone to another one.
+                shapes[-1]["to"] = fields["bridgetgt"].split("/")[-1]
         elif kind == "SwayBone":
-            limits = [abs(float(fields[name])) for name in ("minYAngle", "maxYAngle", "minZAngle", "maxZAngle")]
+            limits, skirt = [float(fields[name]) for name in ("minYAngle", "maxYAngle", "minZAngle", "maxZAngle")], fields.get("isSkirt") == "True"
+            if fields["refParam"] == "Manager" and not skirt:
+                fields = {**fields, **{name: common[name] for name in ("stiffnessForce", "dragForce", "followForce", "gravity")}}
             springs.append({"bone": bone, "radius": float(fields["radius"]), "drag": float(fields["dragForce"]), "stiff": float(fields["stiffnessForce"]),
-                            "limit": max(limits) if fields["limitAngle"] == "True" else 180, "skirt": fields.get("isSkirt") == "True",
+                            "limit": max(map(abs, limits)) if fields["limitAngle"] == "True" else 180, "skirt": skirt,
+                            "range": limits if fields["limitAngle"] == "True" else None, "follow": float(fields["followForce"]),
+                            "gravity": numbers("gravity")[1], "twice": fields.get("hitTwice") == "True",
                             "hits": [value.split("/")[-1] for name, value in fields.items() if name.isdigit()]})
     return shapes, springs
 

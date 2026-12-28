@@ -9,7 +9,6 @@
   const CHANGE = .3; // Seconds to go over to another part of the dance.
   const WIDE = 1.25; // How far a strip minds a leg beside it, in distances it keeps from one below.
   const OPEN = .17; // Seconds in which a fan opens out in a hand.
-  const SLEEVE = .032, PALM = .09; // How thick an arm is for hair, and how far a hand reaches beyond the wrist.
   // The other game's hair and cloth, see hang(). The same rules as in audience-avatars.js.
   const WEIGHT = .65, WALL = .2, DEEP = .07, FALL = 3, FAST = .16;
 
@@ -243,22 +242,20 @@
       // Springs, from the root of each strand to its tip.
       const children = bones.map(() => []);
       this.parent.forEach((p, i) => { if (p >= 0) children[p].push(i); });
-      this.shapes = new Map(about.shapes.filter(s => (s.kind === 'Sphere' || s.kind === 'Capsule') && names.has(s.bone)).map(s => [s.key, {...s, i:names.get(s.bone)}]));
+      this.shapes = new Map(about.shapes.filter(s => s.kind !== 'Plane' && (s.kind !== 'Bridge' || names.has(s.to)) && names.has(s.bone)).map(s => [s.key, {...s, i:names.get(s.bone), end:names.get(s.to)}]));
       this.ropes = about.bodies && this.tie(about);
       this.springs = (this.ropes ? [] : about.springs).filter(s => names.has(s.bone) && children[names.get(s.bone)].length).map(s => {
         const i = names.get(s.bone), tail = this.offset[children[i][0]], length = Math.hypot(...tail);
-        return {...s, i, length, toward:norm(tail.slice()), limit:Math.cos(Math.min(175, s.limit) * Math.PI / 180), angle:s.limit * Math.PI / 180,
-                hits:s.hits.map(key => this.shapes.get(key)).filter(Boolean), now:null, before:[0, 0, 0]};
+        // Shows exported before have less to go by, and skirts have a way of their own.
+        const free = !s.skirt && s.gravity != null, usual = h => h && (free || h.kind !== 'Bridge');
+        return {...s, i, length, free, toward:norm(tail.slice()), limit:Math.cos(Math.min(175, s.limit) * Math.PI / 180), angle:s.limit * Math.PI / 180,
+                hits:s.hits.map(key => this.shapes.get(key)).filter(usual), now:null, before:[0, 0, 0], from:null};
       }).filter(s => s.length > 1e-4).sort((a, b) => a.i - b.i);
       this.loose = new Set();
       const mark = i => { this.loose.add(i); children[i].forEach(mark); };
       (this.ropes?.springs || this.springs).forEach(s => mark(s.i));
       this.looseOrder = [...this.loose].sort((a, b) => a - b);
       this.sprung = new Map(this.springs.map(s => [s.i, s]));
-      const locks = new Set([names.get('ATAMA')]);
-      this.order.forEach(i => { if (locks.has(this.parent[i])) locks.add(i); });
-      this.springs.forEach(s => { s.lock = locks.has(s.i); });
-      this.arms = ['L', 'R'].map(side => [names.get('UDE_' + side), names.get('TE_' + side)]).filter(arm => arm.every(i => i != null));
 
       // Meshes. Everything is placed in world space by the bones alone.
       this.uniforms = {light:{value:new T.Vector3(1, 1, 1)}, rim:{value:new T.Vector3()}, front:{value:new T.Vector3(0, 0, 1)}, crown:{value:new T.Vector3(0, 1, 0)}, width:{value:.0015},
@@ -639,15 +636,13 @@
         const centre = rot(this.turn[shape.i], shape.offset, [0, 0, 0]).map((v, k) => v + this.place[shape.i][k]), way = [0, 0, 0];
         way[shape.axis] = 1;
         rot(this.turn[shape.i], way, way);
-        balls.push([shape, {centre, way, half:shape.length / 2}]);
+        if (shape.kind === 'Bridge') {
+          const a = this.place[shape.i], b = this.place[shape.end], line = b.map((v, k) => v - a[k]), long = Math.hypot(...line);
+          balls.push([shape, {centre:a.map((v, k) => (v + b[k]) / 2), way:line.map(v => v / long), half:long / 2}]);
+        } else balls.push([shape, {centre, way, half:shape.length / 2}]);
       }
       const lifts = new Map();
       const where = new Map(balls);
-      // Both arms from the elbow to the fingers. The models only keep the tips of some locks clear of them.
-      const arms = this.arms.flatMap(([elbow, wrist]) => {
-        const a = this.place[elbow], b = this.place[wrist], palm = rot(this.turn[wrist], [this.offset[wrist][0] < 0 ? -PALM : PALM, 0, 0], [0, 0, 0]);
-        return [[a, b.map((v, k) => v - a[k])], [b, palm]];
-      });
       // A skirt or coat over bare legs: each strip stays on its own outer side of the legs. That
       // side goes with a leg: what hangs in front of it lies on top once the thigh is raised.
       const hip = this.parent[this.thighs[0]], coat = !this.sheet && hip != null && mul(this.turn[hip], inv(this.rests[hip].q), [0, 0, 0, 1]);
@@ -662,7 +657,11 @@
           const s = this.sprung.get(i);
           if (!s) { this.turn[i] = home; continue; }
           const still = rot(home, s.toward, [0, 0, 0]);
-          if (!s.now || reset && steps === 30) { s.now = start.map((v, k) => v + still[k] * s.length); s.before = s.now.slice(); }
+          if (!s.now || reset && steps === 30) { s.now = start.map((v, k) => v + still[k] * s.length); s.before = s.now.slice(); s.from = null; }
+          if (s.free) {
+            this.turn[i] = mul(between(still, this.sway(s, start, still, home, where, steps > 0)), home, [0, 0, 0, 1]);
+            continue;
+          }
           let tip = s.now;
           if (steps > 0) {
             tip = s.now.map((v, k) => v + (v - s.before[k]) * (1 - s.drag) + still[k] * s.stiff * 1.7);
@@ -698,19 +697,6 @@
               }
             }
           }
-          if (s.lock) for (const [from, line] of arms) {
-            const hair = tip.map((v, k) => v - start[k]), off = start.map((v, k) => v - from[k]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-            const aa = dot(hair, hair), bb = dot(line, line), ab = dot(hair, line), ao = dot(hair, off), bo = dot(line, off), clip = v => Math.max(0, Math.min(1, v));
-            // Where the two come closest: that far down the lock, and that far along the arm.
-            let u = clip((ab * bo - ao * bb) / Math.max(1e-9, aa * bb - ab * ab));
-            const t = clip((ab * u + bo) / bb);
-            u = clip((ab * t - ao) / aa);
-            const away = off.map((v, k) => v + hair[k] * u - line[k] * t), far = Math.hypot(...away), need = SLEEVE + s.radius * .6;
-            if (far >= need || far < 1e-5 || u < .05) continue;
-            tip = tip.map((v, k) => v + away[k] / far * (need - far) / Math.max(.35, u));
-            way = norm(tip.map((v, k) => v - start[k]));
-            tip = start.map((v, k) => v + way[k] * s.length);
-          }
           if (s.skirt && this.sheet) {
             // Between the legs the skirt below is stretched into one sheet. Stay outside it.
             const {across, ahead, legs} = this.sheet, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -736,6 +722,44 @@
         }
         steps--;
       } while (steps > 0);
+    }
+
+    // Hair, ribbons and the like by all that the game says about them: how far a tip is carried along when
+    // its bone moves, a weight of its own, and how far it may turn to each side.
+    sway(s, start, still, home, where, moves) {
+      let tip = s.now;
+      if (moves) {
+        const carried = s.from ? start.map((v, k) => (v - s.from[k]) * s.follow) : [0, 0, 0];
+        tip = s.now.map((v, k) => v + carried[k] + (v - s.before[k]) * (1 - s.drag) + still[k] * s.stiff);
+        tip[1] += s.gravity;
+        s.before = s.now.map((v, k) => v + carried[k]);
+        s.from = start.slice();
+      }
+      const way = [0, 0, 0], reach = () => {
+        for (let k = 0; k < 3; k++) way[k] = tip[k] - start[k];
+        norm(way);
+        tip = start.map((v, k) => v + way[k] * s.length);
+      };
+      reach();
+      for (let round = s.twice ? 2 : 1; round; round--) for (const hit of s.hits) {
+        const {centre, way:along, half} = where.get(hit), from = tip.map((v, k) => v - centre[k]), t = from[0] * along[0] + from[1] * along[1] + from[2] * along[2];
+        const u = Math.max(-half, Math.min(half, t)), away = from.map((v, k) => v - along[k] * u), far = Math.hypot(...away), need = hit.radius + s.radius;
+        if (far >= need || far < 1e-5) continue;
+        tip = tip.map((v, k) => v + away[k] / far * (need - far));
+        reach();
+      }
+      if (s.range) {
+        // Bones point along x. The angles are those about y and z from the pose at rest, and count the other way round here.
+        const angles = v => [Math.atan2(v[2], v[0]), Math.asin(Math.max(-1, Math.min(1, -v[1])))];
+        const rest = s.zero ||= angles(s.toward), now = angles(rot(inv(home), way, [0, 0, 0]));
+        const [a, b] = now.map((v, k) => rest[k] + Math.max(s.range[k * 2] * Math.PI / 180, Math.min(s.range[k * 2 + 1] * Math.PI / 180, v - rest[k])));
+        if (Math.abs(a - now[0]) + Math.abs(b - now[1]) > 1e-6) {
+          rot(home, [Math.cos(b) * Math.cos(a), -Math.sin(b), Math.cos(b) * Math.sin(a)], way);
+          tip = start.map((v, k) => v + way[k] * s.length);
+        }
+      }
+      s.now = tip;
+      return way;
     }
 
     // What the other game says about hair and cloth: a stiffness, a drag and round parts of the body.
