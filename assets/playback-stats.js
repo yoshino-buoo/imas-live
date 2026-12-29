@@ -47,6 +47,8 @@
   const tiles = make('dl', 'stTiles', body);
   const tile = () => { const box = make('div', '', tiles), label = make('dt', '', box), value = make('dd', '', box); return {box, label, value}; };
   const ahead = tile(), stalls = tile(), moves = tile(), drift = tile();
+  const align = make('button', 'ghostBtn', drift.box);
+  align.type = 'button';
   const listHead = make('div', 'stListHead', body), listTitle = make('b', '', listHead), test = make('button', 'ghostBtn', listHead);
   test.type = 'button';
   const list = make('ul', 'stList', body), hint = make('p', 'hint', body);
@@ -119,7 +121,10 @@
     put(stalls.label, L('卡顿', '停止')); put(stalls.value, look.stalls ? L(`${look.stalls} 次 / ${look.still.toFixed(1)} 秒`, `${look.stalls}回 / ${look.still.toFixed(1)}秒`) : L('0 次', '0回'));
     put(moves.label, L('换线', '切り替え')); put(moves.value, L(`${look.moves} 次`, `${look.moves}回`));
     show(drift.box, look.drift !== null);
-    if (look.drift !== null) { put(drift.label, L('与房间相差', 'ルームとの差')); put(drift.value, L(`${look.drift.toFixed(1)} 秒`, `${look.drift.toFixed(1)}秒`)); }
+    if (look.drift !== null) { put(drift.label, L('与房间相差', 'ルームとの差')); put(drift.value, L(`${look.drift.toFixed(2)} 秒`, `${look.drift.toFixed(2)}秒`)); }
+    put(align, look.aligning ? L('同步中', '同期中') : L('同步', '同期'));
+    align.title = L('立即与房间进度精确对齐', 'ルームの再生位置に正確に合わせます');
+    align.disabled = look.aligning || look.state !== 'good';
     put(listTitle, L('可用线路', '利用できるサーバー'));
     put(test, look.testing ? L('测速中…', '測定中…') : L('重新测速', '再測定'));
     test.disabled = look.testing || look.nodes.length < 2;
@@ -127,6 +132,15 @@
     put(hint, L('只显示这台设备的情况。变慢时会自动换到更快的线路，清晰度不变。', 'この端末の状況です。遅くなると、画質はそのままで速いサーバーに自動で切り替わります。'));
   }
   reload.addEventListener('click', () => { window.RoomNativeVideo.reload(); paint(); });
+  align.addEventListener('click', async () => {
+    const work = window.RoomNativeVideo.align();
+    paint();
+    const off = await work, left = Math.abs(off).toFixed(2);
+    paint();
+    window.__toast?.(off === null ? L('暂时无法同步，请稍后再试', '現在は同期できません。しばらくしてからお試しください')
+      : left <= .06 ? L('已与房间同步', 'ルームと同期しました')
+        : L(`已调整，仍相差 ${left} 秒，可再试一次`, `調整しました。差は${left}秒です。もう一度お試しください`));
+  });
   test.addEventListener('click', () => { window.RoomNativeVideo.test(); paint(); });
 
   function toggle(open = !isOpen()) {

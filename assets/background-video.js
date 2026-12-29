@@ -113,8 +113,6 @@
   let nativePending = null;
   let nativePendingTimer = 0;
   let nativeLastAutoSyncAt = -Infinity;
-  // Seconds a video may be off its place in the room before it is moved.
-  const AWAY = .5;
   let preparingNativeRooms = 0;
   const preparedRooms = new Map();
   const nativeSources = new Map();
@@ -716,7 +714,7 @@
     nativePendingTimer=setTimeout(cancelNativePending,12000);
   }
 
-  window.RoomNativeVideo={prepare:prepareNativeRoom,prime:primeNativeRoom,cancel:cancelNativePending,look:lookAtPlayback,test:testNativeRoutes,reload:()=>reloadVideo()};
+  window.RoomNativeVideo={prepare:prepareNativeRoom,prime:primeNativeRoom,cancel:cancelNativePending,look:lookAtPlayback,test:testNativeRoutes,align:alignNativeVideo,reload:()=>reloadVideo()};
   const invitedCode=new URLSearchParams(location.search).get("room")?.toLowerCase();
   const invitedPreparation=prepareNativeRoom(invitedCode);
   if(invitedPreparation){
@@ -779,7 +777,7 @@
     return {
       state, label:routes.label(source.src), width:video.videoWidth, height:video.videoHeight,
       need:nativeBitrate(source), past:holder.past, full:!!holder.full, ahead:holder.ahead||0,
-      stalls:holder.stalls, still:holder.still, moves:holder.moves, testing:!!holder.testing,
+      stalls:holder.stalls, still:holder.still, moves:holder.moves, testing:!!holder.testing, aligning:!!holder.aligning,
       drift:!holder.solo&&media&&!media.paused&&!video.ended?Math.abs(roomPosition(media)-video.currentTime):null,
       nodes:(source.srcs||[source.src]).map(src=>({label:routes.label(src),here:src===source.src,testing:holder.testing===src,...routes.about(src)})),
     };
@@ -877,6 +875,33 @@
     if(!holder.solo)syncNativePlayback(holder,nativeMedia(holder));
     updUI();
     return true;
+  }
+
+  // Puts the video exactly in its place, once and only when asked. How long a player needs
+  // to go on after a jump is only known afterwards, so the next jump makes up for it.
+  // Gives how far off it is in the end, in seconds, or null if it could not be done.
+  async function alignNativeVideo() {
+    const holder=nativeStage, video=holder?.video, source=holder?.source, media=holder&&nativeMedia(holder), key=roomVideoKey;
+    if(!media||holder.solo||holder.aligning)return null;
+    const valid=()=>nativeStage===holder&&holder.video===video&&holder.source===source&&roomVideoKey===key&&
+      !media.paused&&!video.paused&&!video.ended&&!video.error&&!holder.refreshing&&!holder.renewing;
+    const late=()=>roomPosition(media)-video.currentTime;
+    if(!valid())return null;
+    holder.aligning=true;
+    try{
+      let lead=0;
+      for(let jump=0;jump<4&&Math.abs(late())>.03;jump++){
+        const to=roomPosition(media)+lead;
+        if(to>(video.duration||0)-1)return null;
+        nativeLastAutoSyncAt=performance.now();
+        video.currentTime=to;
+        if(!await until(()=>!valid()||!video.seeking&&video.readyState>2&&video.currentTime>to+.3,8000)||!valid())return null;
+        // Longer than that was loading, which says nothing about the next jump.
+        const off=late();
+        lead=Math.abs(off)>.6?0:Math.max(0,Math.min(.6,lead+off));
+      }
+      return late();
+    }finally{holder.aligning=false}
   }
 
   // A stream that dries up reports no error, so how it fills is watched.
@@ -1020,7 +1045,7 @@
       return;
     }
     const needsPlayback=video.paused||video.ended||holder.playback;
-    if(video.ended||Math.abs(video.currentTime-position)>AWAY)video.currentTime=position;
+    if(video.ended||Math.abs(video.currentTime-position)>room.tolerance)video.currentTime=position;
     if(needsPlayback)resumeNativeVideo(holder);
   }
 
@@ -1330,7 +1355,7 @@
     const video=holder.video;
     if(!activeMedia||activeMedia.paused||video.paused||video.seeking||video.readyState<2)return;
     // A server or an address that is being changed places the video itself.
-    if(holder.refreshing||holder.renewing||holder.moving||holder.next)return;
+    if(holder.refreshing||holder.renewing||holder.moving||holder.next||holder.aligning)return;
     const duration=video.duration>0&&Number.isFinite(video.duration)?video.duration:holder.source.duration;
     const target=Math.min(duration,roomPosition(activeMedia));
     if(target>=duration){
@@ -1340,11 +1365,12 @@
     }
     const now=performance.now(), late=target-video.currentTime;
     // Jumping forward uses up what is loaded, and a slow connection would only stop again.
-    // So a small lag is made up for once some seconds more have arrived.
-    const need=Math.min(duration-.1,target+(late>0?5:.1));
+    // So a small lag is made up for once two seconds from here have arrived. Browsers hold
+    // no more than that in the first seconds, however quick the connection.
+    const need=Math.min(duration-.1,late>0?Math.max(target+.5,video.currentTime+2):target+.1);
     let loaded=false;
     for(let i=0;i<video.buffered.length;i++)if(video.buffered.start(i)<=target&&video.buffered.end(i)>=need)loaded=true;
-    if(Math.abs(late)>(loaded?AWAY:2)&&now-nativeLastAutoSyncAt>5000){
+    if(Math.abs(late)>(loaded?room.tolerance:2)&&now-nativeLastAutoSyncAt>5000){
       nativeLastAutoSyncAt=now;
       video.currentTime=target;
     }

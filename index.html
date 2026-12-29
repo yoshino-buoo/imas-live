@@ -137,7 +137,7 @@ html{background:#050a14}
 <link rel="stylesheet" href="./assets/wotagei.css?v=dock-1">
 <link rel="stylesheet" href="./assets/mayoiuta.css?v=dock-1">
 <link rel="stylesheet" href="./assets/shortcuts.css?v=4">
-<link rel="stylesheet" href="./assets/ui.css?v=ui-43">
+<link rel="stylesheet" href="./assets/ui.css?v=ui-44">
 <link rel="stylesheet" href="./assets/dock.css?v=27">
 <link rel="stylesheet" href="./assets/character-select.css?v=4">
 
@@ -441,6 +441,8 @@ html{background:#050a14}
     <div class="row"><label for="biliQuality">B 站视频清晰度</label>
       <select id="biliQuality"><option value="720" selected>720P（默认）</option><option value="360">360P（省流量）</option></select></div>
     <p class="hint" id="biliQualityInfo" hidden></p>
+    <div class="row"><label for="syncTolerance">联机同步容差</label><input id="syncTolerance" type="range" min="0.5" max="1.5" step="0.1" value="0.5"><span id="syncToleranceV"></span></div>
+    <p class="hint">联机时，本机进度与房间相差超过此值会自动对齐。调小更同步，调大可减少跳转。默认 0.5 秒，仅对本机生效。</p>
     <p class="hint">放视频时显示哪些舞台元素。画面放大到 105% 以上时，前排灯架会自动隐藏，以免挡住画面。</p>
     <div class="row"><label for="showLights">舞台灯和灯管</label><input id="showLights" type="checkbox"></div>
     <div class="row"><label for="showFront">前排灯架和立柱</label><input id="showFront" type="checkbox" checked></div>
@@ -753,7 +755,7 @@ html{background:#050a14}
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-43"></script>
+<script src="./assets/language-static.js?v=ui-44"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/venue.js?v=13"></script>
@@ -765,7 +767,7 @@ html{background:#050a14}
 <script src="./assets/room-clock.js?v=1"></script>
 <script src="./assets/room-connection.js?v=2"></script>
 <script src="./assets/room-chat.js?v=ui-3"></script>
-<script src="./assets/room-media.js?v=ui-5"></script>
+<script src="./assets/room-media.js?v=ui-6"></script>
 <script src="./assets/room-names.js?v=1"></script>
 <script src="./assets/room-directory.js?v=ui-2"></script>
 <script src="./assets/gyro.js?v=1"></script>
@@ -785,15 +787,15 @@ html{background:#050a14}
 <script defer src="./assets/fan-models.js?v=ui-20"></script>
 <script defer data-stage-export="createMayoViews" src="./assets/mayoiuta-views.js?v=i18n-1"></script>
 <script defer data-stage-export="requestConcertStage" src="./assets/mayoiuta.js?v=ui-3" onerror="window.__stageLoadFailed?.()"></script>
-<script src="./assets/music-player.js?v=ui-9"></script>
+<script src="./assets/music-player.js?v=ui-10"></script>
 <script src="./assets/video-routes.js?v=1"></script>
-<script src="./assets/background-video.js?v=ui-21"></script>
+<script src="./assets/background-video.js?v=ui-22"></script>
 <script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=6"></script>
 <script src="./assets/live-sound.js?v=2"></script>
 <script src="./assets/auto-tempo.js?v=9"></script>
 <script src="./assets/start-guide.js?v=ui-1"></script>
 <script src="./assets/panels.js?v=ui-18"></script>
-<script src="./assets/playback-stats.js?v=1"></script>
+<script src="./assets/playback-stats.js?v=2"></script>
 
 <script src="./assets/fullscreen.js?v=ui-1"></script>
 

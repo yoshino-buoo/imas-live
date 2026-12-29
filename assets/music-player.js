@@ -461,7 +461,7 @@
     }
     // Not again and again on a device that is slow to start after a jump.
     const now = performance.now();
-    if (audio.readyState > 0 && !seeking && (forceSeek || Math.abs(audio.currentTime - position) > 0.5 && now - songMovedAt > 5000)) {
+    if (audio.readyState > 0 && !seeking && (forceSeek || Math.abs(audio.currentTime - position) > window.RoomMedia.tolerance && now - songMovedAt > 5000)) {
       songMovedAt = now;
       audio.currentTime = position;
     }

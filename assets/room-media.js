@@ -45,6 +45,25 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
     video: null,
     revision: 0,
   };
+  // Seconds the player here may be off its place in the room before it is moved.
+  const TOLERANCE_KEY = "imas.synctolerance.v1", toleranceInput = r("syncTolerance");
+  let tolerance = 0.5;
+  const showTolerance = () => {
+    r("syncToleranceV").textContent = tolerance.toFixed(1) + " 秒";
+  };
+  try {
+    const saved = Number(localStorage.getItem(TOLERANCE_KEY));
+    if (saved >= 0.5 && saved <= 1.5) tolerance = saved;
+  } catch {}
+  toleranceInput.value = tolerance;
+  showTolerance();
+  toleranceInput.addEventListener("input", () => {
+    tolerance = Number(toleranceInput.value);
+    showTolerance();
+    try {
+      localStorage.setItem(TOLERANCE_KEY, tolerance);
+    } catch {}
+  });
   let roomMediaState = emptyRoomMedia;
   const roomMediaRefs = new Set();
   function publishRoomMedia(state) {
@@ -62,6 +81,9 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
       return roomMediaState;
     },
     now: window.RoomClock.now,
+    get tolerance() {
+      return tolerance;
+    },
     set(kind, media) {
       if (!roomMediaState.ready || !roomMediaState.canControl || !room.joined || !connected()) return false;
       if (kind === "video" && media?.provider === "douyu" && !roomMediaState.douyu) return false;
