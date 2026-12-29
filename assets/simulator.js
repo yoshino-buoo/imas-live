@@ -1455,8 +1455,7 @@ function autoStep(t,e){
     if(autoCallName(id)){autoCall(autoCallName(id),run,beat,length);continue}
     // Strokes begin early enough to land on the beat. A wave lasts one beat at
     // most, so it is back at the top when the next one starts.
-    // A raise lands when the stick is all the way out, not when the hand is up.
-    const lead={clap:.05,headbang:.22,"arm-left":.19/pace,"arm-right":.19/pace}[id]??.28*Math.min(.68,length);
+    const lead={clap:.05,headbang:.22,"arm-left":.14/pace,"arm-right":.14/pace}[id]??.28*Math.min(.68,length);
     const every=id==="headbang"&&length<.42?2:1;
     const at=(beat+lead/length)/every,index=Math.floor(at);
     if(run.beat>index)run.beat=index; // The clock was set back to a new first beat.
