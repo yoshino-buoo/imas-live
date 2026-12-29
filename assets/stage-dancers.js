@@ -205,7 +205,15 @@
       this.about = about;
       // One dance for all: shorter legs take shorter steps, across the stage and in the hip.
       this.dance = about.pace ? {...dance, moves:dance.moves.map((v, i) => i % 7 === 3 ? v : v * about.pace[i % 7 < 3 ? 0 : 1])} : dance;
-      this.parts = parts.map(entry => entry.slice()); // [from second, how far ahead in the dance]
+      // [from second, how far ahead in the dance, first frame of it]. A part may begin right
+      // after a cut in the file. Going over to it starts a little early, and must not show
+      // what lies before the cut.
+      this.parts = parts.map(([from, ahead]) => {
+        const {moves, fps, frames} = this.dance, start = Math.min(frames - 1, Math.round((from + ahead) * fps) + 1);
+        let first = start;
+        while (first > 0 && first > start - fps && Math.hypot(moves[first * 7] - moves[first * 7 - 7], moves[first * 7 + 2] - moves[first * 7 - 5]) < .2) first--;
+        return [from, ahead, first > start - fps ? first : 0];
+      });
       const bones = about.bones, n = bones.length, names = new Map(bones.map((bone, i) => [bone[0], i]));
       this.names = names;
       this.parent = bones.map(bone => bone[1]);
@@ -495,8 +503,8 @@
       let now = parts.length - 1;
       while (now > 0 && time < parts[now][0] - CHANGE / 2) now--;
       if (only != null) now = only;
-      const frame = ahead => { const at = Math.max(0, Math.min(dance.frames - 1.001, (time + ahead) * dance.fps)), f = Math.floor(at); return [f, at - f]; };
-      const [f, u] = frame(parts[now][1]), mix = now && only == null ? Math.min(1, (time - parts[now][0]) / CHANGE + .5) : 1, old = mix < 1 && frame(parts[now - 1][1]);
+      const frame = ([, ahead, first]) => { const at = Math.max(first, Math.min(dance.frames - 1.001, (time + ahead) * dance.fps)), f = Math.floor(at); return [f, at - f]; };
+      const [f, u] = frame(parts[now]), mix = now && only == null ? Math.min(1, (time - parts[now][0]) / CHANGE + .5) : 1, old = mix < 1 && frame(parts[now - 1]);
       const share = mix * mix * (3 - 2 * mix), before = [0, 0, 0, 0];
       const read = (q, k, [f, u]) => {
         const a = f * size + k * 4, b = a + size;

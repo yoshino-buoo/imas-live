@@ -537,6 +537,8 @@ def main():
     parser.add_argument("--wash", type=float, default=0, metavar="0 TO 1")
     parser.add_argument("--peak", type=float, metavar="0 TO 1")
     parser.add_argument("--fixed", action="store_true")
+    parser.add_argument("--together", action="store_true",
+                        help="passages the members dance half a second or so after each other are danced at once: the game cuts away while they fall behind")
     parser.add_argument("--instead", nargs="+", default=[], metavar="MEMBER:FROM:TO:AHEAD:WHOSE")
     parser.add_argument("--script", metavar="CODE")
     parser.add_argument("--song", metavar="CODE")
@@ -589,6 +591,13 @@ def main():
             "dance": {"fps": FPS, "frames": len(moves), "bones": bones}, **cues(bundle(f"scrobj_{args.script or args.code}"), members, picture, stand), "cast": []}
     if args.each:
         show["parts"] = [[[at, round(ahead + ends[i] / FPS, 4)] for at, ahead in part] for i, part in enumerate(show["parts"])]
+    if args.together:
+        for i, part in enumerate(show["parts"]):
+            kept = part[:1]
+            for change in part[1:]:
+                if abs(change[1] - kept[-1][1]) > 2:
+                    kept.append(change)
+            show["parts"][i] = kept
     for entry in args.instead:
         who, start, end, ahead, whose = map(float, entry.split(":"))
         part, offset = show["parts"][int(who)], lambda i: ends[int(i)] / FPS if args.each else 0
