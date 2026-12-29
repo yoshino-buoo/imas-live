@@ -257,4 +257,26 @@ for (const id of [offbeat, hop]) {
   assert.equal(self(), null, id + ' cannot repeat after release on the resting beat');
   assert.equal(peer(playerId), null, id + ' does not repeat for an observer after the release');
 }
+
+// A friend's automatic call is drawn on the beat heard here, whatever time it was sent with.
+{
+  const friend = 'automatic-player';
+  let beats = .3;
+  assert.equal(actions.pressTechnique(hop), true);
+  const start = elapsedMs, length = 60_000 / actions.roomPresence().motion.bpm;
+  const atBeat = value => { elapsedMs = start + value * length; return self(); };
+  relay(actions.roomPresence().motion, 0, friend);
+  const [early, late] = [atBeat(.3), atBeat(.6)];
+  window.__autoBeat = { callOf: (pid, id) => pid === friend && id === hop ? { beats, length } : null };
+  assert.deepEqual(peer(friend), early, 'the local beat decides, not the time that has passed');
+  beats = .6;
+  assert.deepEqual(peer(friend), late, 'and it moves with the local beat');
+  assert.equal(actions.releaseTechnique(hop), true);
+  relay(actions.roomPresence().motion, 0, friend);
+  assert.deepEqual(peer(friend), late, 'let go, it ends from where it was seen last');
+  elapsedMs += 200;
+  assert.equal(peer(friend), null);
+  delete window.__autoBeat;
+  elapsedMs += 500;
+}
 console.log('Call presets — one- and two-beat cadence, standing pose, continuous retiming and release, late-join poses');

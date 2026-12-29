@@ -888,8 +888,31 @@ function motionFrame(state, now) {
   return motion && elapsed < motion.beats ? { motion, elapsed } : null;
 }
 
+// A call somebody holds automatically is drawn on the beat heard here, not from the
+// time and tempo it was sent with. Let go, it ends from where it was seen last.
+const ownBeatCalls = new Map();
+function callOnOwnBeat(pid, state) {
+  const shown = ownBeatCalls.get(pid);
+  if (CALL_POSES[state?.id] && !roomRound?.members?.includes(pid)) {
+    if (state.releasedAfter == null) {
+      const own = window.__autoBeat?.callOf?.(pid, state.id);
+      if (own) {
+        ownBeatCalls.set(pid, { id: state.id, held: own.beats * own.length, tempo: 60_000 / own.length });
+        return { motion: CALL_POSES[state.id], elapsed: own.beats * own.length, tempo: 60_000 / own.length };
+      }
+    } else if (shown?.id === state.id) {
+      shown.end ??= Date.now();
+      const since = Date.now() - shown.end, motion = CALL_POSES[state.id];
+      return since < motion.returnMs ? { motion, elapsed: shown.held + since, releasedAfter: shown.held, tempo: shown.tempo } : null;
+    }
+  }
+  if (shown) ownBeatCalls.delete(pid);
+  return undefined;
+}
+
 function peerPose(pid, x, elevation, z) {
-  const playing = motionFrame(remoteTechniques.get(pid)?.motion, Date.now());
+  const state = remoteTechniques.get(pid)?.motion, own = callOnOwnBeat(pid, state);
+  const playing = own === undefined ? motionFrame(state, Date.now()) : own;
   if (playing?.motion.category === 'call') {
     return callPose(playing.motion, playing.elapsed, playing.releasedAfter, playing.tempo, x, elevation, z);
   }
@@ -1973,7 +1996,7 @@ function roomRoster(entries) {
     if (pid !== selfPid()) rememberMotion(pid, motion);
   }
   for (const pid of remoteTechniques.keys()) {
-    if (!roomPlayers.includes(pid)) remoteTechniques.delete(pid);
+    if (!roomPlayers.includes(pid)) { remoteTechniques.delete(pid); ownBeatCalls.delete(pid); }
   }
   if (isAuthority() && roomRound?.id) {
     const survivors = roomRound.members.filter(pid => roomPlayers.includes(pid));
@@ -2010,6 +2033,7 @@ function leaveRoom() {
   circleIntents.length = 0;
   inRoomRoster = false;
   remoteTechniques.clear();
+  ownBeatCalls.clear();
 }
 
 function npcCount(value) {
