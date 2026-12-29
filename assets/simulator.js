@@ -3835,7 +3835,7 @@ function _downloadEjectPng(){
   c.textAlign="center";
   c.font="400 24px "+serif;
   c.fillStyle="#555";
-  c.fillText(ja?"LIVEシミュレーターによる架空の通知書":"Live 模拟器生成的虚构通知书",W/2,H-52);
+  c.fillText(ja?"LiveM@s による架空の通知書":"LiveM@s 生成的虚构通知书",W/2,H-52);
   if(cv.toBlob){
     cv.toBlob(blob=>{
       if(!blob){trigger(cv.toDataURL("image/png"));return}

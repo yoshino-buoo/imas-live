@@ -33,7 +33,7 @@ async function open(browser, mobile) {
 async function check(page, lang) {
   const ja = lang === 'ja';
   assert.equal(await page.locator('html').getAttribute('lang'), lang);
-  assert.equal(await page.title(), ja ? 'ライブシミュレーター' : 'Live模拟器');
+  assert.equal(await page.title(), 'LiveM@s');
   assert.equal(await page.locator('#langBtn').count(), 1);
   assert.equal(await page.textContent('#topR > #langBtn'), ja ? '中文' : '日本語');
   assert.equal(await page.textContent('#setBtn'), ja ? '設定' : '设置');

@@ -255,10 +255,8 @@
     return Object.hasOwn(ZH, text) ? ZH[text] : text;
   }
 
-  const title = document.title;
   function updateDocument(){
     document.documentElement.lang = lang;
-    document.title = lang === "ja" ? "ライブシミュレーター" : title;
   }
   function setLang(next) {
     if (!valid(next) || next === lang) return;

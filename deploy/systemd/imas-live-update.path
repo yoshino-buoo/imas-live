@@ -1,5 +1,5 @@
 [Unit]
-Description=Watch for THE IDOLM@STER Live Practice dashboard deployment request
+Description=Watch for LiveM@s dashboard deployment request
 
 [Path]
 PathChanged=/var/lib/imas-live/deployment.request

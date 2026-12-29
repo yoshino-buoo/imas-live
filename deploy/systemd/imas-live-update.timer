@@ -1,5 +1,5 @@
 [Unit]
-Description=Check THE IDOLM@STER Live Practice main for releases
+Description=Check LiveM@s main for releases
 
 [Timer]
 OnBootSec=2min

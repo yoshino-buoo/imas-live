@@ -296,7 +296,7 @@ def main():
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    parser = argparse.ArgumentParser(description="Serve THE IDOLM@STER Live Practice and its rooms")
+    parser = argparse.ArgumentParser(description="Serve LiveM@s and its rooms")
     parser.add_argument("--host", default=os.environ.get("MYGO_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=os.environ.get("MYGO_PORT", "8080"))
     parser.add_argument(

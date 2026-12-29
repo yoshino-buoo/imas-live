@@ -1,4 +1,4 @@
-# THE IDOLM@STER Live Practice（偶像大师打 Call 模拟器）
+# LiveM@s（偶像大师打 Call 模拟器）
 
 在浏览器里用 Live 视频做背景，站在最前排打 Call。支持 B 站、YouTube、直播和标签页捕获，棒色收录偶像大师各企划的应援色，可以多人联机、聊天和同步视频。
 

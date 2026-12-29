@@ -1,5 +1,5 @@
 [Unit]
-Description=THE IDOLM@STER Live Practice
+Description=LiveM@s
 After=network.target
 
 [Service]
