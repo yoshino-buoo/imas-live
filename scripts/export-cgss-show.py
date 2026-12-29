@@ -14,7 +14,8 @@ cloth of the costume, whose last three digits are the idol's own number.
 Most songs have only the first of these dances, which all members share, and a few passages
 for single members in 3d_cutt_an_chr_sonSONG_o001_legacy. The game puts the members beside each
 other then, so they need --stand. A member with a costume of their own has it behind the
-height, as in riamu:149:3059.
+height, as in riamu:149:3059. A costume that is common to all begins with 0, as in rin:165:0001,
+and needs the game's master.mdb too, which says who is built how.
 
 --cast lists the members in the order of the game's places: centre, left, right, far left, far
 right as the audience sees them, each with the height in cm. They walk and run as in the
@@ -28,7 +29,9 @@ is the number the songs of the game are locked with; it is not kept here.
 
 --screens names the screens of the game that ours shows, up to three tall ones side by side,
 --films which film a number of theirs means where it is not the song's own film of that number,
-and --grid how many pictures a sheet of the films has across and down.
+and --grid how many pictures a sheet of the films has across and down. A song with a stage
+of its own may have no film at all. --view then names that stage, as in 3013, and our screen
+shows trees over moving water on a sunny day, made from its pictures.
 
 The members are lit by the script's own colours, and its lamps come along: beams from the
 rig and the floor, one from above for each member, the strips and the spots on the boards.
@@ -37,13 +40,16 @@ ffmpeg. The result goes to assets/local-shows/ID, which Git ignores. Keep it to 
 """
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import random
 import re
+import sqlite3
 import tempfile
 from pathlib import Path
 
+import lz4.block
 import numpy as np
 from PIL import Image, ImageFilter
 
@@ -65,8 +71,6 @@ STILL = 12  # Who turns the joints by less than that many degrees a second only 
 # The page moves these bones itself and knows them by the names of the first shows.
 NAMES = {"Root": "BASE", "Head": "ATAMA"} | {f"{a}_{side}": f"{b}_{side}" for side in "LR" for a, b in (("Thigh", "MOMO"), ("Knee", "HIZA"), ("Ankle", "TSUMASAKI"))}
 JOINTS = {name: bone for bone, name in idol.BONES.items()}
-# Which of the numbered dances belongs to which place: they go across the stage.
-DANCES = (3, 2, 4, 1, 5)
 # What the numbers of the script mean, as the controller beside every head has it.
 VOWELS = "aiueo"
 MOUTH = {6: "mouth_n", 7: "mouth_n_laugh", 8: "mouth_n_smile", 0: "mouth_close", 10: "mouth_smile", 11: "mouth_wink", 12: "mouth_halfDeep", 13: "mouth_laugh"}
@@ -255,8 +259,9 @@ def paints(objects, out):
             stem, files[name] = name.removesuffix("_hq"), f"{name}.webp"
             picture.image.convert("RGB").save(out / files[name], quality=92, method=6)
             for kind in ("spec", "multi"):
-                if f"{stem}_{kind}" in found:
-                    image = found[f"{stem}_{kind}"].image.convert("RGB")
+                # Of the common costumes all types may share the one that is painted for the first.
+                if shine := found.get(f"{stem}_{kind}") or found.get(f"{stem[:-1]}0_{kind}"):
+                    image = shine.image.convert("RGB")
                     image.resize((image.width // 2, image.height // 2), Image.LANCZOS).save(out / f"{stem}_{kind}.webp", quality=90, method=6)
     return files
 
@@ -266,11 +271,28 @@ def stuff(file, line, power=32):
     return {"map": file, "kind": "skin", "shade": [1, 1, 1], "cut": False, "double": False, "line": line, "rich": [f"{stem}_spec.webp", f"{stem}_multi.webp", power]}
 
 
+def figures(folder):
+    """How everybody is built, from the game's own list: height, weight, bust, skin and type."""
+    packed = (folder / "master.mdb").read_bytes()
+    with tempfile.NamedTemporaryFile(suffix=".db") as plain:
+        plain.write(packed if packed.startswith(b"SQLite") else lz4.block.decompress(packed[16:], uncompressed_size=int.from_bytes(packed[4:8], "little")))
+        plain.flush()
+        with contextlib.closing(sqlite3.connect(plain.name)) as data:
+            return {number: build for number, *build in data.execute("select chara_id, model_height_id, model_weight_id, model_bust_id, model_skin_id, type from chara_data")}
+
+
 def dressed(folder, number, wear, timeline, driven, out):
     find = lambda name: idol.load(folder / f"{name}.unity3d")
-    body, head = find(f"3d_md_body{wear}_hq"), find(f"3d_chara_head_{number:04}_{wear}_hq")
+    if wear.startswith("0"):
+        # A common costume comes in every build and is painted for each skin and type. The head is the plain one.
+        high, heavy, bust, skin, kind = figures(folder)[number]
+        body, painted = find(f"3d_md_body{wear}_{high}_{heavy}_{bust}_hq"), f"{wear}_{skin}_{bust}_{kind - 1}"
+        head = find(f"3d_chara_head_{number:04}_hq") + find(f"3d_tx_head{number:04}_col000_hq")
+    else:
+        body, head, painted = find(f"3d_md_body{wear}_hq"), find(f"3d_chara_head_{number:04}_{wear}_hq"), wear
     model = idol.Model(body, head)
-    cloth = [o for kind in ("hq", "spec", "multi") for o in find(f"3d_tx_body{wear}_{kind}")]
+    shared = lambda kind: painted if (folder / f"3d_tx_body{painted}_{kind}.unity3d").is_file() else f"{painted[:-1]}0"
+    cloth = [o for kind in ("hq", "spec", "multi") for o in find(f"3d_tx_body{shared(kind)}_{kind}")]
     sway = idol.swinging(model, find(f"3d_chara_body_{wear}"), head)
     figure, whole = idol.Mesh(model, body, "M_Body"), idol.Mesh(model, head, "M_Head")
     idol.loosen(model, figure, {spring["bone"] for spring in sway["bones"]})
@@ -349,6 +371,53 @@ def film(folder, names, grid, out, file, longest):
     return columns, rows
 
 
+def clouds(wide, tall):
+    """Fair weather, how white every point of the sky is. Drawn here, as the game's files have no sky."""
+    chance, total = np.random.default_rng(5), np.zeros((tall, wide))
+    for step, share in ((3, .5), (7, .26), (15, .14), (31, .1)):
+        grain = Image.fromarray((chance.random((step, step * 2)) * 255).astype("u1"))
+        total += np.asarray(grain.resize((wide, tall), Image.BICUBIC), "f4") / 255 * share
+    return np.clip((total - .5) * 7, 0, 1) ** .8
+
+
+def view(data, folder, stage, out, length):
+    """Trees over a pool on a sunny day for a song without a film: eight seconds that begin again unnoticed."""
+    pictures = {o.read().m_Name.split(f"{stage}_")[-1]: o.read().image.convert("RGB") for o in idol.load(folder / f"3d_stage_{stage}_hq.unity3d") if o.type.name == "Texture2D"}
+    # Finer than a film, as it stays the same for the whole song.
+    (wide, tall), count, columns, shore = (510, 168), 96, 8, 112
+    strip = tuple(int(v * pictures["C"].width / 1024) for v in (0, 722, 1024, 1010))
+    wood = (wide, 78)
+    trees, mask = (pictures[name].crop(strip).resize(wood, Image.LANCZOS) for name in "CD")
+    trees = Image.fromarray((255 * (np.asarray(trees, "f4") / 255) ** .8).astype("u1"))
+    y = np.linspace(0, 1, shore)[:, None, None]
+    sky = np.repeat(np.array([58, 138, 232]) * (1 - y) + np.array([176, 220, 250]) * y, wide, axis=1)
+    sky += (np.array([255, 255, 255]) - sky) * clouds(wide, shore)[..., None] * .95
+    # The sun stands beyond the upper right corner.
+    down, across = np.mgrid[0:shore, 0:wide]
+    sky += (np.array([255, 252, 232]) - sky) * np.exp(-np.hypot((across - wide * .86) / 90, down / 60) ** 1.2)[..., None]
+    back = Image.new("RGB", (wide, tall))
+    back.paste(Image.fromarray(sky.clip(0, 255).astype("u1")), (0, 0))
+    back.paste(trees, (0, shore - wood[1] + 6), mask.convert("L"))
+    mirrored = np.asarray(back.crop((0, shore - (tall - shore), wide, shore)).transpose(Image.FLIP_TOP_BOTTOM).filter(ImageFilter.GaussianBlur(1.5)), "f4")
+    water = [pictures[name].resize((wide // 2, wide // 6), Image.LANCZOS) for name in ("pool_B", "waterwall_B")]
+    water = [np.tile(np.asarray(one, "f4"), (1, 3, 1)) for one in water]
+    large, rows = Image.new("RGB", (columns * wide, count // columns * tall)), np.arange(tall - shore)
+    for i in range(count):
+        turn = i / count
+        # Two layers drift against each other, and what the water mirrors sways.
+        layers = [one[rows % len(one)][:, (np.arange(wide) + int(way * turn * (wide // 2))) % (wide // 2)] for one, way in zip(water, (1, -1))]
+        sway = (np.arange(wide)[None] + (2.8 * np.sin(rows * .9 + 2 * np.pi * 3 * turn)).round()[:, None].astype(int)) % wide
+        light = np.minimum(*layers) * .8 + np.maximum(*layers) * .4
+        pool = light * .68 + mirrored[rows[:, None], sway] * .42
+        picture = back.copy()
+        picture.paste(Image.fromarray(pool.clip(0, 255).astype("u1")), (0, shore))
+        large.paste(picture, (i % columns * wide, i // columns * tall))
+    large.save(out / "screen0.webp", quality=84, method=6)
+    tint = named(data, "bgColor1List", "BgBL")
+    top = max(max(shine(key)) for key in keys(tint))
+    return [[at, over, 0, [round(min(1, .35 + .75 * c / top), 3) for c in colour], [0, 0, 0, 0], columns, count // columns, count / 8, 0] for at, over, colour in fades(tint, shine)], 1
+
+
 def screens(data, folder, song, out, length, letters, films, grid):
     """The film that runs, from its first picture on, and the light behind it."""
     tracks = [keys(named(data, "monitorControlList", f"Monitor{letter}")) for letter in letters]
@@ -381,11 +450,14 @@ def lights(data):
         """For each place. A track says by its bits whom it is for, in the oldest scripts by its name."""
         old = [named(data, "bgColor1List", name.removesuffix("Color") + who) for who in ("Center", *["Other"] * 4)]
         found = [track for track in data["bgColor1List"] if track["name"] == name]
-        return old if old[0] else [next(track for track in found if keys(track)[0]["flags"] >> place & 1) for place in range(5)]
+        return old if old[0] else [next((track for track in found if keys(track)[0]["flags"] >> place & 1), found[-1]) for place in range(5)]
     lamps = {track["name"].removeprefix("Bg"): fades(track, lambda key: shine(key, "color1")) for track in data["bgColor2List"]}
-    rate = [[seconds(key), 0, [round(min(1, key["globalRimRate"] / 5), 3)] * 3] for key in keys(data["globalLightDataLists"][0])]
+    # The oldest songs never change how bright the rims are.
+    rims = [(seconds(key), key["globalRimRate"]) for part in data["globalLightDataLists"][:1] for key in keys(part)] or [(0, 1)]
+    rate = [[at, 0, [round(min(1, much / 5), 3)] * 3] for at, much in rims]
     feet = [name for name in sorted(lamps) if name.startswith("Foot")]
-    feet = feet[3:7] if len(feet) > 6 else feet
+    # Stages of their own have no lamps at the feet.
+    feet = feet[3:7] if len(feet) > 6 else feet or [name for name in sorted(lamps) if name.startswith("Wash")][2:] or ["WashA"]
     return {"light": [fades(track, shine) for track in own("CharaColor")], "rim": [rate] * 5, "spots": [fades(track, shine) for track in own("FollowSpotColor")],
             "lamps": [lamps["WashA"], lamps["WashB"]], "beams": {name[-1]: lamps[name] for name in lamps if name.startswith("Wash")},
             "tubes": [lamps[feet[i % len(feet)]] for i in range(4)]}
@@ -409,6 +481,7 @@ def main():
     parser.add_argument("--wash", type=float, default=0, metavar="0 TO 1")
     parser.add_argument("--screens", nargs="+", default=["A"], metavar="LETTER")
     parser.add_argument("--films", nargs="+", default=[], metavar="NUMBER=NAME")
+    parser.add_argument("--view", metavar="STAGE")
     parser.add_argument("--grid", type=lambda text: tuple(map(int, text.split("x"))), default=(4, 4), metavar="ACROSSxDOWN")
     parser.add_argument("--title", required=True)
     parser.add_argument("--bpm", type=float, required=True)
@@ -416,7 +489,7 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9-]{1,32}", args.id):
         parser.error("the id may use small letters, digits and hyphens")
-    if len(args.cast) > len(DANCES) or args.stand and len(args.stand) != len(args.cast):
+    if len(args.cast) > 5 or args.stand and len(args.stand) != len(args.cast):
         parser.error("five members at most, and --stand needs a place for each")
     if (args.instead or args.fixed) and not args.stand:
         parser.error("--instead and --fixed go with --stand")
@@ -431,21 +504,25 @@ def main():
     singing = [[float(at), everybody if who == "all" else who.split("+")] for at, who in turns_to_sing]
     singers = {name for _, names in singing for name in names}
     out = Path(tempfile.mkdtemp(prefix="show"))
-    scripts = [tree for o in idol.load(args.folder / f"3d_cutt_{args.script}.unity3d") if o.type.name == "MonoBehaviour" and "ripSyncKeys" in (tree := o.read_typetree())]
+    trees = [o.read_typetree() for o in idol.load(args.folder / f"3d_cutt_{args.script}.unity3d") if o.type.name == "MonoBehaviour"]
+    scripts = [tree for tree in trees if "ripSyncKeys" in tree]
     # The oldest songs have the lamps in a script of their own.
     data = next(tree for tree in scripts if keys(tree["ripSyncKeys"]))
     data |= {part: tree[part] for tree in scripts for part in ("bgColor1List", "bgColor2List", "monitorControlList") if tree[part]}
 
     length = show.unlock((args.folder / args.sound).read_bytes(), out / f"{args.id}.mp3", args.key)
     takes, count = [], int((length + 2) * RATE)
-    for number in (1,) if shared else DANCES[:len(cast)]:
-        moves, bones, turns = dance(args.folder / f"3d_cutt_an_chr_son{args.song}_{number:02}_legacy.unity3d", length)
+    # The settings say which of the dances is whose, the middle first.
+    order = next(tree["characterSettings"]["motionSequenceIndices"] for tree in trees if "characterSettings" in tree)
+    dances = [f"an_chr_son{args.song}_01_legacy"] if shared else [keys(data["charaMotSeqList"][i])[0]["motionName"] for i in order[:len(cast)]]
+    for name in dances:
+        moves, bones, turns = dance(args.folder / f"3d_cutt_{name}.unity3d", length)
         takes.append((moves, turns))
     parts = [[[0, round(i * count / RATE, 4)]] for i in range(len(cast))]
     if shared:
         *takes[0], own = passages(data, args.folder, args.song, *takes[0])
         parts, count = (own + [[[0, 0]]] * len(cast))[:len(cast)], len(takes[0][0]) / len(cast)
-    screen, sheets = screens(data, args.folder, args.song, out, length, args.screens, {int(number): name for number, name in (entry.split("=") for entry in args.films)}, args.grid)
+    screen, sheets = view(data, args.folder, args.view, out, length) if args.view else screens(data, args.folder, args.song, out, length, args.screens, {int(number): name for number, name in (entry.split("=") for entry in args.films)}, args.grid)
     colours = [paint[entry[2]] for entry, *_ in cast if paint.get(entry[2])]
     lead = [paint[entry[2]] for entry, *_ in cast if entry[1] in singers and paint.get(entry[2])]
     result = {
