@@ -50,11 +50,29 @@ class ModelsPackTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             models_pack.pack(self.pack, home, only="nobody")
 
+    def test_takes_the_crowd_along(self):
+        home = self.models("a", kotone="", uzuki="")
+        (home / "crowd").mkdir()
+        for file in ("crowd.json", "crowd.bin", "person1.jpg"):
+            (home / "crowd" / file).write_text("people")
+        (home / "index.json").write_text(json.dumps([{"id": "kotone", "group": "gakuen"}, {"id": "uzuki", "group": "cinderella"}]))
+        models_pack.pack(self.pack, home)
+        fresh = self.folder / "fresh"
+        models_pack.unpack(self.pack, fresh)
+        self.assertEqual((fresh / "crowd/person1.jpg").read_text(), "people")
+        self.assertEqual({entry["id"] for entry in json.loads((fresh / "index.json").read_text())}, {"kotone", "uzuki"})
+        models_pack.pack(self.pack, home, only="gakuen")
+        with zipfile.ZipFile(self.pack) as archive:
+            self.assertFalse([name for name in archive.namelist() if name.startswith("crowd/")])
+        (home / "crowd/crowd.bin").unlink()
+        with self.assertRaises(SystemExit):
+            models_pack.pack(self.pack, home)
+
     def test_refuses_unsafe_or_incomplete_packs(self):
         index = json.dumps([{"id": "kotone"}])
         whole = {"index.json": index, "kotone/model.json": "", "kotone/geometry.bin": ""}
         for change in (
-            {"../evil.js": ""}, {"kotone/run.js": ""}, {"kotone/a/b.png": ""}, {"other/model.json": ""},
+            {"../evil.js": ""}, {"kotone/run.js": ""}, {"kotone/a/b.png": ""}, {"other/model.json": ""}, {"crowd/crowd.json": ""},
             {"kotone/geometry.bin": None}, {"index.json": None}, {"index.json": '[{"id": "../x"}]'},
         ):
             with self.subTest(change=change):

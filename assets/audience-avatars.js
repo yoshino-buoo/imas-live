@@ -19,7 +19,8 @@ window.createAudienceAvatars = function (T, cast, options) {
   const linkKey = new URLSearchParams(location.search).get('avatar')?.toLowerCase();
   let saved;
   try { saved = localStorage.getItem(storageKey); } catch {}
-  me.avatar = byKey.has(linkKey) ? linkKey : byKey.has(saved) ? saved : undefined;
+  me.avatar = byKey.has(linkKey) ? linkKey : byKey.has(saved) ? saved :
+    saved == null && byKey.has(options?.first) ? options.first : undefined; // Who never chose starts with this one.
 
   // Keep the player's costume independent of the performer they are cheering for.
   let shown;
@@ -1389,7 +1390,7 @@ window.createAudienceAvatars = function (T, cast, options) {
     const cheer = held ? .28+.25*Math.sin(phase*3.6) : .11;
     emit(batch,.84+.098*o.ph-.019*Math.max(0,z-1.),true,null,clock,o.ph*8,cheer);
   }
-  function draw(scene, camera, audience, clock, cues) {
+  function draw(scene, camera, audience, clock, cues, renderer) {
     lastAudience = audience;
     if (!enabled) return;
     if (!root.parent) scene.add(root);
@@ -1436,6 +1437,7 @@ window.createAudienceAvatars = function (T, cast, options) {
     centers.needsUpdate=axes.needsUpdate=colors.needsUpdate=true;
     glow.visible=halos.instanceCount>0;
     palette.needsUpdate = true;
+    renderer?.initTexture(palette); // Sent before anything is drawn: in the middle of a picture it holds the graphics card up.
   }
   return {player,draw,setEnabled,add,remove,select};
 };

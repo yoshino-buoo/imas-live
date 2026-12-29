@@ -451,6 +451,16 @@
       if (stage?.entry === track) return stage.drawn >= WARM ? 1 : .95 + .04 * stage.drawn / WARM;
       return Math.min(.94, files / 50);
     },
+    // Sends the dancers' bones before anything is drawn. In the middle of a picture each of them holds the graphics card up.
+    prepare(renderer) {
+      if (!lent) return;
+      for (const {skeleton} of stage?.cast.dancers || []) {
+        if (!skeleton?.boneTexture || skeleton.frame === renderer.info.render.frame) continue;
+        skeleton.update();
+        skeleton.frame = renderer.info.render.frame;
+        renderer.initTexture(skeleton.boneTexture);
+      }
+    },
     get on() { return lent; },
     get lamps() { return lampsOn ? lamps : null; },
     get tubes() { return lampsOn && stage.cue.tubes ? tubes : null; },

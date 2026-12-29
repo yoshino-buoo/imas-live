@@ -6,6 +6,7 @@
     python3 scripts/models-pack.py pack --without cinderella  leaves a series out
     python3 scripts/models-pack.py import imas-models.zip     adds them to this copy
 
+The people of the crowd (assets/local-models/crowd) go along, except with --only.
 Importing keeps models that are already here and replaces ones with the same id.
 Reload the page afterwards; the server does not need a restart.
 """
@@ -22,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "assets/local-models"
 FILE = re.compile(r"([a-z0-9]{1,32})/[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:json|bin|png|jpg|webp)")
 NEEDED = {"model.json", "geometry.bin"}
+# Not a character to choose, so index.json does not list it. See assets/audience-people.js.
+CROWD, CROWD_NEEDED = "crowd", {"crowd.json", "crowd.bin"}
 
 
 def read_index(text):
@@ -47,6 +50,11 @@ def pack(target, models=MODELS, only=None, without=None):
         if not NEEDED <= names:
             raise SystemExit(f"{entry['id']} is incomplete")
         files += [f"{entry['id']}/{name}" for name in sorted(names)]
+    if not only and (models / CROWD).is_dir():
+        names = {path.name for path in (models / CROWD).glob("*") if path.is_file() and not path.name.startswith(".")}
+        if not CROWD_NEEDED <= names:
+            raise SystemExit("The crowd is incomplete")
+        files += [f"{CROWD}/{name}" for name in sorted(names)]
     if unknown := [name for name in files if not FILE.fullmatch(name)]:
         raise SystemExit("Unexpected file: " + unknown[0])
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -64,12 +72,13 @@ def unpack(source, models=MODELS):
             raise SystemExit("This is not a model pack")
         added = read_index(archive.read("index.json"))
         ids = {entry["id"] for entry in added}
+        folders = ids | ({CROWD} if any(name.startswith(CROWD + "/") for name in names) else set())
         for name in names:
             match = FILE.fullmatch(name)
-            if name != "index.json" and not (match and match[1] in ids):
+            if name != "index.json" and not (match and match[1] in folders):
                 raise SystemExit("Unexpected file in the pack: " + name)
-        for model in ids:
-            if not {f"{model}/{name}" for name in NEEDED} <= set(names):
+        for model in folders:
+            if not {f"{model}/{name}" for name in (CROWD_NEEDED if model == CROWD else NEEDED)} <= set(names):
                 raise SystemExit(f"{model} is incomplete")
         models.mkdir(parents=True, exist_ok=True)
         # Everything is unpacked before anything here is replaced.
@@ -81,7 +90,7 @@ def unpack(source, models=MODELS):
                     shutil.copyfileobj(packed, written)
             present = models / "index.json"
             index = read_index(present.read_text(encoding="utf-8")) if present.is_file() else []
-            for model in ids:
+            for model in folders:
                 shutil.rmtree(models / model, ignore_errors=True)
                 (Path(folder) / model).rename(models / model)
             fresh = {entry["id"]: entry for entry in added}

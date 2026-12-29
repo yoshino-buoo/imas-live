@@ -78,6 +78,7 @@ window.buildCrowdLimbs=(group,count,bodies,heads,pens)=>{
   saved.delete(i);
   const state=points[i]||(points[i]={o});
   state.x=x;state.z=z;state.jump=jump;state.held=held;
+  if(!parts.visible)return; // Real people stand here. The limbs are placed again as soon as they show.
   if(window.mayo?.enabled&&window.mayo?.fans)return;
   const h=o.h;
   const pen=pens.instanceMatrix.array,k=i*16;

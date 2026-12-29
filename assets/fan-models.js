@@ -197,19 +197,40 @@
   }
 
   const fans = window.createAudienceAvatars(T, {}, {
-    personal:true, request, open:() => page.toggle(),
+    personal:true, first:'haruka', request, open:() => page.toggle(),
     members:Object.fromEntries([...models.values()].map(m => [m.id, [m.name, m.color || PLAIN, m.name]]))
   });
+  // The crowd goes with the player's own figure: real people beside a character, simple figures beside the simple one.
+  // Who wants simple figures beside a character too can choose so in the settings.
+  const scene = window.__scene;
+  let audience;
+  scene?.traverse(x => { if (x.userData.avatars) audience = x; });
+  const crowd = audience && window.createAudiencePeople?.(T, audience, ROOT + 'crowd/');
+  const PEOPLE_KEY = 'imas.people.v1', peopleSwitch = $('crowdPeople');
+  const offer = on => { for (const id of ['crowdPeopleRow', 'crowdPeopleHint']) if ($(id)) $(id).hidden = !on; };
+  if (crowd && peopleSwitch) {
+    try { peopleSwitch.checked = localStorage.getItem(PEOPLE_KEY) !== '0'; } catch {}
+    peopleSwitch.addEventListener('change', () => { try { localStorage.setItem(PEOPLE_KEY, peopleSwitch.checked ? '1' : '0'); } catch {} });
+    offer(true);
+  }
+  let crowdLoad;
+  const loadCrowd = () => crowdLoad ??= Promise.resolve(crowd?.load()).catch(error => { offer(false); console.warn('Crowd people unavailable: ' + error.message); });
   const cues = {house:.5, front:.7, rim:.45, side:.3, phase:0};
   window.imasFans = {
     player(rig, facing, pid) {
       if (loaded.has(rig.avatar)) used.set(rig.avatar, performance.now());
       fans.player(rig, facing, pid);
     },
-    draw(scene, camera, audience, clock) {
+    draw(scene, camera, audience, clock, renderer) {
       cues.phase = clock;
-      fans.draw(scene, camera, audience, clock, cues);
-    }
+      const real = peopleSwitch?.checked !== false && loaded.has(wanted());
+      if (real) loadCrowd();
+      crowd?.show(real && crowd.ready);
+      if (crowd?.shown) crowd.draw(scene, camera, renderer);
+      fans.draw(scene, camera, audience, clock, cues, renderer);
+    },
+    crowd,
+    rest() { crowd?.show(false); } // A concert with its own audience.
   };
 
   const page = window.createCharacterSelect([...models.values()], {
