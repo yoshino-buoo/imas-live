@@ -112,6 +112,9 @@
   let nativeStage = null;
   let nativePending = null;
   let nativePendingTimer = 0;
+  let nativeLastAutoSyncAt = -Infinity;
+  // Seconds a video may be off its place in the room before it is moved.
+  const AWAY = .5;
   let preparingNativeRooms = 0;
   const preparedRooms = new Map();
   const nativeSources = new Map();
@@ -647,7 +650,7 @@
     const key=nativeKey(media), video=nativeElement(key,source.src);
     // `tried` holds the servers that failed for this file.
     const holder={video,key,source:{...source},playback:null,tried:new Set(),flow:routes.flowMeter(),steady:0,renewed:0,
-      past:[],stalls:0,still:0,moves:0,sync:window.createRoomPlaybackSync(video)};
+      past:[],stalls:0,still:0,moves:0};
     video.addEventListener("loadedmetadata",()=>{if(holder.video===video)holder.loaded=true});
     joinNativeRace(holder);
     return holder;
@@ -861,7 +864,6 @@
     video.controls=old.controls;
     video.className=old.className;
     holder.video=video;
-    holder.sync=window.createRoomPlaybackSync(video);
     holder.source={...source,src};
     holder.loaded=true;
     holder.playback=holder.observing=holder.unmuting=null;
@@ -872,7 +874,7 @@
     releaseNative({video:old});
     holder.flow.restart();
     if(!holder.reconnected){holder.flow.changed();holder.moves++}
-    if(!holder.solo)syncNativePlayback(holder,nativeMedia(holder),false);
+    if(!holder.solo)syncNativePlayback(holder,nativeMedia(holder));
     updUI();
     return true;
   }
@@ -1003,42 +1005,24 @@
   }
   for(const press of ["touchend","click","keydown"])window.addEventListener(press,restoreNativeSound,{capture:true,passive:true});
 
-  // Without `forceSeek` it is put right only as far as needed: a jump is heard.
-  function syncNativePlayback(holder,media,forceSeek) {
+  function syncNativePlayback(holder,media) {
     const video=holder.video;
     const duration=video.duration>0&&Number.isFinite(video.duration)?video.duration:holder.source.duration;
     const position=Math.min(duration,roomPosition(media));
     if(media.paused){
-      holder.sync.reset();
       video.pause();
       if(Math.abs(video.currentTime-position)>.05)video.currentTime=Math.min(position,Math.max(0,duration-.1));
       return;
     }
     if(position>=duration){
       if(!video.paused)video.pause();
-      holder.sync.reset();
-      if(!video.ended&&video.currentTime<duration)video.currentTime=duration;
+      if(!video.ended)video.currentTime=duration;
       return;
     }
     const needsPlayback=video.paused||video.ended||holder.playback;
-    const away=Math.abs(video.currentTime-position);
-    holder.sync.align(position,forceSeek??(video.ended||away>(video.paused?.05:.2)));
+    if(video.ended||Math.abs(video.currentTime-position)>AWAY)video.currentTime=position;
     if(needsPlayback)resumeNativeVideo(holder);
   }
-
-  function correctNativePlayback() {
-    const holder=nativeStage;
-    // Never while a server is being changed or a new address fetched: those place the video themselves.
-    if(!holder||holder.solo||holder.refreshing||holder.renewing||holder.switching||holder.next||holder.playback||holder.video.error||holder.video.paused||holder.video.ended)return;
-    const {ready,video:media}=room.state;
-    if(!ready||document.hidden||nativeKey(media)!==holder.key||media.paused||media.at>room.now()){
-      holder.sync.reset();
-      return;
-    }
-    syncNativePlayback(holder,media,false);
-  }
-
-  document.addEventListener("visibilitychange",correctNativePlayback);
 
   // `again` reloads even if the server still gives the same address.
   async function refreshNativeVideo(holder,quality=holder.source.quality,again=false) {
@@ -1075,7 +1059,6 @@
   function playNativeSource(holder,media) {
     const {source}=holder;
     holder.flow.restart();
-    holder.sync.reset();
     holder.loaded=false;
     holder.playback=null;
     holder.observing=null;
@@ -1111,8 +1094,7 @@
       const media=nativeMedia(holder);
       if(!media||media.paused||!room.state.joined||video.seeking)return;
       const duration=video.duration>0&&Number.isFinite(video.duration)?video.duration:holder.source.duration;
-      const target=Math.min(duration,roomPosition(media));
-      if(target>=duration){
+      if(roomPosition(media)>=duration){
         if(!video.paused)video.pause();
         if(!video.ended)video.currentTime=duration;
       }
@@ -1339,9 +1321,34 @@
     });
   }
   setInterval(()=>{
-    correctNativePlayback();
     if(panel.classList.contains("open"))updateSeekProgress();
   },500);
+  setInterval(()=>{
+    const holder=nativeStage;
+    if(!holder||holder.solo||!room.state.joined||!room.state.video)return;
+    const activeMedia=nativeMedia(holder);
+    const video=holder.video;
+    if(!activeMedia||activeMedia.paused||video.paused||video.seeking||video.readyState<2)return;
+    // A server or an address that is being changed places the video itself.
+    if(holder.refreshing||holder.renewing||holder.moving||holder.next)return;
+    const duration=video.duration>0&&Number.isFinite(video.duration)?video.duration:holder.source.duration;
+    const target=Math.min(duration,roomPosition(activeMedia));
+    if(target>=duration){
+      video.pause();
+      if(!video.ended)video.currentTime=duration;
+      return;
+    }
+    const now=performance.now(), late=target-video.currentTime;
+    // Jumping forward uses up what is loaded, and a slow connection would only stop again.
+    // So a small lag is made up for once some seconds more have arrived.
+    const need=Math.min(duration-.1,target+(late>0?5:.1));
+    let loaded=false;
+    for(let i=0;i<video.buffered.length;i++)if(video.buffered.start(i)<=target&&video.buffered.end(i)>=need)loaded=true;
+    if(Math.abs(late)>(loaded?AWAY:2)&&now-nativeLastAutoSyncAt>5000){
+      nativeLastAutoSyncAt=now;
+      video.currentTime=target;
+    }
+  },1000);
 
   function loadVideo(media, shared) {
     soloRequest++;

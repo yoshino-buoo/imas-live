@@ -59,8 +59,7 @@
   const syncBgmVol = () => { audio.volume = (Number(volEl.value) / 100) * (ejectMuted ? 0.14 : 1); };
 
   const roomState = () => window.RoomMedia?.state;
-  const roomClock = () => window.RoomMedia.now();
-  const playbackSync = window.createRoomPlaybackSync(audio);
+  const roomClock = () => window.RoomMedia?.now() ?? Date.now();
   const canControl = () => !roomJoined || (roomState()?.ready && roomState()?.canControl);
 
   function fmtTime(sec) {
@@ -449,36 +448,25 @@
     return pendingRoomSong && performance.now() < pendingRoomSong.expires ? pendingRoomSong : null;
   }
 
-  function remainingDelay(song) {
-    return Math.min(5000, Math.max(0, Math.round(song.at - roomClock())));
-  }
-
+  let songMovedAt = -Infinity;
   function syncRoomPlayback(forceSeek = false) {
     const song = roomSong;
-    if (!song || !roomState()?.ready) return;
-    // The countdown owns the start, even if a periodic check fires first.
-    if (!forceSeek && state === "countdown" && cdTimer && audio.paused) return;
-    const now = roomClock();
-    if (song.playing && now < song.at) return;
-    const elapsed = song.playing ? (now - song.at) / 1000 : 0;
+    if (!song || roomLoadError || roomClock() < song.at) return;
+    const elapsed = song.playing ? Math.max(0, (roomClock() - song.at) / 1000) : 0;
     let position = song.position + elapsed;
     const duration = audio.duration;
     const ended = song.playing && !song.loop && Number.isFinite(duration) && position >= duration;
-    // Never restart a track that naturally ended just before the room clock.
-    if (!forceSeek && audio.ended && !song.loop) return;
     if (Number.isFinite(duration) && duration > 0) {
       position = song.loop ? position % duration : Math.min(position, duration);
     }
-    if (roomLoadError || (needsGesture && !ended)) {
-      return;
-    }
-    if (audio.readyState > 0 && !seeking) {
-      playbackSync.align(position, forceSeek || !song.playing || ended || audio.paused);
+    // Not again and again on a device that is slow to start after a jump.
+    const now = performance.now();
+    if (audio.readyState > 0 && !seeking && (forceSeek || Math.abs(audio.currentTime - position) > 0.5 && now - songMovedAt > 5000)) {
+      songMovedAt = now;
+      audio.currentTime = position;
     }
     if (!song.playing || ended) {
-      playbackSync.reset();
       audio.pause();
-      if (ended) needsGesture = false;
       state = ended ? "ended" : "paused";
     } else if (audio.paused && !needsGesture && !playAttempt) {
       const attempt = playAttempt = audio.play();
@@ -486,7 +474,7 @@
         if (playAttempt !== attempt) return;
         playAttempt = null;
         needsGesture = false;
-        syncRoomPlayback();
+        syncRoomPlayback(true);
       }, error => {
         if (playAttempt !== attempt) return;
         playAttempt = null;
@@ -497,7 +485,6 @@
       });
       return;
     } else if (!audio.paused) {
-      if (!forceSeek && state === "playing") return;
       state = "playing";
     }
     updStatusText();
@@ -543,7 +530,6 @@
   function followRoomSong(song, reload = false) {
     const track = tracks.find(item => item.shared && item.file === song?.file);
     if (!loadingShow || !track?.show || song.playing) clearCountdown(); // The host is still loading it.
-    playbackSync.reset();
     playAttempt = null;
     needsGesture = false;
     roomLoadError = false;
@@ -603,11 +589,7 @@
       rebuildSelect(joined ? "" : soloSelection);
     }
     if (!room?.canControl || !room?.ready) pendingRoomSong = null;
-    if (!roomJoined || !room?.ready) {
-      playbackSync.reset();
-      updStatusText();
-      return;
-    }
+    if (!roomJoined || !room?.ready) { updStatusText(); return; }
     if (entrySong) {
       const song = entrySong;
       entrySong = null;
@@ -975,12 +957,10 @@
   });
   audio.addEventListener("error", () => {
     if (!roomJoined || !roomSong || !audio.error || audio.src.startsWith("data:")) return;
-    playbackSync.reset();
     roomLoadError = true;
     updStatusText();
   });
   audio.addEventListener("ended", () => {
-    if (roomJoined) playbackSync.reset();
     if (!audio.loop) { state = "ended"; updStatusText(); }
   });
 
@@ -1000,7 +980,7 @@
     if (roomJoined) {
       const song = songPending() || roomSong;
       if (song?.file === curTrack?.file) {
-        setRoomSong(curTrack, position, song.playing, remainingDelay(song));
+        setRoomSong(curTrack, position, song.playing, Math.max(0, Math.round(song.at - roomClock())));
       }
     } else audio.currentTime = position;
   };
@@ -1020,9 +1000,7 @@
       const pending = songPending();
       const song = pending || roomSong;
       if (song?.file === curTrack?.file) {
-        const delay = remainingDelay(song);
-        const position = pending || delay ? song.position : audio.currentTime;
-        setRoomSong(curTrack, position, song.playing, delay);
+        setRoomSong(curTrack, pending?.position ?? audio.currentTime, song.playing, Math.max(0, Math.round(song.at - roomClock())));
       }
     } else audio.loop = loopEl.checked;
   });
@@ -1056,13 +1034,11 @@
   });
   window.addEventListener("roommediachange", onRoomMediaChange);
   document.addEventListener("visibilitychange", () => {
-    if (!roomJoined || !roomSong) return;
-    if (document.hidden) playbackSync.reset();
-    else syncRoomPlayback();
+    if (document.visibilityState === "visible" && roomJoined && roomSong) syncRoomPlayback();
   });
   setInterval(() => {
-    if (!document.hidden && roomJoined && roomSong?.playing && !playAttempt) syncRoomPlayback();
-  }, 500);
+    if (roomJoined && roomSong?.playing) syncRoomPlayback();
+  }, 1000);
   window.__getBgmTitle = () => {
     if (loadedKey && curTrack && (state === "playing" || state === "countdown" || !audio.paused)) {
       return (curTrack.title || curTrack.file || "").replace(/\.mp3$/i, "").trim();
