@@ -202,9 +202,6 @@ body.hud2 #topR #hudBtn:is(:active, :focus-visible) {
 #douyuWatch[hidden] {
   display: none;
 }
-#roomVideoSeekRow output {
-  font-variant-numeric: tabular-nums;
-}
 #vidBtn[hidden] {
   display: none;
 }

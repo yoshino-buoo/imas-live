@@ -180,6 +180,13 @@ body #panel.open,#penColPop.open{height:min(620px,var(--room,100dvh))}
 .stList small{color:var(--mute);font-size:11.5px}
 .stList li>b{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
 #videoReload{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11.500a8 8 0 1 0-1.500 5.500M20 5v6.500h-6.500'/%3E%3C/svg%3E")}
+#roomVideoSeekRow{display:grid;gap:6px;padding-top:14px;border-top:1px solid var(--line)}
+#roomVideoSeek{width:100%;min-height:28px;margin:0}
+.seekTimes,.seekSteps{display:flex;align-items:center;justify-content:space-between}
+.seekTimes{font-size:13px;font-variant-numeric:tabular-nums;color:var(--mute)}
+.sheet .seekTimes input{width:92px;min-height:32px;padding:4px 10px;font:inherit;color:var(--text)}
+.seekSteps button[data-step]{min-width:52px;min-height:40px;padding:0 10px;border:0;border-radius:var(--r-s);background:var(--fill);color:var(--text);font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.seekSteps button[data-step]:hover{background:var(--fill-2)}
 #roomVideoPause{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:var(--hot);color:#fff}
 #roomVideoPause::before{
   content:"";width:20px;height:20px;background:currentColor;--p:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5v14M16 5v14'/%3E%3C/svg%3E");
@@ -187,6 +194,22 @@ body #panel.open,#penColPop.open{height:min(620px,var(--room,100dvh))}
 }
 #roomVideoPause.paused::before{--p:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5l11 7-11 7z'/%3E%3C/svg%3E")}
 #biliLoadRow button,#biliCaptureControls #capBtn{width:100%;text-align:center;justify-content:center}
+#vidPanel .tabp>*{flex:none}
+#syncTimeIn{font-family:inherit}
+/* What is on the screen now: its position, and what can be done with it */
+.vidActs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.vidActs:not(:has(>:not([hidden]))){display:none}
+#syncCatchRow,#biliActRow{display:contents}
+.vidActs :is(button,a){
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:58px;padding:6px 2px;border:0;border-radius:var(--r-s);
+  background:var(--fill);color:var(--text);font-size:12px;font-weight:600;line-height:1.25;text-align:center;text-decoration:none
+}
+.vidActs :is(button,a):hover{background:var(--fill-2)}
+.vidActs :is(button,a)::before{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--p) center/contain no-repeat;mask:var(--p) center/contain no-repeat}
+#syncCatchBtn{--p:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11.500a8 8 0 1 0-1.500 5.500M20 5v6.500h-6.500'/%3E%3C/svg%3E")}
+#syncCatchBtn.sound{background:var(--hot);color:#fff;--p:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11'/%3E%3C/svg%3E")}
+#biliExternal{--p:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.500 4.500h6v6M19.500 4.500L11 13M17.500 14v4.500a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1H10'/%3E%3C/svg%3E")}
+#biliClose{--p:var(--i-close)}
 #vidPanel .vidSep{margin:0 0 14px}
 #biliCaptureControls{display:flex;flex-direction:column;gap:12px}
 #biliCaptureControls .vidSep{margin:2px 0}
@@ -286,9 +309,22 @@ kbd{font-weight:600}
 .roomVoiceButton:hover:not(:disabled){border-color:var(--line)}
 #chatQuick button{min-height:32px;padding:4px 12px;border-color:transparent;border-radius:999px;background:var(--fill);color:var(--text)}
 #chatQuick button:hover{background:var(--fill-2)}
+#chatQuick [data-edit]{position:sticky;right:0;width:32px;padding:0;background:var(--solid)}
+#chatQuick [data-edit]::before{
+  content:"";display:block;width:16px;height:16px;margin:auto;background:var(--mute);
+  --p:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19.500 8.500l-4-4L4 16zM13.500 6.500l4 4'/%3E%3C/svg%3E");
+  -webkit-mask:var(--p) center/contain no-repeat;mask:var(--p) center/contain no-repeat
+}
+#chatQuick.editing{flex:0 1 auto;min-height:0;flex-wrap:wrap;gap:6px;max-height:min(46vh,260px);overflow:auto}
+#chatQuick [data-remove]{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#chatQuick [data-remove]::after{content:"×";margin-left:6px;color:var(--mute)}
+#chatQuick>div{display:flex;flex:1 0 100%;gap:6px}
+#chatQuick>div:last-child{justify-content:space-between}
+#chatQuick input{flex:1;min-width:0;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-s);background:rgba(0,0,0,.28);color:var(--text);font:inherit;font-size:13px}
 #chatIn{min-height:40px;border:1px solid var(--line);border-radius:var(--r-s);background:rgba(0,0,0,.28)}
 #chatSend{min-height:40px;padding:0 16px;border-radius:var(--r-s)}
 @media(max-width:899px){#chatBox{border:1px solid var(--line);border-radius:var(--r-l);overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45);animation:pop-in .15s ease-out}}
+@media(max-width:699px){#chatBox:has(>.editing)>:is(#chatLog,#chatFoot){display:none}#chatQuick.editing{flex:1;max-height:none;align-content:flex-start}}
 @media(max-width:699px){#chatBox{border-width:1px 0 0;border-radius:22px 22px 0 0;animation:sheet-in .22s ease-out}}
 .roomVoiceDialog{border:1px solid var(--line);border-radius:var(--r-l);background:var(--solid);color:var(--text);box-shadow:0 18px 50px rgba(0,0,0,.45);font-size:14px}
 .roomVoiceDialog[open]{animation:pop-in .15s ease-out}

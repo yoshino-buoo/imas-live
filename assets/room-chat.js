@@ -1,6 +1,12 @@
 'use strict';
 
 window.__I18N?.register?.({
+  '自定义快捷短语': '定型文を編集',
+  '输入新短语': '新しい定型文を入力',
+  '添加': '追加',
+  '完成': '完了',
+  '删除': '削除',
+  '最多可添加 20 条': '追加できるのは20件までです',
   '太顶了！！': 'うおおお！',
   '跳起来！': '跳べー！',
   '你已被禁言': 'チャットの送信が制限されています',
@@ -46,12 +52,60 @@ window.createRoomChat = function ({sender, inRoom, connected, submit, tell, queu
     append(line);
   }
 
-  const replies = Array.from(byId('chatQuick').querySelectorAll('button[data-q]'),
-    button => [button, button.dataset.q]);
+  // Quick phrases: ours until the visitor changes them, then their own, kept in this browser.
+  const QUICK = 'imas.chatquick.v1', MOST = 20;
+  const quick = byId('chatQuick'), usual = ['アイマス最高！', '太顶了！！', '最高！！', '跳起来！', '神回！', '👏👏👏'];
+  let own = null, editing = false;
+  try {
+    const saved = JSON.parse(localStorage.getItem(QUICK));
+    if (Array.isArray(saved)) own = saved.filter(text => typeof text === 'string' && text.trim()).map(text => text.slice(0, 100)).slice(0, MOST);
+  } catch {}
+  const phrases = () => own || usual.map(text => __T(text));
+  function keep(list) {
+    own = list;
+    try {
+      if (own) localStorage.setItem(QUICK, JSON.stringify(own));
+      else localStorage.removeItem(QUICK);
+    } catch {}
+    paintQuick();
+  }
+  function paintQuick() {
+    const make = (text, data, label) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = text;
+      Object.assign(button.dataset, data);
+      if (label) button.title = label, button.setAttribute('aria-label', label);
+      // Whoever may not write can still put phrases in order.
+      if ('q' in data) button.disabled = !!window.RoomVoice?.textMuted;
+      return button;
+    };
+    quick.classList.toggle('editing', editing);
+    quick.replaceChildren(...phrases().map((text, i) => editing ? make(text, {remove: i}, __T('删除') + ' ' + text) : make(text, {q: text})));
+    if (!editing) { quick.append(make('', {edit: ''}, __T('自定义快捷短语'))); return; }
+    const field = document.createElement('input');
+    field.type = 'text';
+    field.maxLength = 100;
+    field.placeholder = __T('输入新短语');
+    field.setAttribute('aria-label', field.placeholder);
+    field.autocomplete = 'off';
+    field.enterKeyHint = 'done';
+    const row = document.createElement('div');
+    row.append(field, make(__T('添加'), {add: ''}));
+    const foot = document.createElement('div');
+    foot.append(make(__T('恢复默认'), {reset: ''}), make(__T('完成'), {done: ''}));
+    quick.append(row, foot);
+  }
+  function addPhrase() {
+    const field = quick.querySelector('input'), text = field.value.replace(/\s+/g, ' ').trim();
+    if (text && phrases().length >= MOST) tell(__T('最多可添加 20 条'));
+    else if (text && !phrases().includes(text)) keep([...phrases(), text]);
+    const next = quick.querySelector('input');
+    if (phrases().includes(text)) next.value = '';
+    next.focus();
+  }
   function syncLanguage() {
-    for (const [button, original] of replies) {
-      button.dataset.q = button.textContent = __T(original);
-    }
+    paintQuick();
     for (const line of log.children) {
       const label = systemLabels.get(line);
       if (label) line.textContent = label();
@@ -227,11 +281,19 @@ window.createRoomChat = function ({sender, inRoom, connected, submit, tell, queu
       input.blur();
     }
   });
-  byId('chatQuick').addEventListener('click', event => {
-    const button = event.target.closest('button[data-q]');
-    if (!button) return;
-    send(button.dataset.q, false);
-    button.blur();
+  quick.addEventListener('click', event => {
+    const {dataset: d} = event.target.closest('button') || {};
+    if (!d) return;
+    if ('q' in d) { send(d.q, false); event.target.blur(); }
+    else if ('add' in d) addPhrase();
+    else if ('remove' in d) keep(phrases().filter((_, i) => i !== Number(d.remove)));
+    else if ('reset' in d) keep(null);
+    else { editing = 'edit' in d; paintQuick(); }
+  });
+  quick.addEventListener('keydown', event => {
+    if (event.isComposing || event.target.tagName !== 'INPUT') return;
+    if (event.key === 'Enter') { event.preventDefault(); addPhrase(); }
+    else if (event.key === 'Escape') { event.preventDefault(); editing = false; paintQuick(); }
   });
 
   return {

@@ -11,6 +11,7 @@
     "浏览器拦住了声音，点一下屏幕即可恢复": "ブラウザが音声を止めました。画面を一度タップすると戻ります",
     "刷新并回到当前进度": "再読み込み（進行位置を維持）",
     "暂停（全房间）": "一時停止（ルーム全体）",
+    "时间格式不正确，示例：1:23:45": "時間の形式が正しくありません（例：1:23:45）",
     "继续播放（全房间）": "再生（ルーム全体）",
     "房间视频已暂停": "ルームの動画が一時停止されました",
     "房间视频继续播放": "ルームの動画が再開されました",
@@ -19,6 +20,8 @@
     "▶ 房间播放": "▶ ルームで再生",
     "启用本机声音": "この端末で音声をオンにする",
     "重新连接直播": "配信に再接続",
+    "重新连接": "再接続",
+    "重新加载": "再読み込み",
     "在斗鱼打开": "DouYu で開く",
     "在斗鱼打开直播": "DouYu で配信を開く",
     "在企鹅体育打开": "企鵝体育で開く",
@@ -102,6 +105,7 @@
   let seekDuration = 0;
   let seekLookup = null;
   let seekFrom = null;
+  let seekGoal = 0, seekGoalAt = 0, seekShown = 0, seekUnedited = "";
   let seekSubmitTimer = 0;
   let wasInRoom = false;
   let soloDraft = "";
@@ -387,8 +391,9 @@
     reloadBtn.hidden=!state.video||!needsSound;
     reloadBtn.textContent=T("开启声音");
     reloadBtn.classList.add("on");
-    syncCatchBtn.textContent=needsSound ? T("启用本机声音") :
-      effectiveLive ? T("重新连接直播") : T("刷新并回到当前进度");
+    syncCatchBtn.textContent=T(needsSound?"开启声音":effectiveLive?"重新连接":"重新加载");
+    syncCatchBtn.title=T(needsSound?"启用本机声音":effectiveLive?"重新连接直播":"刷新并回到当前进度");
+    syncCatchBtn.classList.toggle("sound",needsSound);
     external.hidden=!currentMedia;
     if(currentMedia)external.href=sourceUrl(currentMedia);
     external.textContent=T(douyu?"在斗鱼打开":qie?"在企鹅体育打开":huya?"在虎牙打开":youtube?"在 YouTube 打开":"在 B 站打开");
@@ -1179,8 +1184,8 @@
   }
 
   function showSeekTime(sec) {
-    const time=fmtSec(sec);
-    seekTime.textContent=time;
+    const time=fmtSec(seekShown=sec);
+    if(document.activeElement!==seekTime)seekTime.value=time;
     seekBar.setAttribute("aria-valuetext",time);
   }
 
@@ -1265,8 +1270,15 @@
   });
   seekBar.addEventListener("change",()=>{
     if(seekBar.disabled||seekFrom===null)return;
+    submitSeek(Number(seekBar.value),150);
+  });
+  function submitSeek(sec,wait){
+    seekFrom??=roomVideoKey;
+    sec=Math.max(0,Math.min(seekDuration>1?seekDuration-1:36000,sec));
+    seekBar.value=String(seekGoal=sec);
+    seekGoalAt=Date.now()+wait;
+    showSeekTime(sec);
     clearTimeout(seekSubmitTimer);
-    const sec=Number(seekBar.value);
     const key=seekFrom;
     seekSubmitTimer=setTimeout(()=>{
       seekSubmitTimer=0;
@@ -1278,7 +1290,26 @@
           : {...video,sec,dm:false};
         room.set("video",next);
       }
-    },150);
+    },wait);
+  }
+  // Several presses make one jump, sent once the last of them was a moment ago. The room
+  // needs a moment to answer, so the next press goes on from where the last one led.
+  seekRow.addEventListener("click",event=>{
+    const step=Number(event.target.closest("[data-step]")?.dataset.step);
+    if(step&&room.state.video)submitSeek((Date.now()-seekGoalAt<1200?seekGoal:Math.floor(roomPosition(room.state.video)))+step,400);
+  });
+  seekTime.addEventListener("focus",()=>{seekUnedited=seekTime.value;seekTime.select()});
+  seekTime.addEventListener("keydown",event=>{
+    if(event.key==="Escape"){event.stopPropagation();seekTime.value="";seekTime.blur()}
+    else if(event.key==="Enter"&&!event.isComposing)seekTime.blur();
+  });
+  seekTime.addEventListener("blur",()=>{
+    const text=seekTime.value.trim().replace(/：/g,":");
+    if(text&&text!==seekUnedited){
+      if(/^\d+(:\d{1,2}){0,2}$/.test(text)){submitSeek(parseSec(text),0);return}
+      showToast("时间格式不正确，示例：1:23:45");
+    }
+    seekTime.value=fmtSec(seekShown);
   });
   // The position goes along, so everyone stops at and resumes from the same moment.
   pauseBtn.addEventListener("click",()=>{

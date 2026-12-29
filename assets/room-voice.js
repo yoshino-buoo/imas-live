@@ -276,7 +276,7 @@
     ui.status.hidden = !status;
     ui.dialogStatus.textContent = session?.moderationFailed ? label("failed") : "";
     ui.dialogStatus.hidden = !ui.dialogStatus.textContent;
-    for (const control of document.querySelectorAll("#chatIn, #chatSend, #chatQuick button")) {
+    for (const control of document.querySelectorAll("#chatIn, #chatSend, #chatQuick [data-q]")) {
       control.disabled = textMuted();
     }
     if (ui.dialog.open && (!session || (ui.mode === "manage" && !canManageRoom()))) ui.dialog.close();
