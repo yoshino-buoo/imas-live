@@ -13,6 +13,7 @@
     "暂停（全房间）": "一時停止（ルーム全体）",
     "时间格式不正确，示例：1:23:45": "時間の形式が正しくありません（例：1:23:45）",
     "继续播放（全房间）": "再生（ルーム全体）",
+    "正在缓冲，完成后自动开始": "読み込み中です。準備ができると自動で始まります",
     "正在解析直播…": "配信を確認中…",
     "▶ 重播": "▶ もう一度再生",
     "▶ 房间播放": "▶ ルームで再生",
@@ -1365,9 +1366,9 @@
     }
     const now=performance.now(), late=target-video.currentTime;
     // Jumping forward uses up what is loaded, and a slow connection would only stop again.
-    // So a small lag is made up for once two seconds from here have arrived. Browsers hold
-    // no more than that in the first seconds, however quick the connection.
-    const need=Math.min(duration-.1,late>0?Math.max(target+.5,video.currentTime+2):target+.1);
+    // So a small lag is made up for once some seconds more have arrived. Whoever wants it
+    // sooner or closer can sync by hand.
+    const need=Math.min(duration-.1,target+(late>0?5:.1));
     let loaded=false;
     for(let i=0;i<video.buffered.length;i++)if(video.buffered.start(i)<=target&&video.buffered.end(i)>=need)loaded=true;
     if(Math.abs(late)>(loaded?room.tolerance:2)&&now-nativeLastAutoSyncAt>5000){
@@ -1626,6 +1627,40 @@
     vidBtn.setAttribute("aria-expanded", "false");
   }
 
+  // The time of a video would run while everybody is still loading it, and all began late.
+  // So it is first shown standing still, for everybody to load. Once whoever chose it has
+  // enough, or after a few seconds at the latest, all begin at the same moment.
+  let opening=null;
+  function openRoomVideo(media) {
+    const key=media?.type==="vod"&&nativeKey(media);
+    opening=null;
+    // Another place in the same video is like seeking.
+    if(!key||nativeStage?.key===key)return room.set("video",media);
+    const before=roomVideoKey;
+    if(!room.set("video",{...media,paused:true}))return false;
+    const mine=opening={};
+    (async()=>{
+      const here=()=>{const now=room.state.video;return roomVideoKey!==before&&now?.paused&&nativeKey(now)===key&&now.sec===(media.sec||0)};
+      await until(()=>opening!==mine||here(),4000);
+      const shown=roomVideoKey, stays=()=>opening===mine&&room.state.ready&&here()&&roomVideoKey===shown;
+      if(!stays())return;
+      showToast("正在缓冲，完成后自动开始");
+      await until(()=>{
+        if(!stays())return true;
+        // The player of the site loads by itself and cannot be asked.
+        if(!nativeStage)return !!currentFrame&&nativeKey(currentMedia)===key;
+        const {video}=nativeStage, at=video.currentTime;
+        if(nativeStage.key!==key||video.seeking||video.readyState<3)return false;
+        for(let i=0;i<video.buffered.length;i++)if(video.buffered.start(i)<=at+.1&&video.buffered.end(i)>=Math.min(at+2,video.duration-.2))return true;
+        return video.readyState>3;
+      },6000);
+      if(!stays())return;
+      opening=null;
+      room.set("video",{...media,delay:600});
+    })();
+    return true;
+  }
+
   async function requestVideo() {
     const state=room.state;
     if((state.joined&&!state.canControl)||liveLookup)return;
@@ -1674,7 +1709,7 @@
     }
     savePrefs();
     if(state.joined){
-      if(room.set("video",media)){
+      if(openRoomVideo(media)){
         if(media.type==="vod")syncTimeIn.value="";
         hideVideoPanel();
       }
@@ -1712,7 +1747,7 @@
       const media=state.video;
       // Only the host may bring in solo playback on entry. Other controllers
       // join the current stream and change it only through an explicit action.
-      if(state.host&&!media&&soloVideo)room.set("video",soloVideo);
+      if(state.host&&!media&&soloVideo)openRoomVideo(soloVideo);
       soloVideo=null;
       const key=media ? JSON.stringify(media) : null;
       if(key!==roomVideoKey){

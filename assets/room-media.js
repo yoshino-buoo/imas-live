@@ -47,7 +47,7 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
   };
   // Seconds the player here may be off its place in the room before it is moved.
   const TOLERANCE_KEY = "imas.synctolerance.v1", toleranceInput = r("syncTolerance");
-  let tolerance = 0.5;
+  let tolerance = 1;
   const showTolerance = () => {
     r("syncToleranceV").textContent = tolerance.toFixed(1) + " 秒";
   };
@@ -264,6 +264,7 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
 
   // Several people may control playback, so everybody else reads who did what.
   const sameFile = (a, b) => ["type", "provider", "bv", "p", "id", "room_id", "file"].every((key) => (a?.[key] ?? null) === (b?.[key] ?? null));
+  let chosen = null;
   function tell(kind, before, after, by) {
     if (!by || by.pid === room.myPid || by.kind !== kind) return;
     const ja = window.__I18N?.lang === "ja", video = kind === "video";
@@ -273,7 +274,15 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
     if (!after) {
       if (!before) return;
       did = ja ? what + "を閉じました" : "关闭了" + what;
-    } else if (!before || !sameFile(before, after)) did = ja ? what + "を変更しました" : "更换了" + what;
+    } else if (!before || !sameFile(before, after)) {
+      did = ja ? what + "を変更しました" : "更换了" + what;
+      chosen = video ? { pid: by.pid, at: performance.now() } : chosen;
+    }
+    // A video that has just been chosen begins by itself once it is loaded.
+    else if (video && stopped(before) && !stopped(after) && chosen?.pid === by.pid && performance.now() - chosen.at < 12000) {
+      chosen = null;
+      return;
+    }
     // A song that has just been chosen starts once it is loaded; that was told already.
     else if (!video && (before.loop !== after.loop || (!before.playing && before.position === 0))) return;
     else if (stopped(before) !== stopped(after)) did = ja ? what + (stopped(after) ? "を一時停止しました" : "を再生しました") : (stopped(after) ? "暂停了" : "继续播放") + what;
