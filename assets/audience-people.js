@@ -11,24 +11,23 @@ window.createAudiencePeople = function (T, audience, root) {
 
   // ---- Movements -----------------------------------------------------------
   // As in the game: everybody does the same motion at the same time, some with one stick and some with two, each in one
-  // of two versions. It is eight beats long, with a swing on every beat, and was made for 120 BPM. The swings go back
-  // less than in the game, or the light of the whole crowd flickers.
+  // of two versions. It is eight beats long, with a swing on every beat, and was made for 120 BPM. Single
+  // sticks go back less than in the game, or the light of the whole crowd flickers.
   //   up to 179 BPM   as fast as the song. The faster, the calmer the body, as its fast bouncing looks like twitching.
-  //                   An arm with a stick keeps nearly all of its swing: from 120 to 165 it gives up a
-  //                   tenth, with a stick in both hands nothing
+  //                   A single stick keeps nearly all of its swing: from 120 to 165 it gives up a tenth
   //   from 180 on     at half speed, a swing on every second beat, as the game does with fast songs, with the body as
   //                   calm as at about 100 BPM
   const BODY = [[80, .9], [100, .6], [140, .2], [165, .1]]; // How much of the body's motion is left at which BPM.
-  const DOUBLE = 1.4; // Two sticks swing wider at every tempo. Their tips go as far as in the game then, but not as far back.
   const BEATS = 8;
   function choose(version, bpm, two) {
     const motion = data.motions[(two ? 'd' : 's') + version];
     // The body moves against the arms. The less it does, the further they would reach, so they give up a third as much.
-    const sized = (slow, body, arms = 1) => ({motion, slow, body, arms:arms * (two ? DOUBLE : 1) * (1 - .31 * (1 - body))});
+    // Arms with two sticks always move just as in the game.
+    const sized = (slow, body, arms = 1) => ({motion, slow, body, arms:two ? 1 : arms * (1 - .31 * (1 - body))});
     if (bpm >= 179.5) return sized(2, .55);
     const over = (from, to) => Math.min(1, Math.max(0, (bpm - from) / (to - from)));
     const body = BODY.reduce((size, [to, next], k) => k ? size + (next - BODY[k - 1][1]) * over(BODY[k - 1][0], to) : next, 1);
-    return sized(1, body, two ? 1 : 1 - .1 * over(120, 165));
+    return sized(1, body, 1 - .1 * over(120, 165));
   }
   // The beat of the motion at a beat of the song. "lag" is how far behind the beat its swings come to the front.
   const timeOf = ({motion, slow}, beat) => beat / slow + motion.lag;
@@ -262,9 +261,9 @@ window.createAudiencePeople = function (T, audience, root) {
       moves:moves.map((_, k) => straight.reduce((sum, a) => sum.add(va.fromArray(m, (a * moves.length + k) * 3)), V()).divideScalar(straight.length).sub(SOLES))
     };
   }
-  // Makes the motion somebody is in smaller, by drawing the joints towards their middle place, or wider, away from it. When it swings stays the same.
+  // Makes the motion somebody is in smaller, by drawing the joints towards their middle place. When it swings stays the same.
   function shrink({nodes, size}, {turns, moves, middle, swings}) {
-    if (Math.abs(size.arms - 1) < .001 && size.body > .999) return;
+    if (size.arms > .999 && size.body > .999) return;
     turns.forEach((n, k) => nodes[n].quaternion.slerp(middle.turns[k], 1 - (swings.test(data.names[n]) ? size.arms : size.body)));
     moves.forEach((n, k) => nodes[n].position.lerp(middle.moves[k], 1 - size.body));
   }
