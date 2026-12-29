@@ -297,6 +297,8 @@
     updStatusText();
   }
 
+  // Safari gives a pressed button no focus: the list would close as it loses its own, and the click open it again.
+  selectBtn.addEventListener("mousedown", event => event.preventDefault());
   selectBtn.addEventListener("click", () => options.hidden ? openPicker() : closePicker());
   selectBtn.addEventListener("keydown", event => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
