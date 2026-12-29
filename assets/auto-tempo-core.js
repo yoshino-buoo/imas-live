@@ -37,6 +37,8 @@
       this.at = this.count = this.frames = 0;
       this.due = this.hop;
     }
+    // Seconds of sound that came after the newest frame.
+    get since() { return (this.hop - this.due + this.count) / this.hop / RATE; }
     // Calls emit(...frame) once per hundredth of a second.
     push(samples, emit) {
       const {ring, size, skip} = this;
@@ -484,7 +486,7 @@
         const samples = left ? right ? left.map((x, i) => (x + right[i]) / 2) : left : new Float32Array(128);
         this.envelope.push(samples, (...frame) => this.values.push(...frame));
         if (this.values.length >= 10 * WIDTH) {
-          this.port.postMessage({values: this.values, time: currentTime + samples.length / sampleRate});
+          this.port.postMessage({values: this.values, time: currentTime + samples.length / sampleRate - this.envelope.since});
           this.values = [];
         }
         return true;

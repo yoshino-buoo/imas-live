@@ -425,6 +425,7 @@
     window.__resetBeat?.();
   }
 
+  window.__songTempo = () => loadedKey && curTrack?.show && !audio.paused && curTrack.bpm || 0;
   for (const event of ["playing", "seeked"]) {
     audio.addEventListener(event, () => {
       if (loadedKey && (curTrack?.performance || curTrack?.show) && !audio.paused) window.__resetBeat(audio.currentTime);

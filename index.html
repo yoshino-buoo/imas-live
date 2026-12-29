@@ -504,6 +504,8 @@ html{background:#050a14}
 
   <div class="tabp" data-tab="song" role="tabpanel" data-nosnippet>
     <div class="row"><label for="bpm">歌曲 BPM</label><input id="bpm" type="range" min="55" max="220" step="1" value="140"><span id="bpmV">140</span></div>
+    <div class="row"><label for="beatLead">对拍提前量</label><input id="beatLead" type="range" min="-150" max="150" step="5" value="35"><span id="beatLeadV">35 ms</span></div>
+    <p class="hint">自动识别 BPM 时用。动作比音乐慢就往右调，比音乐快就往左调。默认 35 毫秒，约为屏幕显示需要的两帧。</p>
     <div class="row"><label for="power">跳跃高度</label><input id="power" type="range" min="70" max="135" value="100"><span id="powerV">100%</span></div>
   </div>
 
@@ -758,7 +760,7 @@ html{background:#050a14}
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-39"></script>
+<script src="./assets/language-static.js?v=ui-40"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/venue.js?v=13"></script>
@@ -774,7 +776,7 @@ html{background:#050a14}
 <script src="./assets/gyro.js?v=1"></script>
 <script src="./assets/stage-dancers.js?v=8"></script>
 <script src="./assets/stage-show.js?v=12"></script>
-<script src="./assets/simulator.js?v=ui-86"></script>
+<script src="./assets/simulator.js?v=ui-87"></script>
 <script src="./assets/imas-colors.js?v=2026-12-28-2"></script>
 <script src="./assets/pen-menu.js?v=ui-4"></script>
 
@@ -788,12 +790,12 @@ html{background:#050a14}
 <script defer src="./assets/fan-models.js?v=ui-20"></script>
 <script defer data-stage-export="createMayoViews" src="./assets/mayoiuta-views.js?v=i18n-1"></script>
 <script defer data-stage-export="requestConcertStage" src="./assets/mayoiuta.js?v=ui-3" onerror="window.__stageLoadFailed?.()"></script>
-<script src="./assets/music-player.js?v=ui-4"></script>
+<script src="./assets/music-player.js?v=ui-6"></script>
 <script src="./assets/video-routes.js?v=1"></script>
 <script src="./assets/background-video.js?v=ui-16"></script>
-<script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=5"></script>
+<script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=6"></script>
 <script src="./assets/live-sound.js?v=2"></script>
-<script src="./assets/auto-tempo.js?v=7"></script>
+<script src="./assets/auto-tempo.js?v=8"></script>
 <script src="./assets/start-guide.js?v=ui-1"></script>
 <script src="./assets/panels.js?v=ui-18"></script>
 <script src="./assets/playback-stats.js?v=1"></script>

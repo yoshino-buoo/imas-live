@@ -14,7 +14,7 @@
   const routed = new WeakMap();
   let anyRouted = false;
   let on = false, context = null, reader = null, opening = null;
-  let source = null, input = null, announced = 0, shown = 0, fresh = 0, lag = 0, warned = false;
+  let source = null, input = null, announced = 0, shown = 0, fresh = 0, lag = 0, warned = false, given = 0;
 
   // A live costs data, so it is only heard in turns: until the tempo is clear, then
   // again now and then in case the song has changed.
@@ -155,7 +155,7 @@
       node.onaudioprocess = event => {
         const values = [];
         envelope.push(event.inputBuffer.getChannelData(0), (...frame) => values.push(...frame));
-        read(values, made.currentTime);
+        read(values, made.currentTime - envelope.since);
       };
     }
     // Silent, but a node must lead somewhere to be run.
@@ -166,6 +166,17 @@
 
   function check() {
     if (!on) return;
+    // A stage show comes with its tempo, and its beats count from its first moment: nothing
+    // to listen for. Speakers are about 30 ms behind the player.
+    const before = given;
+    given = window.__songTempo?.() || 0;
+    if (given !== before) paint();
+    if (given) {
+      stopLive();
+      listen(null);
+      window.__followBeat(given, performance.now() / 1000 - music.currentTime + .03);
+      return;
+    }
     if (!context) {
       // Browsers start sound only after the visitor has pressed something.
       if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
@@ -249,7 +260,7 @@
   $('bpm').addEventListener('input', event => { if (event.isTrusted) manual(); });
   window.addEventListener('langchange', paint);
   window.__autoTempo = {
-    get label() { return !on ? undefined : !source ? L('待识别', '検出待ち') : shown ? shown.toFixed(1) + ' BPM' : L('识别中…', '検出中…'); },
+    get label() { return !on ? undefined : given ? given.toFixed(1) + ' BPM' : !source ? L('待识别', '検出待ち') : shown ? shown.toFixed(1) + ' BPM' : L('识别中…', '検出中…'); },
     get on() { return on; }, get bpm() { return tracker.bpm; }, get listening() { return !!source; }, set, tap};
   try { on = localStorage.getItem(KEY) === '1'; } catch {}
   paint();
