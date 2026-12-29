@@ -357,6 +357,7 @@ retryStage.onclick=async()=>{
 };
 let firstStageFrame=true;
 window.__stageLoadFailed=()=>{
+  window.__curtain?.('stage');
   $.removeAttribute('aria-busy');
   retryStage.textContent=__T('ステージを再読み込み');
   retryStage.hidden=false;
@@ -4185,6 +4186,7 @@ else{
 if(firstStageFrame){
   firstStageFrame=false;
   $.removeAttribute('aria-busy');
+  requestAnimationFrame(()=>window.__curtain?.('stage'));
 }
 _updPkBlurFx(e,show?"concert":s.t,stage?.camera??G);
 Ni(stage?.camera??G);

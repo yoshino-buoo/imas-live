@@ -150,6 +150,8 @@
     }
   }
 
+  // The page opens on the character once it has been drawn, see the curtain in index.html.
+  const shown = () => requestAnimationFrame(() => requestAnimationFrame(() => window.__curtain?.('look')));
   const loaded = new Map(), inFlight = new Map(), pending = new Set(), failed = new Set(), used = new Map();
   const wanted = () => window.__playerRig.avatar;
   function request(id, own = false) {
@@ -174,6 +176,7 @@
       if (id === wanted()) window.__toast?.(L('模型加载失败，再选一次可以重试', 'モデルを読み込めませんでした。もう一度選ぶと再試行します'));
       console.warn('Audience avatar unavailable: ' + id, error.message);
     }).finally(() => {
+      if (id === wanted()) shown();
       if (inFlight.get(id)?.controller === controller) {
         inFlight.delete(id);
         pending.delete(id);
@@ -229,4 +232,5 @@
   function mark() { page?.paint(); }
   if (wanted()) request(wanted(), true);
   mark();
-})();
+  return inFlight.has(wanted());
+})().then(coming => { if (!coming) window.__curtain?.('look'); }, error => { window.__curtain?.('look'); throw error; });

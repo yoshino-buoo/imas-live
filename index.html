@@ -48,6 +48,84 @@
   "inLanguage": ["zh-CN", "ja"]
 }
 </script>
+<style>
+/* The curtain while the page loads. It is written here, before every file, so that it is the
+   first thing on screen. Only transforms and opacity move: they go on while scripts are read. */
+html{background:#050a14}
+#loader{
+  position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:40px;
+  color:#f5f5fa;font:500 14px/1.5 system-ui,-apple-system,"PingFang SC","Hiragino Sans","Microsoft YaHei",sans-serif;
+  background:radial-gradient(90% 60% at 50% 108%,#2b1540 0,#0d1024 52%,#050a14 100%);transition:opacity .45s ease;user-select:none;-webkit-user-select:none
+}
+#loader.off{opacity:0;pointer-events:none}
+#loader>*{animation:ldIn .35s .12s ease-out both}
+.ldSticks{--w:25px;display:flex;gap:30px}
+.ldSticks i{position:relative;display:block;width:var(--w);height:calc(var(--w)*7.77);transform-origin:50% 96%;animation:ldWave 1.15s ease-in-out infinite alternate;animation-delay:calc(var(--n)*.11s - 2s)}
+.ldSticks i::before{content:"";position:absolute;left:12%;right:12%;top:1%;height:57%;border-radius:3px;background:var(--c);box-shadow:0 0 14px 1px var(--c),0 0 46px 6px color-mix(in srgb,var(--c) 62%,transparent)}
+.ldSticks svg{position:absolute;inset:0;width:100%;height:100%;color:var(--c)}
+.ldText{min-height:21px;letter-spacing:.08em;color:#c9ccdb}
+#ldSkip{
+  position:absolute;bottom:max(9vh,env(safe-area-inset-bottom));min-height:44px;padding:0 22px;border:1px solid rgba(255,255,255,.22);border-radius:999px;
+  background:rgba(255,255,255,.07);color:inherit;font:inherit;cursor:pointer
+}
+#ldSkip[hidden]{display:none}
+@keyframes ldIn{from{opacity:0}}
+@keyframes ldWave{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+@media(max-width:560px){.ldSticks{--w:20px;gap:20px}}
+@media(prefers-reduced-motion:reduce){.ldSticks i{animation:none}.ldText{animation:ldIn 1.4s ease-in-out infinite alternate}}
+</style>
+<noscript><style>#loader{display:none}</style></noscript>
+</head>
+<body>
+<div id="loader" role="status">
+  <!-- The page's own light stick, drawn flat from its measures in simulator.js: lid, tube, ring and waisted grip. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="kbG"><stop offset="0" stop-color="#8b6420"/><stop offset=".12" stop-color="#f6dc8d"/><stop offset=".3" stop-color="#fff6d2"/><stop offset=".42" stop-color="#b98a33"/><stop offset=".55" stop-color="#e9c767"/><stop offset=".78" stop-color="#f8e7a6"/><stop offset="1" stop-color="#93692a"/></linearGradient>
+<linearGradient id="kbS"><stop offset="0" stop-color="#8f93a5"/><stop offset=".16" stop-color="#fbfbff"/><stop offset=".4" stop-color="#d3d5e0"/><stop offset=".6" stop-color="#b4b7c6"/><stop offset=".84" stop-color="#f4f4fa"/><stop offset="1" stop-color="#898da0"/></linearGradient>
+<linearGradient id="kbW"><stop offset="0" stop-opacity=".34"/><stop offset=".17" stop-opacity="0"/><stop offset=".83" stop-opacity="0"/><stop offset="1" stop-opacity=".34"/></linearGradient>
+<linearGradient id="kbC"><stop offset=".12" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".92"/><stop offset=".88" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<linearGradient id="kbF" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset=".55" stop-color="#fff" stop-opacity=".78"/><stop offset="1" stop-color="#fff"/></linearGradient>
+<mask id="kbM"><path fill="url(#kbF)" d="M-23 3h46v233h-46z"/></mask>
+<linearGradient id="kbD" x2="0" y2="1"><stop offset="0" stop-color="#0a0e22" stop-opacity=".04"/><stop offset="1" stop-color="#0a0e22" stop-opacity=".46"/></linearGradient>
+<symbol id="kb" viewBox="-26 -1 52 404"><path fill="url(#kbS)" d="M23.6 267.1C23.5 268.7 23.4 270.4 22.8 276.5C22.2 282.6 20.4 294.4 19.9 303.4C19.4 312.4 19.3 321.4 19.7 330.4C20.1 339.4 21.6 349.8 22 357.3C22.4 364.8 22.3 370.7 21.8 375.2C21.3 379.7 19.7 381.9 18.9 384.2C18.1 386.4 17.7 387.2 17 388.7C16.3 390.2 15.6 391.7 14.5 393.2C13.4 394.7 12.2 396.5 10.3 397.7C8.4 398.9 4.9 399.8 3.2 400.3C1.5 400.9 0.5 400.9 0 401C-0.5 400.9 -1.5 400.9 -3.2 400.3C-4.9 399.8 -8.4 398.9 -10.3 397.7C-12.2 396.5 -13.4 394.7 -14.5 393.2C-15.6 391.7 -16.3 390.2 -17 388.7C-17.7 387.2 -18.1 386.4 -18.9 384.2C-19.7 381.9 -21.3 379.7 -21.8 375.2C-22.3 370.7 -22.4 364.8 -22 357.3C-21.6 349.8 -20.1 339.4 -19.7 330.4C-19.3 321.4 -19.4 312.4 -19.9 303.4C-20.4 294.4 -22.2 282.6 -22.8 276.5C-23.4 270.4 -23.5 268.7 -23.6 267.1z"/><path fill="url(#kbD)" d="M23.6 267.1C23.5 268.7 23.4 270.4 22.8 276.5C22.2 282.6 20.4 294.4 19.9 303.4C19.4 312.4 19.3 321.4 19.7 330.4C20.1 339.4 21.6 349.8 22 357.3C22.4 364.8 22.3 370.7 21.8 375.2C21.3 379.7 19.7 381.9 18.9 384.2C18.1 386.4 17.7 387.2 17 388.7C16.3 390.2 15.6 391.7 14.5 393.2C13.4 394.7 12.2 396.5 10.3 397.7C8.4 398.9 4.9 399.8 3.2 400.3C1.5 400.9 0.5 400.9 0 401C-0.5 400.9 -1.5 400.9 -3.2 400.3C-4.9 399.8 -8.4 398.9 -10.3 397.7C-12.2 396.5 -13.4 394.7 -14.5 393.2C-15.6 391.7 -16.3 390.2 -17 388.7C-17.7 387.2 -18.1 386.4 -18.9 384.2C-19.7 381.9 -21.3 379.7 -21.8 375.2C-22.3 370.7 -22.4 364.8 -22 357.3C-21.6 349.8 -20.1 339.4 -19.7 330.4C-19.3 321.4 -19.4 312.4 -19.9 303.4C-20.4 294.4 -22.2 282.6 -22.8 276.5C-23.4 270.4 -23.5 268.7 -23.6 267.1z"/><path fill="currentColor" d="M-22.2 3h44.400v233h-44.400z"/><path fill="url(#kbC)" mask="url(#kbM)" d="M-22.2 3h44.400v233h-44.400z"/><path fill="#fff" fill-opacity=".5" d="M-9 10l1.1 1.5-1.1 1.5-1.1-1.5zM1 16l1.0 3.0-1.0 3.0-1.0-3.0zM13 26l0.6 1.3-0.6 1.3-0.6-1.3zM-2 31l1.0 2.7-1.0 2.7-1.0-2.7zM7 35l1.7 2.2-1.7 2.2-1.7-2.2zM-13 48l1.3 2.0-1.3 2.0-1.3-2.0zM-11 51l1.7 2.5-1.7 2.5-1.7-2.5zM4 57l0.7 1.7-0.7 1.7-0.7-1.7zM12 70l1.2 1.6-1.2 1.6-1.2-1.6zM-1 71l1.1 2.0-1.1 2.0-1.1-2.0zM6 80l1.1 3.0-1.1 3.0-1.1-3.0zM-13 86l1.8 2.4-1.8 2.4-1.8-2.4zM-11 93l0.8 1.4-0.8 1.4-0.8-1.4zM1 100l1.7 2.2-1.7 2.2-1.7-2.2zM13 110l0.9 2.5-0.9 2.5-0.9-2.5zM-3 115l1.9 2.4-1.9 2.4-1.9-2.4zM6 125l0.9 2.4-0.9 2.4-0.9-2.4zM-15 135l1.2 3.2-1.2 3.2-1.2-3.2zM-8 144l1.0 1.7-1.0 1.7-1.0-1.7zM1 145l1.5 2.5-1.5 2.5-1.5-2.5zM15 151l1.4 1.9-1.4 1.9-1.4-1.9zM-2 161l1.6 2.0-1.6 2.0-1.6-2.0zM9 164l1.3 2.8-1.3 2.8-1.3-2.8zM-14 173l1.0 2.1-1.0 2.1-1.0-2.1zM-11 184l1.0 1.4-1.0 1.4-1.0-1.4zM1 191l1.5 2.8-1.5 2.8-1.5-2.8zM14 195l1.4 2.7-1.4 2.7-1.4-2.7zM-5 208l1.0 2.0-1.0 2.0-1.0-2.0zM11 210l1.0 2.5-1.0 2.5-1.0-2.5zM-12 218l1.0 1.3-1.0 1.3-1.0-1.3z"/><path fill="url(#kbW)" d="M-22.2 3h44.400v233h-44.400z"/><path fill="#fff" fill-opacity=".75" d="M-16.500 8h2.600v220h-2.600z"/><rect x="-23.600" width="47.200" height="5" rx="1.500" fill="url(#kbG)"/><path fill="url(#kbG)" d="M-24.200 239h48.400v24h-48.400z"/><rect x="-25" y="234" width="50" height="5" rx="2.400" fill="url(#kbG)"/><rect x="-25" y="263" width="50" height="5" rx="2.400" fill="url(#kbG)"/><path stroke="#6e4c14" stroke-opacity=".55" d="M-24 239.300h48M-24 263h48"/></symbol></defs></svg>
+  <div class="ldSticks" aria-hidden="true"><i style="--n:0;--c:#ff4168"><svg><use href="#kb"/></svg></i><i style="--n:1;--c:#1f8dff"><svg><use href="#kb"/></svg></i><i style="--n:2;--c:#ffc20a"><svg><use href="#kb"/></svg></i><i style="--n:3;--c:#0bcf9b"><svg><use href="#kb"/></svg></i><i style="--n:4;--c:#8db8ff"><svg><use href="#kb"/></svg></i><i style="--n:5;--c:#ff9612"><svg><use href="#kb"/></svg></i></div>
+  <div class="ldText"></div>
+  <button id="ldSkip" type="button" hidden></button>
+</div>
+<script>
+// Lifts the curtain once the stage is drawn and the visitor's own character stands there.
+// Nothing may hold it down for good: every wait has an end, and a script that fails ends it soon.
+(() => {
+  const curtain = document.getElementById('loader'), text = curtain.querySelector('.ldText'), skip = document.getElementById('ldSkip');
+  let lang = new URLSearchParams(location.search).get('lang');
+  try { lang ||= localStorage.getItem('masai.lang.v1'); } catch {}
+  const L = (zh, ja) => lang === 'ja' ? ja : zh, wait = new Set(['stage', 'look']);
+  const say = () => { text.textContent = wait.has('stage') ? L('正在搭建舞台', 'ステージを準備中') : L('角色正在入场', 'キャラクターが入場中'); };
+  say();
+  skip.textContent = L('先进去看看', '先に入る');
+  function lift() {
+    for (const timer of timers) clearTimeout(timer);
+    removeEventListener('error', broken, true);
+    curtain.classList.add('off');
+    setTimeout(() => curtain.remove(), 500);
+    window.__curtain = null;
+  }
+  const timers = [setTimeout(lift, 45000), setTimeout(() => {
+    if (wait.has('stage')) text.textContent = L('网络有点慢，还在加载', '通信に時間がかかっています');
+  }, 8000)];
+  // Browsers also report harmless notices this way. Those carry no error.
+  const broken = event => { if (wait.has('stage') && (event.error || event.target?.tagName === 'SCRIPT')) timers.push(setTimeout(lift, 2500)); };
+  addEventListener('error', broken, true);
+  skip.addEventListener('click', lift);
+  window.__curtain = part => {
+    if (!wait.delete(part)) return;
+    if (!wait.size) { lift(); return; }
+    say();
+    // The stage can be used already. Whoever does not want to wait for the character may go in.
+    if (part === 'stage') timers.push(setTimeout(lift, 6000), setTimeout(() => { skip.hidden = false; }, 1800));
+  };
+})();
+</script>
 <script src="./assets/language.js?v=ui-4"></script>
 <link rel="stylesheet" href="./assets/simulator.css?v=dock-5">
 <link rel="stylesheet" href="./assets/pen-menu.css?v=ui-4">
@@ -60,8 +138,6 @@
 <link rel="stylesheet" href="./assets/ui.css?v=ui-41">
 <link rel="stylesheet" href="./assets/dock.css?v=27">
 <link rel="stylesheet" href="./assets/character-select.css?v=4">
-</head>
-<body>
 
 <noscript>
 <div style="padding:24px;color:#f5f1ff;background:#07050d;font-family:'PingFang SC','Microsoft YaHei',sans-serif;line-height:1.7">
@@ -696,7 +772,7 @@
 <script src="./assets/gyro.js?v=1"></script>
 <script src="./assets/stage-dancers.js?v=8"></script>
 <script src="./assets/stage-show.js?v=12"></script>
-<script src="./assets/simulator.js?v=ui-84"></script>
+<script src="./assets/simulator.js?v=ui-85"></script>
 <script src="./assets/imas-colors.js?v=2026-12-28-2"></script>
 <script src="./assets/pen-menu.js?v=ui-4"></script>
 
@@ -707,7 +783,7 @@
 <script defer data-stage-export="createMayoMotion" src="./assets/mayoiuta-idle.js?v=3"></script>
 <script defer data-stage-export="createAudienceAvatars" src="./assets/audience-avatars.js?v=imas-38"></script>
 <script defer src="./assets/character-select.js?v=17"></script>
-<script defer src="./assets/fan-models.js?v=ui-19"></script>
+<script defer src="./assets/fan-models.js?v=ui-20"></script>
 <script defer data-stage-export="createMayoViews" src="./assets/mayoiuta-views.js?v=i18n-1"></script>
 <script defer data-stage-export="requestConcertStage" src="./assets/mayoiuta.js?v=ui-3" onerror="window.__stageLoadFailed?.()"></script>
 <script src="./assets/music-player.js?v=ui-4"></script>
