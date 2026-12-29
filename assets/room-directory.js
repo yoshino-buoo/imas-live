@@ -197,13 +197,13 @@ window.createRoomDirectory = function ({ canJoin, join, toast }) {
       const item = document.createElement("li");
       const code = document.createElement("span");
       code.className = "room-code";
-      code.textContent = room.persistent && room.name ? room.name : "#" + room.code;
-      if (room.persistent) {
-        const kind = document.createElement("span");
-        kind.className = "room-kind";
-        kind.textContent = __T("固定房间") + (room.name ? " · #" + room.code : "");
-        code.append(kind);
-      }
+      const song = "♪ " + roomSong(room.code);
+      const named = room.persistent && room.name;
+      code.textContent = named || song;
+      const kind = document.createElement("span");
+      kind.className = "room-kind";
+      kind.textContent = [room.persistent && __T("固定房间"), named && song, "#" + room.code].filter(Boolean).join(" · ");
+      code.append(kind);
       const count = document.createElement("span");
       count.className = "room-count";
       count.textContent = room.players + "/" + room.max_players;

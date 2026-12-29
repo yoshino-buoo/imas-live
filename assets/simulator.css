@@ -1638,6 +1638,14 @@ body.hud2 #chatBox {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
+}
+#roomStat b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#roomStat span {
+  flex: none;
 }
 #capBtn {
   width: 100%;

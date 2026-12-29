@@ -2179,7 +2179,9 @@ function updRoomStat(){
   if(!el||!T)return;
   const count=u.order.length;
   const occupancy=u.maxPlayers===null?String(count):count+"/"+u.maxPlayers;
-  el.textContent="#"+u.code+" · "+occupancy+__T("人");
+  const song=document.createElement("b"),info=document.createElement("span");
+  song.textContent="♪ "+roomSong(u.code);info.textContent="#"+u.code+" · "+occupancy+__T("人");
+  el.replaceChildren(song,info);
 }
 function _sendAct(k,data){
   if(!T||!Be()||!u.joined)return;
@@ -2558,7 +2560,7 @@ function joinedRoom(response,lag){
   }
   pe();updRoomStat();
   window.__onRoomStateChange&&window.__onRoomStateChange(!0);
-  if(first){tt(__T("ルームに参加しました: #")+u.code);const code=u.code;roomChat.system(()=>__T("ルームに参加しました: #")+code);if(innerWidth>=720)roomChat.open(!0)}
+  if(first){const code=u.code+" · ♪ "+roomSong(u.code);tt(__T("ルームに参加しました: #")+code);roomChat.system(()=>__T("ルームに参加しました: #")+code);if(innerWidth>=720)roomChat.open(!0)}
 }
 
 function _onWsMsg(m){
@@ -2725,7 +2727,7 @@ function pe(){
   r("roomIn").hidden=!T;
   const invite=r("roomMsg");
   invite.hidden=T||!u.want;
-  invite.textContent=invite.hidden?"":__T("招待ルーム #")+u.want;
+  invite.textContent=invite.hidden?"":__T("招待ルーム #")+u.want+" · ♪ "+roomSong(u.want);
   r("bamiDir").disabled=r("bamiN").disabled=T;
   r("bamiRoom").hidden=!T;
   if(!T)return;
