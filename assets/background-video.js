@@ -115,7 +115,6 @@
   let nativeStage = null;
   let nativePending = null;
   let nativePendingTimer = 0;
-  let nativeLastAutoSyncAt = 0;
   let preparingNativeRooms = 0;
   const preparedRooms = new Map();
   const nativeSources = new Map();
@@ -135,8 +134,8 @@
   let youtubeDuration = 0;
   let youtubeTime = 0;
   let youtubeListenTimer = 0;
-  let youtubeAutoSeekAt = 0;
-  let youtubePlayRetryAt = 0;
+  let youtubeAutoSeekAt = -Infinity;
+  let youtubePlayRetryAt = -Infinity;
   const youtubePromotedLiveIds = new Set();
 
   function resetYoutubeState() {
@@ -147,8 +146,8 @@
     youtubeTitle = "";
     youtubeDuration = 0;
     youtubeTime = 0;
-    youtubeAutoSeekAt = 0;
-    youtubePlayRetryAt = 0;
+    youtubeAutoSeekAt = -Infinity;
+    youtubePlayRetryAt = -Infinity;
   }
 
   function sendYoutubeCommand(frame, func, args = []) {
@@ -564,7 +563,7 @@
 
   function nativeSourceExpired(source) {
     const deadline=Number(new URL(source.src).searchParams.get("deadline"));
-    return deadline>0&&deadline*1000<=Date.now();
+    return deadline>0&&deadline*1000<=room.now();
   }
 
   function storeNativeRecord(cache,key,value) {
@@ -592,7 +591,7 @@
     if(!part||(code!==""&&!/^[a-z0-9]{4,12}$/.test(code||"")))return Promise.resolve(null);
     const key=part+"@"+quality;
     const cached=nativeSources.get(key);
-    if(!fresh&&cached&&Date.now()-cached.at<120000)return cached.result;
+    if(!fresh&&cached&&performance.now()-cached.at<120000)return cached.result;
     const path="/bilibili/vod/"+part+(code?"/source?room="+encodeURIComponent(code)+"&":"/solo?")+"q="+quality;
     const result=fetchNativeJSON(path,6500)
       // Asked once more before giving up the player that belongs to the stage.
@@ -607,7 +606,7 @@
     result.then(source=>{
       if(!source&&nativeSources.get(key)?.result===result)nativeSources.delete(key);
     });
-    storeNativeRecord(nativeSources,key,{at:Date.now(),result});
+    storeNativeRecord(nativeSources,key,{at:performance.now(),result});
     return result;
   }
 
@@ -651,7 +650,7 @@
     const key=nativeKey(media), video=nativeElement(key,source.src);
     // `tried` holds the servers that failed for this file.
     const holder={video,key,source:{...source},playback:null,tried:new Set(),flow:routes.flowMeter(),steady:0,renewed:0,
-      past:[],stalls:0,still:0,moves:0};
+      past:[],stalls:0,still:0,moves:0,sync:window.createRoomPlaybackSync(video)};
     video.addEventListener("loadedmetadata",()=>{if(holder.video===video)holder.loaded=true});
     joinNativeRace(holder);
     return holder;
@@ -865,6 +864,7 @@
     video.controls=old.controls;
     video.className=old.className;
     holder.video=video;
+    holder.sync=window.createRoomPlaybackSync(video);
     holder.source={...source,src};
     holder.loaded=true;
     holder.playback=holder.observing=holder.unmuting=null;
@@ -875,7 +875,7 @@
     releaseNative({video:old});
     holder.flow.restart();
     if(!holder.reconnected){holder.flow.changed();holder.moves++}
-    if(!holder.solo)syncNativePlayback(holder,nativeMedia(holder));
+    if(!holder.solo)syncNativePlayback(holder,nativeMedia(holder),false);
     updUI();
     return true;
   }
@@ -1006,24 +1006,42 @@
   }
   for(const press of ["touchend","click","keydown"])window.addEventListener(press,restoreNativeSound,{capture:true,passive:true});
 
-  function syncNativePlayback(holder,media) {
+  // Without `forceSeek` it is put right only as far as needed: a jump is heard.
+  function syncNativePlayback(holder,media,forceSeek) {
     const video=holder.video;
     const duration=video.duration>0&&Number.isFinite(video.duration)?video.duration:holder.source.duration;
     const position=Math.min(duration,roomPosition(media));
     if(media.paused){
+      holder.sync.reset();
       video.pause();
       if(Math.abs(video.currentTime-position)>.05)video.currentTime=Math.min(position,Math.max(0,duration-.1));
       return;
     }
     if(position>=duration){
       if(!video.paused)video.pause();
-      if(!video.ended)video.currentTime=duration;
+      holder.sync.reset();
+      if(!video.ended&&video.currentTime<duration)video.currentTime=duration;
       return;
     }
     const needsPlayback=video.paused||video.ended||holder.playback;
-    if(video.ended||Math.abs(video.currentTime-position)>0.55)video.currentTime=position;
+    const away=Math.abs(video.currentTime-position);
+    holder.sync.align(position,forceSeek??(video.ended||away>(video.paused?.05:.2)));
     if(needsPlayback)resumeNativeVideo(holder);
   }
+
+  function correctNativePlayback() {
+    const holder=nativeStage;
+    // Never while a server is being changed or a new address fetched: those place the video themselves.
+    if(!holder||holder.solo||holder.refreshing||holder.renewing||holder.switching||holder.next||holder.playback||holder.video.error||holder.video.paused||holder.video.ended)return;
+    const {ready,video:media}=room.state;
+    if(!ready||document.hidden||nativeKey(media)!==holder.key||media.paused||media.at>room.now()){
+      holder.sync.reset();
+      return;
+    }
+    syncNativePlayback(holder,media,false);
+  }
+
+  document.addEventListener("visibilitychange",correctNativePlayback);
 
   // `again` reloads even if the server still gives the same address.
   async function refreshNativeVideo(holder,quality=holder.source.quality,again=false) {
@@ -1060,6 +1078,7 @@
   function playNativeSource(holder,media) {
     const {source}=holder;
     holder.flow.restart();
+    holder.sync.reset();
     holder.loaded=false;
     holder.playback=null;
     holder.observing=null;
@@ -1095,13 +1114,10 @@
       const media=nativeMedia(holder);
       if(!media||media.paused||!room.state.joined||video.seeking)return;
       const duration=video.duration>0&&Number.isFinite(video.duration)?video.duration:holder.source.duration;
-      const target=Math.min(duration,roomPosition(media)), now=Date.now();
+      const target=Math.min(duration,roomPosition(media));
       if(target>=duration){
         if(!video.paused)video.pause();
         if(!video.ended)video.currentTime=duration;
-      }else if(Math.abs(video.currentTime-target)>0.8&&now-nativeLastAutoSyncAt>3000){
-        nativeLastAutoSyncAt=now;
-        video.currentTime=target;
       }
     });
     for(const event of ["ended","playing","resize"])on(event,updUI);
@@ -1326,27 +1342,9 @@
     });
   }
   setInterval(()=>{
+    correctNativePlayback();
     if(panel.classList.contains("open"))updateSeekProgress();
   },500);
-  setInterval(()=>{
-    const holder=nativeStage;
-    if(!holder||holder.solo||!room.state.joined||!room.state.video)return;
-    const activeMedia=nativeMedia(holder);
-    const video=holder.video;
-    if(!activeMedia||activeMedia.paused||video.paused||video.seeking||video.readyState<2)return;
-    const duration=video.duration>0&&Number.isFinite(video.duration)?video.duration:holder.source.duration;
-    const target=Math.min(duration,roomPosition(activeMedia));
-    if(target>=duration){
-      video.pause();
-      if(!video.ended)video.currentTime=duration;
-      return;
-    }
-    const now=Date.now();
-    if(Math.abs(video.currentTime-target)>2.0&&now-nativeLastAutoSyncAt>5000){
-      nativeLastAutoSyncAt=now;
-      video.currentTime=target;
-    }
-  },3000);
 
   function loadVideo(media, shared) {
     soloRequest++;
@@ -1367,7 +1365,7 @@
       if(shared)currentFrame.dataset.roomVideo=media.type;
       if(live)youtubeIsLive=true;
       if(shared && !live && !youtubeIsLive && youtubeReady){
-        youtubeAutoSeekAt=Date.now();
+        youtubeAutoSeekAt=performance.now();
         sendYoutubeCommand(currentFrame,"seekTo",[Math.max(0,roomPosition(media)),true]);
         sendYoutubeCommand(currentFrame,media.paused?"pauseVideo":"playVideo");
       }
@@ -1703,11 +1701,14 @@
         if(!media){
           if(active)closeVideo(false,true);
         }else{
-          const delay=media.at-room.now();
-          const play=()=>{if(roomVideoKey===key)loadRoomVideo(media)};
-          // Older clients may still send a scheduled start.
-          if(delay>100)roomVideoTimer=setTimeout(play,delay);
-          else play();
+          // Recheck scheduled starts as the room clock converges.
+          const play=()=>{
+            if(roomVideoKey!==key)return;
+            const delay=media.at-room.now();
+            if(delay>0)roomVideoTimer=setTimeout(play,Math.min(250,Math.ceil(delay)));
+            else loadRoomVideo(media);
+          };
+          play();
         }
       }
     }
@@ -1723,7 +1724,7 @@
       [ejectVideoMuted ? Math.round((liveVolume || 100) * .15) : (liveVolume || 100)]
     );
     if (room.state.joined && media.type === "vod" && !youtubeIsLive) {
-      youtubeAutoSeekAt = Date.now();
+      youtubeAutoSeekAt = performance.now();
       sendYoutubeCommand(currentFrame, "seekTo", [Math.max(0, roomPosition(media)), true]);
     }
     sendYoutubeCommand(currentFrame, room.state.joined && media.paused ? "pauseVideo" : "playVideo");
@@ -1885,15 +1886,15 @@
               if(
                 (!youtubeDuration||target<youtubeDuration-1) &&
                 Math.abs(info.currentTime-target)>2.5 &&
-                Date.now()-youtubeAutoSeekAt>4000
+                performance.now()-youtubeAutoSeekAt>4000
               ){
-                youtubeAutoSeekAt=Date.now();
+                youtubeAutoSeekAt=performance.now();
                 sendYoutubeCommand(currentFrame,"seekTo",[target,true]);
               }
             }
           }else if(info.playerState===-1||info.playerState===5){
-            if(Date.now()-youtubePlayRetryAt>2000){
-              youtubePlayRetryAt=Date.now();
+            if(performance.now()-youtubePlayRetryAt>2000){
+              youtubePlayRetryAt=performance.now();
               sendYoutubeCommand(currentFrame,"playVideo");
             }else if(!liveNotice){
               openingPlayer=false;
@@ -1902,7 +1903,7 @@
           }else if(
             info.playerState===2 && currentMedia.type==="vod" && !youtubeIsLive &&
             (!youtubeDuration||roomPosition(currentMedia)<youtubeDuration-1) &&
-            Date.now()-youtubeAutoSeekAt>2500 && !liveNotice
+            performance.now()-youtubeAutoSeekAt>2500 && !liveNotice
           ){
             openingPlayer=false;
             liveNotice="blocked";

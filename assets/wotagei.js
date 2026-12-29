@@ -13,6 +13,9 @@ const MAX_INTERVAL = 60_000 / 45;
 const TEMPO_HISTORY = 7;
 const DOUBLE_TAP_MS = 320;
 const HINT_KEY = 'mygo.wotagei.bpm-hint-seen';
+// Shared phases use relay epoch milliseconds. Input holds, BPM taps and
+// frame deltas stay monotonic, including in the standalone pose viewer.
+const wallNow = () => window.RoomClock?.now() ?? Date.now();
 const BODY_SCALE = .59;
 const DEPTH = [0, 0, -.08, -.115, -.16, -.215, .025, .025, -.075, -.075, 0, 0];
 const CALL_FLIGHT_BEATS = .8;
@@ -665,8 +668,9 @@ function followCall(id, beats, beatMs) {
   active.bpm = 60_000 / beatMs;
   active.pressedAt = now - beats * beatMs;
   // Friends replay it from its start and tempo. Tell them once that is visibly off.
-  const theirs = (Date.now() - localMotion.start) * localMotion.bpm / 60_000;
-  if (Math.abs(theirs - beats) > .08 && Date.now() - localMotion.at > 1500) publishMotion(now);
+  const wall = wallNow(), told = currentLocalMotion(wall);
+  const theirs = (wall - told.start) * told.bpm / 60_000;
+  if (Math.abs(theirs - beats) > .08 && wall - told.at > 1500) publishMotion(now);
   return true;
 }
 
@@ -809,12 +813,41 @@ window.addEventListener('langchange', () => {
 // room snapshot can start rendering without having seen the original event.
 const remoteTechniques = new Map();
 let localMotion = null;
-let motionVersion = 0;
+let motionOrigin = 0;
+let motionSynced = false;
+let relayRoomClock = false;
+
+// A user can enter/leave a room while holding a call. Move both timestamps
+// together on the clock-domain change, never on a normal fine correction.
+function currentLocalMotion(now = wallNow()) {
+  const synced = !!window.RoomClock?.synced;
+  if (localMotion && synced !== motionSynced) {
+    const origin = now - performance.now();
+    const shift = origin - motionOrigin;
+    localMotion = { ...localMotion, at: localMotion.at + shift, start: localMotion.start + shift };
+    motionOrigin = origin;
+    motionSynced = synced;
+  }
+  return localMotion;
+}
+
+function outgoingMotion() {
+  const motion = currentLocalMotion();
+  // Older relays reject extra fields in a motion, even in presence.
+  if (!motion || !relayRoomClock) return motion;
+  if (motionSynced) return { ...motion, clock: 'room' };
+  // A slow join can time out the first clock sample. Use a relative version
+  // until calibrated so a fast device clock can't block all later updates.
+  return { ...motion, at: motion.at - motionOrigin, start: motion.start - motionOrigin };
+}
 
 function publishMotion(phaseTime = performance.now()) {
-  const now = Date.now();
+  const now = wallNow();
   const call = active?.category === 'call' ? active : null;
-  localMotion = { at: motionVersion = Math.max(motionVersion + 1, now),
+  const previous = currentLocalMotion(now);
+  motionOrigin = now - performance.now();
+  motionSynced = !!window.RoomClock?.synced;
+  localMotion = { at: Math.max((previous?.at ?? 0) + 1, now),
     id: active?.id || null,
     start: now - (call ? Math.max(0, phaseTime - call.pressedAt) : elapsedBeats * 60_000 / (active?.led ?? bpm)),
     bpm: call?.bpm ?? active?.led ?? bpm,
@@ -823,7 +856,7 @@ function publishMotion(phaseTime = performance.now()) {
     circleId: roomRound?.owner === selfPid() ? roomRound.id : undefined };
   window.dispatchEvent?.(new Event('mygo:motionchange'));
   if (!circleEnabled) return;
-  if (window.__inRoom?.()) broadcast('wmotion', { motion: localMotion });
+  if (window.__inRoom?.()) broadcast('wmotion', { motion: outgoingMotion() });
   acceptCircleMotion(selfPid(), localMotion);
   window.__syncPres?.();
 }
@@ -842,15 +875,17 @@ function peerAct(pid, kind, act) {
     const motion = act.motion;
     const serverNow = act.snow;
     if (motion && Number.isFinite(serverNow) && Number.isFinite(motion.at)) {
-      const skew = serverNow - Date.now();
+      // The relay gives live transitions and late-join snapshots the same
+      // revision. Legacy presence still uses the sender's original sourceAt.
+      const skew = window.RoomClock?.synced ? 0 : serverNow - wallNow();
       rememberMotion(pid, { ...motion, at: motion.at - skew, start: motion.start - skew },
-        Number.isFinite(act.sourceAt) ? act.sourceAt : motion.at - skew);
+        motion.clock !== 'room' && Number.isFinite(act.sourceAt) ? act.sourceAt : motion.at);
     } else if (motion) {
       rememberMotion(pid, motion);
     }
   }
   else if (kind === 'wot' && !remoteTechniques.has(pid)) {
-    const now = Date.now();
+    const now = wallNow();
     rememberMotion(pid, { id: act.i, at: now, start: now, bpm: act.v || bpm, legacy: true });
   } else if (kind === 'wote' && remoteTechniques.get(pid)?.motion.legacy) remoteTechniques.delete(pid);
   else if (kind === 'cstate' && serverAuthority) {
@@ -912,7 +947,7 @@ function callOnOwnBeat(pid, state) {
 
 function peerPose(pid, x, elevation, z) {
   const state = remoteTechniques.get(pid)?.motion, own = callOnOwnBeat(pid, state);
-  const playing = own === undefined ? motionFrame(state, Date.now()) : own;
+  const playing = own === undefined ? motionFrame(state, wallNow()) : own;
   if (playing?.motion.category === 'call') {
     return callPose(playing.motion, playing.elapsed, playing.releasedAfter, playing.tempo, x, elevation, z);
   }
@@ -943,7 +978,7 @@ function followLeader(now) {
     return;
   }
   if (motion.id && !poses && !Object.hasOwn(CALL_POSES, motion.id)) { ensurePoses(); return; }
-  const playing = motionFrame(motion, Date.now());
+  const playing = motionFrame(motion, wallNow());
   if (!playing) {
     if (active?.led) endFollowed();
     return;
@@ -1036,7 +1071,7 @@ function currentWall() {
   return window.__inRoom?.() ? roomRound?.wall : soloWall;
 }
 
-function deathwallPhase(wall, now = Date.now()) {
+function deathwallPhase(wall, now = wallNow()) {
   if (!wall) return 'idle';
   if (wall.stopAt == null) return 'running';
   return now < wall.stopAt + (wall.scatterMs ?? 3000) ? 'scattering' : 'idle';
@@ -1069,7 +1104,7 @@ function wallOp() {
   return phase === 'running' ? 'wallJoin' : null;
 }
 
-function changeWall(round, pid, op, request, target, now = Date.now()) {
+function changeWall(round, pid, op, request, target, now = wallNow()) {
   const wall = round.wall;
   const phase = deathwallPhase(wall, now);
   if (op === 'wallStart') {
@@ -1099,7 +1134,7 @@ function changeWall(round, pid, op, request, target, now = Date.now()) {
   return wall;
 }
 
-function wallAfterMembersLeave(round, members, now = Date.now()) {
+function wallAfterMembersLeave(round, members, now = wallNow()) {
   const wall = round.wall;
   if (!wall || deathwallPhase(wall, now) === 'idle') return wall;
   const returnMs = wallScatterMs(round, now);
@@ -1190,7 +1225,7 @@ function playerDeathwall(pid, x, z, facing) {
   if (!member) return null;
   const left = member.leftAt != null && (wall.stopAt == null || member.leftAt < wall.stopAt);
   const seat = circle.seats.get(pid);
-  return deathwallActor(pid, member.at, Date.now(), { x, z, yaw: facing },
+  return deathwallActor(pid, member.at, wallNow(), { x, z, yaw: facing },
     seat && { ...seat, yaw: seat.facing },
     left ? member.leftAt : wall.stopAt, left ? member.returnMs : wall.scatterMs, member.leftAt == null);
 }
@@ -1305,7 +1340,7 @@ function arrivalOpening(plan, now) {
 
 
 
-function layoutCircle(now = Date.now()) {
+function layoutCircle(now = wallNow()) {
   if (!session.active) {
     circle.seats.clear();
     circle.swayActors.clear();
@@ -1346,7 +1381,7 @@ function layoutCircle(now = Date.now()) {
   updateCircleSway(order.filter(seat => !seat.npc || seat.npc.plan.finish <= now), now);
 }
 
-function liveSway(now = Date.now()) {
+function liveSway(now = wallNow()) {
   const sway = window.__inRoom?.() ? roomRound?.sway : soloSway;
   return sway && now < sway.until && session.members.has(sway.owner) ? sway : null;
 }
@@ -1474,7 +1509,7 @@ function toggleCircleSway() {
     if (!active || active.owner === id) sendCircle('swayTap');
     else sendCircle(active.yes.includes(id) ? 'swayLeave' : 'swayJoin');
   } else {
-    soloSway = tapSoloSway(active,id,Date.now());
+    soloSway = tapSoloSway(active,id,wallNow());
   }
   return grouped;
 }
@@ -1559,7 +1594,7 @@ function syncNpcs(target, spawns = [], arrivals = []) {
       const at = spawns[index] ?? arrival.at;
       plan = { ...arrival, at, finish: Math.max(at + 1, arrival.finish + (at - arrival.at)) };
     } else {
-      plan = makeArrival(index, session.members.size, spawns[index] ?? Date.now());
+      plan = makeArrival(index, session.members.size, spawns[index] ?? wallNow());
     }
     const npc = makeNpc(plan);
     if (!npc) break;
@@ -1602,11 +1637,11 @@ let lastNpcFrame = 0;
 function drawNpcs(now) {
   const dt = Math.max(0, Math.min(.05, (now - lastNpcFrame) / 1000));
   lastNpcFrame = now;
-  const wallTime = Date.now();
+  const wallTime = wallNow();
   const phase = deathwallPhase(currentWall(), wallTime);
   if (wallButton.dataset.phase !== phase) circleLabel();
   if (!circle.npcs.length) return;
-  const playing = motionFrame(window.__inRoom?.() ? circleMotion() : localMotion, wallTime);
+  const playing = motionFrame(window.__inRoom?.() ? circleMotion() : currentLocalMotion(wallTime), wallTime);
   const wall = currentWall();
   for (let index = 0; index < circle.npcs.length; index++) {
     const npc = circle.npcs[index];
@@ -1693,7 +1728,7 @@ function drawNpcs(now) {
     }
     window.__circleActors.draw(npc, entering ? null : session.initiator, now, dt, pose,
       () => {
-        const idle = idlePose(npc, now);
+        const idle = idlePose(npc, wallTime);
         idle.points[10][1] += Math.max(0, stride) * .35;
         idle.points[11][1] += Math.max(0, -stride) * .35;
         return idle;
@@ -1799,16 +1834,14 @@ let intentTimer;
 
 function roomPresence() {
   if (!circleEnabled) return {};
-  return serverAuthority ? { motion: localMotion } : { round: roomRound, motion: localMotion };
+  const motion = outgoingMotion();
+  return serverAuthority ? { motion } : { round: roomRound, motion };
 }
 
 function newerRound(a, b) {
   return a && (!b || a.rev > b.rev || (a.rev === b.rev && a.by > b.by));
 }
 
-// The relay speaks its own clock. Convert the times it sends into this
-// machine's clock once, so spawns, entrance durations and the leader motion all
-// share one time base with Date.now() below.
 function validWallSnapshot(wall) {
   return Number.isFinite(wall.at) && (wall.stopAt == null
     || (Number.isFinite(wall.stopAt) && Number.isFinite(wall.scatterMs)))
@@ -1823,8 +1856,10 @@ function localizeRound(round, serverNowOverride) {
   // snapshot, but do not interpret an incompatible wall as live motion.
   if (round?.wall && !validWallSnapshot(round.wall)) round = { ...round, wall: null };
   const serverNow = Number.isFinite(serverNowOverride) ? serverNowOverride : round?.now;
-  if (!round || !Number.isFinite(serverNow)) return round;
-  const skew = serverNow - Date.now();
+  // Re-anchoring each snapshot at receipt would add the downstream delay
+  // to every phase. Only translate for clients without a relay time estimate.
+  if (!round || window.RoomClock?.synced || !Number.isFinite(serverNow)) return round;
+  const skew = serverNow - wallNow();
   const shift = value => (Number.isFinite(value) ? value - skew : value);
   const out = { ...round };
   delete out.now;
@@ -1899,6 +1934,7 @@ function isAuthority() { return !serverAuthority && roomReady && !recoveringRoom
 // relay announces `circle_v2` every circle intent is arbitrated server-side and
 // no browser keeps a competing copy of the session.
 function useServerCircle(capabilities) {
+  relayRoomClock = Array.isArray(capabilities) && capabilities.includes('room_clock');
   serverAuthority = Array.isArray(capabilities) && capabilities.includes('circle_v2');
   relayWallConsent = Array.isArray(capabilities) && capabilities.includes('circle_wall_consent');
   if (serverAuthority) recoveringRoom = false;
@@ -1943,7 +1979,7 @@ function reduceCircle(pid, act) {
     const wall = changeWall(round, pid, act.op, act.request, act.wallId);
     commit(wall === round.wall ? round : { ...round, wall });
   } else if (act.op === 'add' && pid === round.owner && round.count < CIRCLE_MAX) {
-    const now = Date.now();
+    const now = wallNow();
     const at = Math.max(now + 115, (round.spawns.at(-1) ?? 0) + NPC_START_INTERVAL);
     const arrivals = [...(round.arrivals ?? [])];
     arrivals[round.count] = makeArrival(round.count, round.members.length, at);
@@ -2029,6 +2065,7 @@ function leaveRoom() {
   roomPlayers = [];
   roomDisconnected();
   serverAuthority = false;
+  relayRoomClock = false;
   needServerSync = false;
   circleIntents.length = 0;
   inRoomRoster = false;
@@ -2070,7 +2107,7 @@ function flushCircleIntent() {
   if (act.op === 'open') act.rev = roomRound?.rev ?? 0;
   // Queue time is not commit time: several quick taps would otherwise all
   // describe the same slot, share one gate and walk the same route at once.
-  if (act.op === 'add') act.arrival = makeArrival(session.npcCount, session.members.size, Date.now());
+  if (act.op === 'add') act.arrival = makeArrival(session.npcCount, session.members.size, wallNow());
   if (act.op !== 'open') {
     // An intent queued before the open committed has no circle id yet; one that
     // names a replaced circle is stale and must not be retargeted.
@@ -2123,7 +2160,7 @@ function addNpc() {
   if (window.__inRoom?.()) sendCircle('add');
   else {
     const previous = circle.npcs.at(-1)?.plan.at ?? 0;
-    const arrival = makeArrival(session.npcCount, session.members.size, Math.max(Date.now() + 115, previous + NPC_START_INTERVAL));
+    const arrival = makeArrival(session.npcCount, session.members.size, Math.max(wallNow() + 115, previous + NPC_START_INTERVAL));
     session.npcCount += 1;
     syncNpcs(session.npcCount, [], [...circle.npcs.map(npc => npc.plan), arrival]);
     circleLabel();
@@ -2160,7 +2197,7 @@ function closeCircle() {
 }
 
 function playerMotion(pid) {
-  return pid === selfPid() ? localMotion : remoteTechniques.get(pid)?.motion;
+  return pid === selfPid() ? currentLocalMotion() : remoteTechniques.get(pid)?.motion;
 }
 
 function newerOwnerMotion(round, motion) {
