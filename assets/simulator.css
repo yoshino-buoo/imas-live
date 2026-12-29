@@ -224,17 +224,10 @@ body.hud2 #names {
   accent-color: var(--hot);
 }
 .sheet select {
-  background: #1b1530;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 6px 8px;
+  background: rgba(0, 0, 0, 0.28);
 }
 .sheet input[type="number"],
 .sheet input[type="text"] {
-  background: #1b1530;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 7px 9px;
   color: inherit;
   font: inherit;
   -webkit-user-select: text;
@@ -472,7 +465,7 @@ html:lang(ja) #memMap:after { content: "客席"; }
 #shareOut,
 .urlRow {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 #shareOut[hidden] {
   display: none;
@@ -481,17 +474,18 @@ html:lang(ja) #memMap:after { content: "客席"; }
 .urlRow input {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
+  font-size: 13px;
 }
 #shareOut button,
 .urlRow button {
   flex: none;
-  background: #ffffff14;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 6px 12px;
-  font-size: 12px;
-  font-weight: 700;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 14px;
+  font-weight: 600;
 }
 .tip {
   display: flex;
@@ -560,7 +554,7 @@ html:lang(ja) #memMap:after { content: "客席"; }
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
+  min-height: 34px;
 }
 #roomList i {
   width: 12px;
@@ -572,19 +566,20 @@ html:lang(ja) #memMap:after { content: "客席"; }
 #roomList .nm {
   flex: 1;
   min-width: 0;
-  font-weight: 700;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 #roomList button {
   flex: none;
-  background: #ffffff14;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 5px 10px;
-  font-size: 12px;
-  font-weight: 700;
+  min-height: 34px;
+  background: var(--fill);
+  border: 0;
+  border-radius: 10px;
+  padding: 4px 14px;
+  font-size: 13px;
+  font-weight: 600;
 }
 #names {
   position: fixed;
@@ -664,12 +659,8 @@ html:lang(ja) #memMap:after { content: "客席"; }
 :is(#padList, #keyList) .bind {
   flex: none;
   min-width: 9.5em;
-  background: #1b1530;
-  border: 1px solid var(--line);
-  border-radius: 8px;
   padding: 6px 8px;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 12.5px;
   text-align: center;
 }
 :is(#padList, #keyList) .bind.none {
@@ -683,8 +674,8 @@ html:lang(ja) #memMap:after { content: "客席"; }
 }
 :is(#padList, #keyList) .clr {
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   background: none;
   border: 1px solid var(--line);
@@ -725,13 +716,19 @@ html:lang(ja) #memMap:after { content: "客席"; }
   display: none;
 }
 .sheet summary:after {
-  content: "▸";
+  content: "";
+  flex: none;
+  width: 15px;
+  height: 15px;
   margin-left: auto;
-  color: var(--mute);
+  background: var(--mute);
+  -webkit-mask: var(--i-down) center/contain no-repeat;
+  mask: var(--i-down) center/contain no-repeat;
+  transform: rotate(-90deg);
   transition: transform 0.15s;
 }
 .sheet details[open] summary:after {
-  transform: rotate(90deg);
+  transform: none;
 }
 .sheet details ul {
   margin: 10px 0 4px;
@@ -773,7 +770,7 @@ html:lang(ja) #memMap:after { content: "客席"; }
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #1b1530;
+  background: var(--solid);
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 9px 16px;
@@ -955,8 +952,8 @@ html:lang(ja) #memMap:after { content: "客席"; }
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 14px;
-  padding: 14px 16px 12px;
-  max-width: 300px;
+  padding: 18px 20px 14px;
+  max-width: 320px;
   width: calc(100vw - 32px);
   box-shadow: 0 10px 30px #00000080;
   pointer-events: auto;
@@ -970,8 +967,8 @@ html:lang(ja) #memMap:after { content: "客席"; }
 }
 #tutTitle {
   font-family: var(--disp);
-  font-weight: 400;
-  font-size: 17px;
+  font-weight: 700;
+  font-size: 16px;
   margin: 0 0 6px;
   color: var(--text);
   line-height: 1.3;
@@ -980,7 +977,7 @@ html:lang(ja) #memMap:after { content: "客席"; }
 #tutBody {
   margin: 0 0 10px;
   color: var(--mute);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
   white-space: pre-line;
 }
@@ -993,14 +990,15 @@ html:lang(ja) #memMap:after { content: "客席"; }
   background: transparent;
   border: none;
   color: var(--mute);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
-  padding: 6px 4px;
+  min-height: 34px;
+  padding: 0 4px;
   font-family: inherit;
 }
 #tutIdx {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mute);
   flex: 1;
   text-align: center;
@@ -1008,12 +1006,13 @@ html:lang(ja) #memMap:after { content: "客席"; }
 }
 #tutNext {
   background: var(--hot);
-  border: 1px solid var(--hot);
+  border: 0;
   color: #fff;
   border-radius: 10px;
-  padding: 8px 16px;
-  font-size: 12px;
-  font-weight: 700;
+  min-height: 34px;
+  padding: 0 18px;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   font-family: inherit;
 }
@@ -1139,20 +1138,20 @@ body.hud2 #penColPop {
   border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 #penColPop .pcFoot input[type="color"] {
-  width: 32px;
-  height: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 6px;
+  width: 34px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
   background: none;
   padding: 0;
   cursor: pointer;
 }
 #penColPop .pcFoot code {
   font-family: ui-monospace, monospace;
-  font-size: 11.5px;
-  color: #bfe6ff;
-  background: rgba(255, 255, 255, 0.08);
-  padding: 2px 6px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--fill);
+  padding: 4px 8px;
   border-radius: 6px;
 }
 #penColPop .pcLR {
@@ -1160,8 +1159,8 @@ body.hud2 #penColPop {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
-  color: #9fb6d1;
+  font-size: 12px;
+  color: var(--mute);
 }
 #penColPop .pcLR i {
   display: inline-block;
@@ -1243,10 +1242,6 @@ body.hud2 #pad button.off {
 }
 #bgmGo {
   width: 100%;
-  justify-content: center;
-  text-align: center;
-  padding: 10px 16px;
-  font-size: 13px;
 }
 #bgmStat {
   font-size: 12px;
@@ -1257,9 +1252,7 @@ body.hud2 #pad button.off {
 #bgmCtrl {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
+  gap: 14px;
 }
 #bgmCtrl[hidden] {
   display: none;
@@ -1273,10 +1266,9 @@ body.hud2 #pad button.off {
   white-space: nowrap;
 }
 #bgmTime {
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--mute);
   font-variant-numeric: tabular-nums;
-  min-width: 6.8em;
   text-align: right;
 }
 #bgmCd {
@@ -1295,10 +1287,10 @@ body.hud2 #pad button.off {
   display: flex;
 }
 #bgmCdSong {
-  background: rgba(8, 15, 28, 0.88);
+  background: var(--solid);
   border: 1px solid var(--line);
   border-radius: 999px;
-  padding: 6px 16px;
+  padding: 8px 18px;
   font-size: 13px;
   font-weight: 700;
   color: var(--text);
@@ -1336,13 +1328,14 @@ body.hud2 #pad button.off {
 }
 #bgmCdCancel {
   pointer-events: auto;
-  background: rgba(8, 15, 28, 0.85);
+  background: var(--solid);
   border: 1px solid var(--line);
-  color: var(--mute);
+  color: var(--text);
   border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 12px;
-  font-weight: 700;
+  min-height: 36px;
+  padding: 0 18px;
+  font-size: 13px;
+  font-weight: 600;
 }
 body.hud2 #bgmPanel {
   display: none;
@@ -1492,12 +1485,12 @@ body.hud2 #chatBox {
   border-bottom: 1px solid rgba(255, 255, 255, 0.09);
 }
 #chatBox .chHd b {
-  font-size: 12px;
-  color: #d6ecff;
+  font-size: 16px;
+  color: var(--text);
 }
 #chatCnt {
-  font-size: 11px;
-  color: #8cb8d8;
+  font-size: 12.5px;
+  color: var(--mute);
   margin-left: 4px;
 }
 #chatMin {
@@ -1537,22 +1530,21 @@ body.hud2 #chatBox {
   vertical-align: middle;
 }
 #chatLog .cm .cn {
-  font-weight: 700;
-  color: #cfe7ff;
+  font-weight: 600;
+  color: var(--mute);
   margin-right: 5px;
 }
 #chatLog .cm .ct {
-  font-size: 10px;
-  color: #7892ad;
+  font-size: 11px;
+  color: #8a8ea3;
   margin-right: 5px;
 }
 #chatLog .cm .cx {
-  color: #f3f7ff;
+  color: var(--text);
 }
 #chatLog .cm.sys {
-  font-size: 11px;
-  color: #88a2bd;
-  font-style: italic;
+  font-size: 12px;
+  color: var(--mute);
   text-align: center;
 }
 #chatQuick {
@@ -1606,35 +1598,32 @@ body.hud2 #chatBox {
   flex: none;
   padding: 5px 11px;
   border-radius: 8px;
-  border: 1px solid rgba(243, 79, 109, 0.45);
-  background: rgba(243, 79, 109, 0.22);
+  border: 0;
+  background: var(--hot);
   color: #fff;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
 }
 #chatSend:hover {
-  background: rgba(243, 79, 109, 0.38);
+  filter: brightness(1.08);
 }
 #roomJoinRow {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
-  margin-top: 6px;
 }
 #roomCodeIn {
   flex: 1;
   min-width: 0;
   text-transform: lowercase;
-  font-family: ui-monospace, monospace;
 }
 #roomStat {
-  font-size: 11.5px;
-  color: #9cd6ff;
-  background: rgba(243, 79, 109, 0.12);
-  border: 1px solid rgba(243, 79, 109, 0.28);
-  border-radius: 8px;
-  padding: 5px 8px;
+  font-size: 13px;
+  color: var(--mute);
+  background: var(--fill);
+  border-radius: 10px;
+  padding: 10px 12px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1712,8 +1701,8 @@ body.hud2 #vidPanel {
   transition: width 0.08s linear;
 }
 #uoStatTxt {
-  font-size: 12px;
-  color: #ffd9ad;
+  font-size: 12.5px;
+  color: var(--mute);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1723,8 +1712,6 @@ html:lang(ja) {
 }
 #langBtn {
   min-width: 4.8em;
-  color: var(--cy);
-  border-color: rgba(61, 242, 255, 0.35);
 }
 @media (max-width: 400px) {
   #topR { gap: 4px; }

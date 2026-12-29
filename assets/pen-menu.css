@@ -29,7 +29,7 @@
   font:13px var(--body);text-align:left;cursor:pointer
 }
 .pmFolder small{color:var(--mute)}
-.pmFolder b{color:var(--cy)}
+.pmFolder b{width:14px;height:14px;font-size:0;background:var(--mute);-webkit-mask:var(--i-down) center/contain no-repeat;mask:var(--i-down) center/contain no-repeat;transform:rotate(-90deg)}
 .pmFolder:hover,.pmPick:not(:disabled):hover{background:rgba(255,255,255,.13)}
 .pmStrip{display:flex;width:70px;flex:none}
 .pmStrip i{flex:0 0 10px;height:16px}

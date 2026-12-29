@@ -11,6 +11,13 @@
   width: 100%;
   min-width: 0;
   min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  background: var(--fill);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
   text-align: start;
 }
 
@@ -22,22 +29,21 @@
 
 #bgmPanel .bgmPickerButton::after {
   content: "";
-  flex: 0 0 6px;
-  height: 6px;
-  margin: 0 2px 3px;
-  border-bottom: 1px solid currentColor;
-  border-right: 1px solid currentColor;
-  transform: rotate(45deg);
+  flex: none;
+  width: 15px;
+  height: 15px;
+  background: var(--mute);
+  -webkit-mask: var(--i-down) center/contain no-repeat;
+  mask: var(--i-down) center/contain no-repeat;
+  transition: transform 0.15s;
 }
 
 #bgmPanel .bgmPickerButton[aria-expanded="true"] {
-  color: var(--cy);
-  border-color: var(--cy);
+  background: var(--fill-2);
 }
 
 #bgmPanel .bgmPickerButton[aria-expanded="true"]::after {
-  margin-bottom: -3px;
-  transform: rotate(225deg);
+  transform: rotate(180deg);
 }
 
 #bgmPanel .bgmPickerButton:disabled::after {
@@ -50,47 +56,34 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #0c1424;
-  scrollbar-color: var(--cy) transparent;
+  border-radius: var(--r-s);
+  background: rgba(0, 0, 0, 0.28);
+  scrollbar-color: var(--fill-2) transparent;
 }
 
-#bgmPanel .bgmPickerButton:focus-visible,
+/* The list takes the keys as soon as it opens. Its own line marks where they are. */
 #bgmPanel .bgmOptions:focus-visible {
-  outline: 2px solid var(--cy);
-  outline-offset: 2px;
+  outline: none;
 }
 
 #bgmPanel .bgmOption {
   display: flex;
   align-items: center;
-  gap: 8px;
   min-height: 36px;
-  padding: 4px 9px;
-  border-radius: 5px;
+  padding: 4px 10px;
+  border-radius: 7px;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 
-#bgmPanel .bgmOption::before {
-  content: "";
-  flex: 0 0 4px;
-  height: 13px;
-  border-radius: 3px;
-}
-
 #bgmPanel .bgmOption[aria-selected="true"] {
   color: var(--cy);
-  font-weight: 700;
-}
-
-#bgmPanel .bgmOption[aria-selected="true"]::before {
-  background: var(--cy);
+  font-weight: 600;
 }
 
 #bgmPanel .bgmOption.active,
 #bgmPanel .bgmOption:hover {
-  background: #172940;
+  background: var(--fill-2);
 }
 
 #bgmPanel :is(.bgmOptions, #bgmLocalFiles, #bgmTransport, #bgmPrimaryRow, #bgmGo, #bgmListen)[hidden] {
@@ -99,5 +92,4 @@
 
 #bgmListen {
   width: 100%;
-  justify-content: center;
 }

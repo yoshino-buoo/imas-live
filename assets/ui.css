@@ -3,6 +3,10 @@
    (--pen-l, --pen-r) come from the light sticks and mark what each hand does.
    Loaded after the older stylesheets, which still own component structure. */
 :root{
+  --i-play:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5.2v13.6a.7.7 0 0 0 1.1.6l10.2-6.8a.7.7 0 0 0 0-1.2L9.1 4.6a.7.7 0 0 0-1.1.6z'/%3E%3C/svg%3E");
+  --i-pause:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6' y='5' width='4.4' height='14' rx='1.2'/%3E%3Crect x='13.6' y='5' width='4.4' height='14' rx='1.2'/%3E%3C/svg%3E");
+  --i-stop:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6' y='6' width='12' height='12' rx='2'/%3E%3C/svg%3E");
+  --i-first:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='5' y='5' width='3' height='14' rx='1.2'/%3E%3Cpath d='M19 5.9v12.2a.8.8 0 0 1-1.2.7l-8.6-6.1a.8.8 0 0 1 0-1.4l8.6-6.1a.8.8 0 0 1 1.2.7z'/%3E%3C/svg%3E");
   --glass:rgba(17,18,28,.72);--solid:rgba(20,21,32,.98);--fill:rgba(255,255,255,.07);--fill-2:rgba(255,255,255,.13);
   --line:rgba(255,255,255,.12);--text:#f5f5fa;--mute:#a9adc0;--hot:#f34f6d;--cy:#ffa3b8;
   --pen-l:#e22b30;--pen-r:#e22b30;
@@ -99,18 +103,18 @@ body #panel.open,#penColPop.open{height:min(620px,var(--room,100dvh))}
 :is(#vidPanel,#bgmPanel,#showPanel){max-width:none}
 .shHead{display:flex;align-items:center;flex:none;padding:14px 10px 6px 20px}
 .shHead h2{flex:1;margin:0;font-size:17px;font-weight:700}
-.shClose,#penColPop .pcX{
-  display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:var(--mute);font-size:0
+.shClose,#chatMin,#penColPop .pcX{
+  display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:var(--mute);font-size:0
 }
-.shClose::before,#penColPop .pcX::before{
+.shClose::before,#chatMin::before,#penColPop .pcX::before{
   content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--i-close) center/contain no-repeat;mask:var(--i-close) center/contain no-repeat
 }
-:is(.shClose,#penColPop .pcX):hover{background:var(--fill);color:var(--text)}
+:is(.shClose,#chatMin,#penColPop .pcX):hover{background:var(--fill);color:var(--text)}
 .sheet .tabp{gap:14px;padding:10px 20px 20px}
 .sheet .row{min-height:32px}
 .sheet .hint{font-size:12.5px;line-height:1.6}
-.sheet .tabs{gap:4px;padding:2px 16px 10px;border-bottom:1px solid var(--line)}
-.sheet .tab{flex:none;padding:7px 12px;border:0;border-radius:999px;font-size:13px;font-weight:600}
+.sheet .tabs{gap:2px;padding:2px 16px 10px;border-bottom:1px solid var(--line)}
+.sheet .tab{flex:1 0 auto;padding:7px 10px;border:0;border-radius:999px;font-size:13px;font-weight:600}
 .sheet .tab:hover{background:var(--fill)}
 .sheet .tab.on{background:var(--fill-2);color:var(--text)}
 .sheet .tabp[data-tab]{padding-top:16px}
@@ -119,9 +123,36 @@ body #panel.open,#penColPop.open{height:min(620px,var(--room,100dvh))}
 .sheet :is(input[type=text],input[type=number],input[type=password],select,textarea),#pmSearch,#heroLink{
   min-height:40px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-s);background:rgba(0,0,0,.28);color:var(--text)
 }
-.sheet select{padding-right:8px}
 .sheet :is(input[type=text],input[type=number],select,textarea):focus-visible{outline:2px solid var(--hot);outline-offset:0}
+.sheet input:placeholder-shown,#pmSearch,#heroLink{text-overflow:ellipsis}
 .sheet ::placeholder,#pmSearch::placeholder,#heroLink::placeholder{color:#8a8ea3}
+/* Browsers each draw sliders and choices in their own way. Here they look the same:
+   the picture frame of the handle paints the line, warm up to it and pale after it. */
+.sheet input[type=range]{
+  -webkit-appearance:none;appearance:none;height:22px;margin:0;border-radius:11px;background:none;overflow:hidden;cursor:pointer
+}
+.sheet input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;
+  border-image:linear-gradient(90deg,var(--hot) 50%,rgba(255,255,255,.2) 0) 0 1/calc(50% - 2px) 100vw/0 100vw
+}
+.sheet input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:#fff}
+.sheet input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(255,255,255,.2)}
+.sheet input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:var(--hot)}
+.sheet input[type=range]:disabled{opacity:.45;cursor:default}
+body .sheet select:not([multiple]){
+  -webkit-appearance:none;appearance:none;padding-right:34px;text-overflow:ellipsis;cursor:pointer;
+  background:rgba(0,0,0,.28) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a9adc0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E") right 12px center/14px no-repeat
+}
+.sheet select option{background:#1b1c29;color:#f5f5fa}
+.sheet .row[hidden]{display:none}
+.sheet .row>select{flex:0 0 190px;min-width:0}
+.sheet .row.tall{flex-wrap:wrap;gap:8px}
+.sheet .row.tall>select{flex:1 0 100%;max-width:none}
+.sheet .row>label:has(+input[type=range]){min-width:96px}
+.sheet .row>input[type=range]+span{flex:none;min-width:52px;color:var(--mute)}
+.sheet .tabp>h3{margin:10px 0 -4px;color:var(--mute);font-size:12.5px;font-weight:600;line-height:1.4}
+.sheet .tabp>h3:first-child{margin-top:0}
+.sheet .tabp>h3:not(:first-child){margin-top:4px;padding-top:16px;border-top:1px solid var(--line)}
 /* On/off settings read as switches */
 .sheet input[type=checkbox]{
   -webkit-appearance:none;appearance:none;position:relative;flex:none;width:44px;height:26px;margin:0;border-radius:13px;
@@ -133,9 +164,16 @@ body #panel.open,#penColPop.open{height:min(620px,var(--room,100dvh))}
 .sheet input[type=checkbox]:checked{background:var(--hot)}
 .sheet input[type=checkbox]:checked::after{transform:translateX(18px)}
 .sheet .row>label:first-child{flex:1;cursor:pointer}
-.sheet .row>label:first-child:has(+ input[type=range]){flex:none}
+.sheet .row>label:first-child:has(+input[type=range]){flex:none}
 .sheet :is(.tutBtn,.ghostBtn){min-height:40px;padding:8px 16px;border-radius:var(--r-s);font-size:14px;font-weight:600}
 .sheet .tutBtn{color:#fff}
+/* A button alone in its row fills it. Two share it. Beside words it is smaller. */
+.sheet .btns>button:only-child,#roomOut .btns>button{flex:1}
+.sheet .btns:not([hidden]):has(>button:first-child:nth-last-child(2)){display:grid;grid-template-columns:1fr 1fr}
+#bgmLocalFiles:not([hidden]){display:grid;grid-template-columns:1fr 1fr}
+#roomOut:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#roomJoinRow .ghostBtn{flex:none}
+.sheet :is(.btns>.hint~button,.btns>.hint~.pair button,.row>b~button){min-height:34px;padding:4px 14px;font-size:13px}
 .sheet .tutBtn:hover:not(:disabled){filter:brightness(1.08)}
 .sheet .ghostBtn,#capBtn{border:1px solid transparent;background:var(--fill);color:var(--text)}
 .sheet .ghostBtn:hover,#capBtn:hover{background:var(--fill-2);border-color:transparent;color:var(--text)}
@@ -197,7 +235,7 @@ body #panel.open,#penColPop.open{height:min(620px,var(--room,100dvh))}
 }
 #roomVideoPause.paused::before{--p:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5l11 7-11 7z'/%3E%3C/svg%3E")}
 #biliLoadRow button,#biliCaptureControls #capBtn{width:100%;text-align:center;justify-content:center}
-#vidPanel .tabp>*{flex:none}
+.sheet .tabp>*{flex:none}
 #syncTimeIn{font-family:inherit}
 /* What is on the screen now: its position, and what can be done with it */
 .vidActs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
@@ -213,12 +251,28 @@ body #panel.open,#penColPop.open{height:min(620px,var(--room,100dvh))}
 #syncCatchBtn.sound{background:var(--hot);color:#fff;--p:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11'/%3E%3C/svg%3E")}
 #biliExternal{--p:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.500 4.500h6v6M19.500 4.500L11 13M17.500 14v4.500a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1H10'/%3E%3C/svg%3E")}
 #biliClose{--p:var(--i-close)}
+#bgmPlay{--p:var(--i-pause)}#bgmPlay.go{--p:var(--i-play)}#bgmRe5{--p:var(--i-first)}#bgmStop{--p:var(--i-stop)}
 #vidPanel .vidSep{margin:0 0 14px}
 #biliCaptureControls{display:flex;flex-direction:column;gap:12px}
 #biliCaptureControls .vidSep{margin:2px 0}
 #vidAdjust{border-top:1px solid var(--line);margin:0 -20px;padding:0 20px}
 #vidAdjust .row{margin-top:10px}
-.sheet summary{min-height:44px}
+#vidAdjust[open]{padding-bottom:14px}
+.sheet summary{min-height:44px;font-size:14px}
+.sheet .tabp>details:not(#vidAdjust){margin:0 -20px;padding:0 20px;border-top:1px solid var(--line)}
+.sheet .tabp>details[open]:not(#vidAdjust){padding-bottom:16px}
+.sheet .tabp>.help ul{margin-top:2px}
+.sheet .tabp:is([data-tab=help],[data-tab=control]){gap:0}
+.tabp[data-tab=help]>.btns{margin:14px 0 18px}
+.sheet .tabp[data-tab=control]{padding-top:0}
+.sheet .tabp[data-tab=control]>details:first-child:not(#vidAdjust){border-top:0}
+.sheet .tabp[data-tab=control]>details>:not(summary)+*{margin-top:12px}
+.sheet .tabp:is([data-tab]) details :is(#keyList,#padList){gap:6px;margin-top:16px}
+.sheet .tabp :is(#keyList,#padList) li{padding-left:0;color:var(--text)}
+.sheet .tabp :is(#keyList,#padList) li::before{display:none}
+.sheet .tabp #keyList .keyGroup{color:var(--mute)}
+.sheet p a{color:var(--cy);text-underline-offset:2px}
+#uoMeter{margin-top:-6px}
 /* Music and the stage shows are pages behind the video panel */
 #bgmOpen,#showOpen{
   display:flex;align-items:center;justify-content:space-between;flex:none;min-height:44px;margin:-14px -20px 0;padding:0 20px;border:0;border-top:1px solid var(--line);
@@ -247,6 +301,7 @@ body #panel.open,#penColPop.open{height:min(620px,var(--room,100dvh))}
 body.hud2 #showPanel{display:none}
 /* The far stage is in use until the song is over. */
 .stage-show #stageBtn{opacity:.4;pointer-events:none}
+.shHead :focus-visible{outline-offset:-2px}
 .shBack{display:grid;place-items:center;width:36px;height:36px;margin:0 4px 0 -10px;padding:0;border:0;border-radius:50%;background:none;color:var(--mute)}
 .shBack::before{transform:rotate(90deg)}
 .shBack:hover{background:var(--fill);color:var(--text)}
@@ -255,9 +310,9 @@ body:is(:has(#showPanel.open),:has(#bgmPanel.open):has(#bgmBtn[hidden])) #bar #v
 /* Menu: idols */
 #penColPop{
   left:var(--x,12px);top:calc(var(--controls-bottom,56px) + 8px);bottom:auto;transform:none;z-index:8;width:min(400px,calc(100vw - 24px));
-  max-height:var(--room,calc(100dvh - var(--controls-bottom,60px) - 24px));padding:12px 16px 14px;animation:pop-in .15s ease-out
+  max-height:var(--room,calc(100dvh - var(--controls-bottom,60px) - 24px));padding:14px 20px 16px;animation:pop-in .15s ease-out
 }
-#penColPop .pcHd{margin-bottom:10px;padding-left:4px}
+#penColPop .pcHd{margin:0 -10px 10px 0}
 #penColPop .pcHd b{font-size:17px;color:var(--text)}
 #pmNow{font-weight:600;font-size:13px;color:var(--mute)}
 #penColPop .pcModes{gap:0;margin-bottom:10px;padding:3px;border-radius:12px;background:rgba(0,0,0,.3)}
@@ -267,6 +322,10 @@ body:is(:has(#showPanel.open),:has(#bgmPanel.open):has(#bgmBtn[hidden])) #bar #v
 .pmFolder{min-height:44px;font-size:14px}
 .pmPick{min-height:42px;font-size:13.5px}
 .pmPick.on{border-color:var(--text);background:var(--fill-2)}
+#penColPop>#pmBody{padding-inline:0}
+#penColPop .pcFoot,#penColHex{color:var(--mute);font-size:13px}
+#penColPop .pmBack{display:inline-flex;align-items:center;height:32px;padding:0 12px;border:0;border-radius:var(--r-s);background:var(--fill);font-size:13px;font-weight:600}
+:is(#pmCrowd,#pmLights)>span{flex:0 0 4.4em;font-size:13px}
 :is(#pmCrowd,#pmLights) button{min-height:32px;border-color:transparent;font-size:12.5px}
 :is(#pmCrowd,#pmLights) button.on{background:var(--fill-2);border-color:transparent}
 
@@ -296,15 +355,14 @@ kbd{font-weight:600}
 .heroGhost{border-color:transparent;padding:12px 18px;border-radius:var(--r-s);font-size:14px}
 #toast{top:calc(var(--controls-bottom,60px) + 12px);border:1px solid var(--line);border-radius:999px;background:var(--solid);font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 #toast button{color:var(--cy)}
+@media(min-width:700px){body:has(.sheet.open,#penColPop.open) #toast{top:auto;bottom:calc(var(--dock-space,120px) + 26px)}}
 #toast{box-sizing:border-box;width:max-content;max-width:min(520px,calc(100vw - 24px))}
 #tutTip{background:var(--solid);border-radius:var(--r-l)}
 #chatBox{background:var(--solid);border-color:var(--line)}
 #chatBox .chHd,#chatQuick,#chatFoot,#chatBox .roomVoiceStrip{background:none;border-color:var(--line)}
 #chatBox .chHd{min-height:52px;padding:8px 10px 6px 18px}
 #chatBox .chHd b{font-size:16px;font-weight:700}
-#chatMin{width:36px;height:36px;border-radius:50%;color:var(--mute)}
-#chatMin:hover{background:var(--fill)}
-#chatBox .roomVoiceStrip{padding:0 14px 10px}
+#chatBox .roomVoiceStrip{padding:10px 14px}
 #chatBox .roomVoiceControls{gap:6px}
 .roomVoiceButton{min-height:32px;padding:4px 12px;border-color:transparent;border-radius:999px;background:var(--fill);color:var(--text);font-size:12.5px;font-weight:600}
 .roomVoiceButton[aria-pressed=false]{color:var(--mute)}
@@ -312,7 +370,7 @@ kbd{font-weight:600}
 .roomVoiceButton:hover:not(:disabled){border-color:var(--line)}
 #chatQuick button{min-height:32px;padding:4px 12px;border-color:transparent;border-radius:999px;background:var(--fill);color:var(--text)}
 #chatQuick button:hover{background:var(--fill-2)}
-#chatQuick [data-edit]{position:sticky;right:0;width:32px;padding:0;background:var(--solid)}
+#chatQuick [data-edit]{position:sticky;right:-14px;width:46px;margin-right:-14px;padding:0 14px 0 0;border-radius:0;background:linear-gradient(90deg,transparent,var(--solid) 12px)}
 #chatQuick [data-edit]::before{
   content:"";display:block;width:16px;height:16px;margin:auto;background:var(--mute);
   --p:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19.500 8.500l-4-4L4 16zM13.500 6.500l4 4'/%3E%3C/svg%3E");
@@ -331,11 +389,11 @@ kbd{font-weight:600}
 @media(max-width:699px){#chatBox{border-width:1px 0 0;border-radius:22px 22px 0 0;animation:sheet-in .22s ease-out}}
 .roomVoiceDialog{border:1px solid var(--line);border-radius:var(--r-l);background:var(--solid);color:var(--text);box-shadow:0 18px 50px rgba(0,0,0,.45);font-size:14px}
 .roomVoiceDialog[open]{animation:pop-in .15s ease-out}
-.roomVoiceDialog *{border-color:var(--line)}
+.roomVoiceDialog :is(li,header,.roomVoiceDialogHead){border-color:var(--line)}
 .roomVoiceDialogHead{padding:8px 8px 6px 18px;background:none}
 .roomVoiceDialogHead h2{font-size:16px}
 .roomVoiceList,.roomVoiceDialog>.roomVoiceStatus{padding-inline:18px}
-.roomVoiceClose{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:var(--mute);font-size:0}
+.roomVoiceClose{display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:var(--mute);font-size:0}
 .roomVoiceClose::before{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--i-close) center/contain no-repeat;mask:var(--i-close) center/contain no-repeat}
 .roomVoiceClose:hover{background:var(--fill);color:var(--text)}
 .sheet .bind{min-height:34px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--fill);color:var(--text);font-weight:600}
@@ -343,6 +401,8 @@ kbd{font-weight:600}
 #syncTimeIn{width:auto}
 /* More lies over the chat where both reach the same corner */
 #pad:has(#dockMore:not([hidden])){z-index:9}
+#bgmPanel .row:has(>#bgmStat){min-height:0;padding-top:14px;border-top:1px solid var(--line)}
+#bgmPanel .row:has(>#bgmStat[hidden]){display:none}
 #bgmPanel .row>#bgmStat{min-width:0;color:var(--mute);font-size:12.5px;line-height:1.6;text-align:left}
 
 /* ---- Narrow and touch screens ----------------------------------------- */
@@ -415,6 +475,8 @@ html.chat-open #bar #autoTempo{width:38px;padding:0;justify-content:center;font-
   #bar .grp:first-child .b::before{width:21px;height:21px}
   #bar .grp:first-child #audienceAvatar[aria-haspopup]{padding:0 2px;justify-content:center;gap:2px}
   #bar .grp:first-child #audienceAvatar[aria-haspopup]::before{width:23px;height:23px}
+  #bar .grp:first-child #chatBtn{position:relative;overflow:visible}
+  #bar #chatBtn #chatBadge{position:absolute;top:2px;left:calc(50% + 4px);margin:0}
   #cPenCol #penColDot{width:19px;height:19px;margin:1px}
   #cPenCol b{font-weight:500}
   #bar .grp.wotagei-tempo{margin:0;padding:2px}
@@ -434,7 +496,8 @@ html.chat-open #bar #autoTempo{width:38px;padding:0;justify-content:center;font-
   /* More hangs where messages usually appear, so they move to just above the dock */
   body:has(#dockMore:not([hidden])) #toast{top:auto;bottom:calc(var(--chat-dock-inset,0px) + var(--dock-space,150px) + 10px)}
   body:has(#dockMore:not([hidden])):has(.dkUo:not([hidden])) #toast{margin-bottom:48px}
-  #penColPop{padding:12px 16px calc(12px + var(--safe-b))}
+  #penColPop{padding:14px 20px calc(12px + var(--safe-b))}
+  #toast{border-radius:20px}
   .sheet :is(input[type=text],input[type=number],input[type=password],select,textarea){font-size:16px}
   .sheet .row>select{min-width:0;max-width:58%}
   .heroCard{padding:24px 20px 18px}

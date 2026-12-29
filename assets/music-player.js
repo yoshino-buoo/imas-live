@@ -7,11 +7,12 @@
     "等待房主或管理员选歌": "ホストまたは管理者の選曲を待っています",
     "歌曲加载失败": "曲を読み込めませんでした",
     "重试": "再試行",
-    "▶ 加载并开演": "▶ 読み込んで開演",
-    "↺ 从头开演": "↺ 最初から開演",
+    "加载并开演": "読み込んで開演",
+    "从头开演": "最初から開演",
     "加载中": "読み込み中",
-    "▶ 加载并 5 秒倒数播放": "▶ 読み込んで5秒後に再生",
-    "⏱ 重新 5 秒倒数": "⏱ もう一度5秒カウント"
+    "加载并 5 秒倒数播放": "読み込んで5秒後に再生",
+    "从头播放": "最初から再生",
+    "暂停": "一時停止"
   });
   const btn = $("bgmBtn"), panel = $("bgmPanel"), picker = $("bgmPicker"),
         selectBtn = $("bgmSel"), selectedLabel = $("bgmSelectedLabel"), options = $("bgmOptions"),
@@ -101,6 +102,12 @@
     } catch { audio.muted = false; }
   }
 
+  // The large button's icon goes with its word.
+  function play(word, go = false) {
+    playBtn.textContent = T(word);
+    playBtn.classList.toggle("go", go);
+  }
+
   function updStatusText() {
     statEl.hidden = state === "idle" && canControl() && shownTracks.length > 0;
     if (state === "idle") {
@@ -114,7 +121,7 @@
         statEl.hidden = false;
         statEl.textContent = T("読み込みに失敗しました。music フォルダ内に MP3 があるか確認してください");
       } else if (!shownTracks.length) {
-        statEl.textContent = T("music フォルダに MP3 がありません。「📂 フォルダーを選択」または「🎵 MP3を選択」も使えます");
+        statEl.textContent = T("music フォルダに MP3 がありません。「フォルダーを選択」または「MP3を選択」も使えます");
       }
       btn.textContent = "BGM";
       btn.classList.remove("playing");
@@ -130,17 +137,17 @@
       statEl.textContent = T("再生中");
       btn.textContent = T("再生中");
       btn.classList.add("playing");
-      playBtn.textContent = T("⏸ 一時停止");
+      play("暂停");
     } else if (state === "paused") {
       statEl.textContent = T("一時停止中");
       btn.textContent = T("一時停止");
       btn.classList.remove("playing");
-      playBtn.textContent = T("▶ 再開");
+      play("再開", true);
     } else if (state === "ended") {
       statEl.textContent = T("再生終了");
       btn.textContent = "BGM";
       btn.classList.remove("playing");
-      playBtn.textContent = T("▶ もう一度再生");
+      play("もう一度再生", true);
     }
     if (curTrack && !cdWrap.hidden && cdWrap.classList.contains("show")) {
       cdSong.textContent = curTrack.title + (loadingShow ? " · " + T("加载中") : "");
@@ -227,10 +234,10 @@
     nowEl.hidden = curTrack?.key === selectedKey;
     cdCancel.hidden = !editable || state !== "countdown" && !loadingShow;
     const show = selectedTrack()?.show;
-    goBtn.textContent = show ? T("▶ 加载并开演") : T("▶ 加载并 5 秒倒数播放");
-    re5Btn.textContent = curTrack?.show ? T("↺ 从头开演") : T("⏱ 重新 5 秒倒数");
+    goBtn.textContent = show ? T("加载并开演") : T("加载并 5 秒倒数播放");
+    re5Btn.textContent = curTrack?.show ? T("从头开演") : T("从头播放");
     listenBtn.hidden = !(roomJoined && roomSong?.playing && (needsGesture || roomLoadError));
-    listenBtn.textContent = roomLoadError ? T("重试") : T("▶ 同步收听");
+    listenBtn.textContent = roomLoadError ? T("重试") : T("同步收听");
     primaryRow.hidden = goBtn.hidden && listenBtn.hidden;
     if (selectBtn.disabled && !options.hidden) closePicker();
   }
@@ -401,7 +408,7 @@
       state = "idle";
     } else if (loadedKey) {
       state = "paused";
-      playBtn.textContent = T("▶ 再開");
+      play("再開", true);
     } else {
       state = "idle";
     }

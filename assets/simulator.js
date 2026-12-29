@@ -973,7 +973,9 @@ function _clearFloorUos(){
 }
 function _updFloorUi(){
   const v=r("uoMaxFloorV");
-  if(v)v.textContent=_uoFloorMax+__T("本（床 ")+_fUos.length+__T("本）");
+  const n=r("uoFloorNow"),ja=__I18N.lang==="ja";
+  if(v)v.textContent=_uoFloorMax+(ja?"本":" 根");
+  if(n)n.textContent=ja?"現在、床に "+_fUos.length+" 本":"当前地上 "+_fUos.length+" 根";
 }
 function _updFloorUos(t){
   const len=_fUos.length;
@@ -2933,7 +2935,7 @@ function pe(){
   Oa();
   const rb=r("roomBtn"),cb=r("chatBtn"),cc=r("chatCnt");
   if(rb){
-    rb.textContent=T?(__T("オンライン ")+u.order.length+__T("人")):__T("オンライン");
+    rb.textContent=T?((__I18N.lang==="ja"?"ルーム ":"联机 ")+u.order.length+__T("人")):__T("オンライン");
     rb.classList.toggle("playing",T);
   }
   if(cb)cb.hidden=!T;
@@ -3200,7 +3202,7 @@ window.__gamepad={
     return at===10?"L3":at===11?"R3":at>=12&&at<=15?"十"+"↑↓←→"[at-12]:Oi[Ge][at]||"";
   }
 };
-function Ga(){Ue.forEach(([t,,,e])=>{me[t]&&(me[t]=!1,e&&e())})}r("padList").addEventListener("click",t=>{const e=t.target.closest("button");e&&(e.dataset.clr?(B[e.dataset.clr]=null,F=null,ge()):(F=F===e.dataset.id?null:e.dataset.id,Ye=Ua(kn()),Ga()),Ct())}),r("padVib").addEventListener("change",t=>{Kt=t.target.checked,E("pad_vibration",Kt?"on":"off"),ge(),Kt&&Fe(.6,.6,150)}),r("padReset").addEventListener("click",()=>{E("pad_reset");const t=B;B=Object.assign({},En),F=null,ge(),Ct(),tt(__T("コントローラーの割り当てを初期設定に戻しました"),__T("元に戻す"),()=>{B=t,ge(),Ct()})}),addEventListener("keydown",t=>{t.code==="Escape"&&F&&(F=null,Ct())});function Fe(t,e,a){if(!(!Kt||!de))for(const i of kn())try{const o=i.vibrationActuator;if(o&&o.playEffect){const c=o.playEffect("dual-rumble",{duration:a,strongMagnitude:t,weakMagnitude:e});c&&c.catch&&c.catch(()=>{})}else i.hapticActuators&&i.hapticActuators[0]&&i.hapticActuators[0].pulse&&i.hapticActuators[0].pulse(Math.max(t,e),a)}catch{}}const Ya=t=>Math.abs(t)<.15?0:(t-Math.sign(t)*.15)/.85,W={yaw:0,pitch:0},vn=x(0,0,0),Bi=document.querySelector('#panel .tabp[data-tab="pad"]');function Ki(t){if(_photo.st>=2)return;const e=kn(),a=e.length?e[0].id.replace(/\s*\(.*\)\s*$/,"")||__T("コントローラー"):"",i=e.length?Pi(e[0].id):Ge;if((e.length!==de||a!==Mn||i!==Ge)&&(e.length?de||M("gamepad_"+i):Ga(),de=e.length,Mn=a,Ge=i,Ct()),!e.length)return;if(F&&!(r("panel").classList.contains("open")&&Bi.classList.contains("on"))&&(F=null,Ct()),F){const s=Ua(e),f=s.find(h=>!Ye.includes(h));if(Ye=Ye.filter(h=>s.includes(h)),f){E("pad_remap");const h=Object.keys(B).find(d=>d!==F&&B[d]===f);h&&(B[h]=B[F]),B[F]=f,F=null,ge(),Ct(),Ue.forEach(([d])=>{me[d]=!!B[d]&&Ka(e,B[d])})}return}_photo.st===0&&Ue.forEach(([s,,f,h])=>{const d=B[s],k=!!d&&Ka(e,d);k!==!!me[s]&&(me[s]=k,k?f():h&&h())});let o=0,c=0;e.forEach(s=>{const f=s.axes[2]||0,h=s.axes[3]||0;Math.abs(f)>Math.abs(o)&&(o=f),Math.abs(h)>Math.abs(c)&&(c=h)}),W.yaw=Math.max(-1.2,Math.min(1.2,W.yaw-Ya(o)*1.6*t)),W.pitch=Math.max(-.6,Math.min(.6,W.pitch-Ya(c)*1.2*t))}Ct();const _myCols=["#e22b30","#2743d2","#b4e04b","#f39939","#fd99e1"];
+function Ga(){Ue.forEach(([t,,,e])=>{me[t]&&(me[t]=!1,e&&e())})}r("padList").addEventListener("click",t=>{const e=t.target.closest("button");e&&(e.dataset.clr?(B[e.dataset.clr]=null,F=null,ge()):(F=F===e.dataset.id?null:e.dataset.id,Ye=Ua(kn()),Ga()),Ct())}),r("padVib").addEventListener("change",t=>{Kt=t.target.checked,E("pad_vibration",Kt?"on":"off"),ge(),Kt&&Fe(.6,.6,150)}),r("padReset").addEventListener("click",()=>{E("pad_reset");const t=B;B=Object.assign({},En),F=null,ge(),Ct(),tt(__T("コントローラーの割り当てを初期設定に戻しました"),__T("元に戻す"),()=>{B=t,ge(),Ct()})}),addEventListener("keydown",t=>{t.code==="Escape"&&F&&(F=null,Ct())});function Fe(t,e,a){if(!(!Kt||!de))for(const i of kn())try{const o=i.vibrationActuator;if(o&&o.playEffect){const c=o.playEffect("dual-rumble",{duration:a,strongMagnitude:t,weakMagnitude:e});c&&c.catch&&c.catch(()=>{})}else i.hapticActuators&&i.hapticActuators[0]&&i.hapticActuators[0].pulse&&i.hapticActuators[0].pulse(Math.max(t,e),a)}catch{}}const Ya=t=>Math.abs(t)<.15?0:(t-Math.sign(t)*.15)/.85,W={yaw:0,pitch:0},vn=x(0,0,0),Bi=r("padList").closest(".tabp");function Ki(t){if(_photo.st>=2)return;const e=kn(),a=e.length?e[0].id.replace(/\s*\(.*\)\s*$/,"")||__T("コントローラー"):"",i=e.length?Pi(e[0].id):Ge;if((e.length!==de||a!==Mn||i!==Ge)&&(e.length?de||M("gamepad_"+i):Ga(),de=e.length,Mn=a,Ge=i,Ct()),!e.length)return;if(F&&!(r("panel").classList.contains("open")&&Bi.classList.contains("on"))&&(F=null,Ct()),F){const s=Ua(e),f=s.find(h=>!Ye.includes(h));if(Ye=Ye.filter(h=>s.includes(h)),f){E("pad_remap");const h=Object.keys(B).find(d=>d!==F&&B[d]===f);h&&(B[h]=B[F]),B[F]=f,F=null,ge(),Ct(),Ue.forEach(([d])=>{me[d]=!!B[d]&&Ka(e,B[d])})}return}_photo.st===0&&Ue.forEach(([s,,f,h])=>{const d=B[s],k=!!d&&Ka(e,d);k!==!!me[s]&&(me[s]=k,k?f():h&&h())});let o=0,c=0;e.forEach(s=>{const f=s.axes[2]||0,h=s.axes[3]||0;Math.abs(f)>Math.abs(o)&&(o=f),Math.abs(h)>Math.abs(c)&&(c=h)}),W.yaw=Math.max(-1.2,Math.min(1.2,W.yaw-Ya(o)*1.6*t)),W.pitch=Math.max(-.6,Math.min(.6,W.pitch-Ya(c)*1.2*t))}Ct();const _myCols=["#e22b30","#2743d2","#b4e04b","#f39939","#fd99e1"];
 const coarsePointer=matchMedia("(pointer:coarse)");
 // Pixels drawn per CSS pixel. "auto" is sharp on high-density screens within a
 // fixed budget for large windows. A chosen number is used as it is, up to what
@@ -3454,10 +3456,10 @@ function _updPhotoHudLang(){
       :(ja?"🚨 係員：「お客様！公演中の撮影は禁止です！ただちにご退場願います！」":"🚨 工作人员：「这位观众！演出期间严禁拍照！请立即配合离场！」");
   }
   if(ret){
-    ret.textContent=ja?(T?"ここをクリックしてルームに戻る":"ここをクリックして会場に戻る"):(T?"点此返回房间":"点此返回会场");
+    ret.textContent=ja?(T?"ルームに戻る":"会場に戻る"):(T?"返回房间":"返回会场");
   }
   const sav=r("ejectSaveBtn");
-  if(sav)sav.textContent=ja?"💾 通知書を画像保存":"💾 保存通知书图片";
+  if(sav)sav.textContent=ja?"通知書を画像で保存":"保存通知书图片";
   if(_photo.st===3)_renderEjectDoc();
 }
 function _stopActiveMovesForPhoto(){
@@ -3592,8 +3594,8 @@ function _renderEjectDoc(){
   const dispName=_escHtml(info.rawName);
   const venue=_escHtml(info.venue);
   const evName=_escHtml(info.evName);
-  if(ret)ret.textContent=ja?(T?"ここをクリックしてルームに戻る":"ここをクリックして会場に戻る"):(T?"点此返回房间":"点此返回会场");
-  if(sav)sav.textContent=ja?"💾 通知書を画像保存":"💾 保存通知书图片";
+  if(ret)ret.textContent=ja?(T?"ルームに戻る":"会場に戻る"):(T?"返回房间":"返回会场");
+  if(sav)sav.textContent=ja?"通知書を画像で保存":"保存通知书图片";
   if(ja){
     paper.innerHTML=
       '<div class="ejTop">'+

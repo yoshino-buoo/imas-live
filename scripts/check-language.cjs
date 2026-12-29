@@ -38,7 +38,7 @@ async function check(page, lang) {
   assert.equal(await page.textContent('#topR > #langBtn'), ja ? '中文' : '日本語');
   assert.equal(await page.textContent('#setBtn'), ja ? '設定' : '设置');
   assert.equal(await page.textContent('#vidBtn'), ja ? '📺 背景動画' : '📺 背景视频');
-  assert.equal(await page.textContent('#panel .tab[data-tab=keys]'), ja ? 'キーボード' : '键盘');
+  assert.equal(await page.textContent('#panel .tab[data-tab=control]'), ja ? '操作' : '操作');
   assert.equal(await page.locator('#layoutSearch').getAttribute('placeholder'), ja ? '動作を検索' : '搜索动作');
   assert.equal(await page.textContent('.tab[data-tab=help]'), ja ? '📖 ヘルプ' : '📖 帮助');
   assert.deepEqual(await page.evaluate(() => mygoActionControls.items().filter(x => !x.zh || !x.ja).map(x => x.id)), []);
@@ -87,7 +87,7 @@ async function controls(browser) {
   assert.equal(updated.hash, '#keep');
   await visit(page, updated.href);
   await check(page, 'ja');
-  await page.click('#setBtn');await page.click('#panel .tab[data-tab=keys]');
+  await page.click('#setBtn');await page.click('#panel .tab[data-tab=control]');
   assert(await page.isVisible('#keyList'));
   assert.match(await page.innerText('#keyList'), /応援/);
   await page.close();

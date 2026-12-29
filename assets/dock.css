@@ -164,10 +164,11 @@
 .dkGrid button>i{display:none}
 .dkGrid b{min-width:0;font-weight:600;overflow-wrap:anywhere}
 .dkGrid kbd:not(:empty){flex:none;margin-left:auto;color:var(--mute)!important;font-size:11px!important}
-.dkGrid button:has(kbd:not(:empty)){justify-content:flex-start;padding:3px 10px;text-align:left}
+/* With keys to show, all words start on the left, also those without a key */
+.dkMore:has(.dkGrid kbd:not(:empty)) .dkGrid button{justify-content:flex-start;padding:3px 10px;text-align:left}
 .dkGrid .loops::before{content:"";position:absolute;top:5px;left:5px;width:5px;height:5px;border-radius:50%;background:var(--tint,var(--cy))}
-.dkGrid .loops:has(kbd:not(:empty)){padding-left:19px}
-.dkGrid .loops:has(kbd:not(:empty))::before{top:calc(50% - 2.5px);left:8px}
+.dkMore:has(.dkGrid kbd:not(:empty)) .dkGrid .loops{padding-left:19px}
+.dkMore:has(.dkGrid kbd:not(:empty)) .dkGrid .loops::before{top:calc(50% - 2.5px);left:8px}
 .dkGrid .autoRun::before{background:currentColor}
 .dkGrid button:is(.down,.on){border-color:#fff;background:rgba(255,255,255,.22)}
 .dkGrid .chosen{border-color:#fff!important}

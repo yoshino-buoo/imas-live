@@ -7,7 +7,6 @@
   flex: none;
   padding: 5px 8px;
   border-bottom: 1px solid rgba(243, 79, 109, .16);
-  background: rgba(8, 19, 35, .56);
 }
 
 .roomVoiceControls,
@@ -51,7 +50,7 @@
 
 .roomVoiceButton:focus-visible,
 .roomVoiceClose:focus-visible {
-  outline: 2px solid #78d5ef;
+  outline: 2px solid var(--cy);
   outline-offset: 2px;
 }
 
@@ -64,7 +63,7 @@
 
 .roomVoiceStatus {
   color: #ffcca9;
-  font-size: 11px;
+  font-size: 12.5px;
   line-height: 1.3;
   margin-top: 4px;
 }
@@ -102,8 +101,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 9px 12px;
-  background: #15273b;
-  border-bottom: 1px solid #324a61;
+  border-bottom: 1px solid var(--line);
 }
 
 .roomVoiceDialogHead h2 {
@@ -162,11 +160,10 @@
 
 .roomVoiceName small {
   flex: none;
-  color: #abc8de;
+  color: var(--mute);
 }
 
 .roomVoiceButton.danger {
-  border-color: #895363;
   color: #ffc5cd;
 }
 
@@ -178,7 +175,7 @@
 .roomVoiceList .roomVoiceEmpty {
   display: block;
   padding: 14px 0;
-  color: #abc8de;
+  color: var(--mute);
 }
 
 @media (pointer: coarse) {

@@ -128,18 +128,18 @@ html{background:#050a14}
   };
 })();
 </script>
-<script src="./assets/language.js?v=ui-6"></script>
-<link rel="stylesheet" href="./assets/simulator.css?v=dock-6">
-<link rel="stylesheet" href="./assets/pen-menu.css?v=ui-4">
-<link rel="stylesheet" href="./assets/room-voice.css?v=imas-1">
-<link rel="stylesheet" href="./assets/room-song.css">
-<link rel="stylesheet" href="./assets/room-layout.css?v=dock-3">
-<link rel="stylesheet" href="./assets/wotagei.css?v=dock-1">
+<script src="./assets/language.js?v=ui-7"></script>
+<link rel="stylesheet" href="./assets/simulator.css?v=dock-7">
+<link rel="stylesheet" href="./assets/pen-menu.css?v=ui-5">
+<link rel="stylesheet" href="./assets/room-voice.css?v=imas-2">
+<link rel="stylesheet" href="./assets/room-song.css?v=2">
+<link rel="stylesheet" href="./assets/room-layout.css?v=dock-4">
+<link rel="stylesheet" href="./assets/wotagei.css?v=dock-2">
 <link rel="stylesheet" href="./assets/mayoiuta.css?v=dock-1">
-<link rel="stylesheet" href="./assets/shortcuts.css?v=4">
-<link rel="stylesheet" href="./assets/ui.css?v=ui-44">
-<link rel="stylesheet" href="./assets/dock.css?v=27">
-<link rel="stylesheet" href="./assets/character-select.css?v=4">
+<link rel="stylesheet" href="./assets/shortcuts.css?v=5">
+<link rel="stylesheet" href="./assets/ui.css?v=ui-45">
+<link rel="stylesheet" href="./assets/dock.css?v=28">
+<link rel="stylesheet" href="./assets/character-select.css?v=5">
 
 <noscript>
 <div style="padding:24px;color:#f5f1ff;background:#07050d;font-family:'PingFang SC','Microsoft YaHei',sans-serif;line-height:1.7">
@@ -311,31 +311,27 @@ html{background:#050a14}
       </button>
       <div id="bgmOptions" class="bgmOptions" role="listbox" tabindex="0" aria-label="BGM" hidden></div>
     </div>
-    <div id="bgmLocalFiles" class="btns" style="justify-content:flex-start;gap:6px">
-      <button id="bgmDirBtn" class="ghostBtn" type="button">选文件夹</button>
-      <button id="bgmFileBtn" class="ghostBtn" type="button">选MP3</button>
+    <div id="bgmLocalFiles" class="btns">
+      <button id="bgmDirBtn" class="ghostBtn" type="button">选择文件夹</button>
+      <button id="bgmFileBtn" class="ghostBtn" type="button">选择 MP3</button>
       <input id="bgmDirIn" type="file" webkitdirectory multiple accept=".mp3,audio/*" hidden>
       <input id="bgmFileIn" type="file" multiple accept=".mp3,audio/*" hidden>
     </div>
     <div id="bgmPrimaryRow" class="row">
-      <button id="bgmGo" class="tutBtn" type="button" disabled>▶ 加载并 5 秒倒数播放</button>
-      <button id="bgmListen" class="tutBtn" type="button" hidden>▶ 同步收听</button>
+      <button id="bgmGo" class="tutBtn" type="button" disabled>加载并 5 秒倒数播放</button>
+      <button id="bgmListen" class="tutBtn" type="button" hidden>同步收听</button>
     </div>
     <div class="row"><span id="bgmStat">未加载</span></div>
     <div id="bgmCtrl" hidden>
       <div id="bgmNow"></div>
       <div class="row"><input id="bgmSeek" type="range" min="0" max="1000" value="0"><span id="bgmTime">0:00 / 0:00</span></div>
-      <div id="bgmTransport" class="btns" style="justify-content:flex-start">
-        <button id="bgmPlay" class="b" type="button">⏸ 暂停</button>
-        <button id="bgmRe5" class="ghostBtn" type="button">⏱ 重新 5 秒倒数</button>
-        <button id="bgmStop" class="ghostBtn" type="button">⏹ 停止</button>
+      <div id="bgmTransport" class="vidActs">
+        <button id="bgmPlay" type="button">暂停</button>
+        <button id="bgmRe5" type="button">从头播放</button>
+        <button id="bgmStop" type="button">停止</button>
       </div>
-      <div class="row">
-        <label for="bgmVol" id="bgmVolLbl">音量</label>
-        <input id="bgmVol" type="range" min="0" max="100" value="50">
-        <span id="bgmVolV">50%</span>
-        <label class="pair" style="margin-left:6px"><input id="bgmLoop" type="checkbox"><span id="bgmLoopLbl">循环</span></label>
-      </div>
+      <div class="row"><label for="bgmVol" id="bgmVolLbl">音量</label><input id="bgmVol" type="range" min="0" max="100" value="50"><span id="bgmVolV">50%</span></div>
+      <div class="row"><label for="bgmLoop" id="bgmLoopLbl">循环播放</label><input id="bgmLoop" type="checkbox"></div>
     </div>
   </div>
 </div>
@@ -356,7 +352,7 @@ html{background:#050a14}
     <div class="row"><label for="meName">昵称</label><input id="meName" type="text" maxlength="12" placeholder="游客" autocomplete="off" enterkeyhint="done"></div>
     <div class="row"><label for="meColor">衣服颜色</label><input id="meColor" type="color" value="#f4f1ff"></div>
     <div id="roomOut">
-      <div class="btns"><button id="roomMake" class="tutBtn" type="button" style="width:100%;justify-content:center">创建房间</button></div>
+      <div class="btns"><button id="roomMake" class="tutBtn" type="button">创建房间</button></div>
       <div id="roomJoinRow"><input id="roomCodeIn" type="text" maxlength="12" placeholder="输入房间号（如 k7m2x9）" autocomplete="off" spellcheck="false"><button id="roomJoinCodeBtn" class="ghostBtn" type="button">加入房间</button></div>
       <section id="roomDirectory" aria-labelledby="roomDirectoryTitle">
         <h3 id="roomDirectoryTitle">开启的房间</h3>
@@ -413,24 +409,24 @@ html{background:#050a14}
         </div>
       </section>
       <ol id="roomList"></ol>
-      <div class="btns"><span></span><button id="roomLeave" class="ghostBtn" type="button">退出房间</button></div>
+      <div class="btns"><button id="roomLeave" class="ghostBtn" type="button">退出房间</button></div>
     </div>
   </div>
 </div>
 
 <div id="panel" class="sheet">
   <div class="tabs" role="tablist" data-nosnippet>
-    <button class="tab" type="button" role="tab" data-tab="cam">相机</button>
-    <button class="tab" type="button" role="tab" data-tab="bami">站位</button>
+    <button class="tab" type="button" role="tab" data-tab="display">画面</button>
+    <button class="tab" type="button" role="tab" data-tab="view">视角</button>
+    <button class="tab" type="button" role="tab" data-tab="call">应援</button>
     <button class="tab" type="button" role="tab" data-tab="mem" data-performers>成员</button>
-    <button class="tab" type="button" role="tab" data-tab="song">曲目</button>
-    <button class="tab" type="button" role="tab" data-tab="uo">UO</button>
-    <button class="tab" type="button" role="tab" data-tab="keys">键盘</button>
-    <button class="tab" type="button" role="tab" data-tab="pad">手柄</button>
+    <button class="tab" type="button" role="tab" data-tab="net">联机</button>
+    <button class="tab" type="button" role="tab" data-tab="control">操作</button>
     <button class="tab" type="button" role="tab" data-tab="help">帮助</button>
   </div>
 
-  <div class="tabp" data-tab="cam" role="tabpanel" data-nosnippet>
+  <div class="tabp" data-tab="display" role="tabpanel" data-nosnippet>
+    <h3>画质</h3>
     <div class="row"><label for="renderScale">渲染清晰度</label>
       <select id="renderScale"><option value="auto" selected>自动（推荐）</option><option value="0.5">0.5 倍（最流畅）</option><option value="0.75">0.75 倍</option><option value="1">1 倍（流畅）</option><option value="1.5">1.5 倍</option><option value="2">2 倍（清晰）</option><option value="3">3 倍（最清晰）</option></select></div>
     <p class="hint" id="renderInfo"></p>
@@ -441,16 +437,18 @@ html{background:#050a14}
     <div class="row"><label for="biliQuality">B 站视频清晰度</label>
       <select id="biliQuality"><option value="720" selected>720P（默认）</option><option value="360">360P（省流量）</option></select></div>
     <p class="hint" id="biliQualityInfo" hidden></p>
-    <div class="row"><label for="syncTolerance">联机同步容差</label><input id="syncTolerance" type="range" min="0.5" max="1.5" step="0.1" value="1"><span id="syncToleranceV"></span></div>
-    <p class="hint">联机时，本机进度与房间相差超过此值会自动对齐。调小更同步，调大可减少跳转。默认 1 秒，仅对本机生效。</p>
+    <h3>放视频时的舞台</h3>
     <p class="hint">放视频时显示哪些舞台元素。画面放大到 105% 以上时，前排灯架会自动隐藏，以免挡住画面。</p>
     <div class="row"><label for="showLights">舞台灯和灯管</label><input id="showLights" type="checkbox"></div>
     <div class="row"><label for="showFront">前排灯架和立柱</label><input id="showFront" type="checkbox" checked></div>
     <div class="row"><label for="showRear">后排灯架</label><input id="showRear" type="checkbox"></div>
     <div class="row"><label for="showSpeakers">两侧音箱</label><input id="showSpeakers" type="checkbox" checked></div>
     <div class="row"><label for="showDeck">舞台台面</label><input id="showDeck" type="checkbox" checked></div>
-    <div class="btns"><span></span><button id="showReset" class="ghostBtn" type="button">恢复默认显示</button></div>
-    <div class="row"><label for="realPlayersOnly" id="realPlayersOnlyLbl">只显示真人玩家</label><input id="realPlayersOnly" type="checkbox"></div>
+    <div class="btns"><button id="showReset" class="ghostBtn" type="button">恢复默认显示</button></div>
+  </div>
+
+  <div class="tabp" data-tab="view" role="tabpanel" data-nosnippet>
+    <h3>镜头</h3>
     <div class="row"><label for="autoCam">自动切换视角</label><input id="autoCam" type="checkbox"></div>
     <div class="row"><label for="autoN">切换间隔</label>
       <select id="autoN"><option value="2">2 拍</option><option value="4">4 拍</option><option value="8" selected>8 拍</option><option value="16">16 拍</option><option value="32">32 拍</option></select></div>
@@ -458,12 +456,11 @@ html{background:#050a14}
       <select id="camCut"><option value="0" selected>平滑过渡</option><option value="1">瞬间切镜</option></select></div>
     <div class="row"><label for="fppStab" id="fppStabLbl">FPP 视角防抖</label>
       <select id="fppStab"><option value="high">强防抖（观演护眼）</option><option value="med" selected>标准防抖（推荐）</option><option value="off">关闭（原版剧烈）</option></select></div>
+    <h3>陀螺仪</h3>
     <div class="row"><label for="gyro">陀螺仪控制视角</label><input id="gyro" type="checkbox"></div>
     <div class="row" id="gyroRow" hidden><label for="gyroStrength">陀螺仪灵敏度</label><input id="gyroStrength" type="range" min="50" max="200" step="10" value="100"><span id="gyroStrengthV">100%</span></div>
-  </div>
-
-  <div class="tabp" data-tab="bami" role="tabpanel" data-nosnippet>
-    <div class="row"><label for="bamiDir">站位（栏杆前位置）</label>
+    <h3>站位</h3>
+    <div class="row"><label for="bamiDir">栏杆前位置</label>
       <div class="pair">
         <select id="bamiDir">
           <option value="-1">偏左（下手）</option>
@@ -497,55 +494,59 @@ html{background:#050a14}
     </div>
   </div>
 
-  <div class="tabp" data-tab="song" role="tabpanel" data-nosnippet>
+  <div class="tabp" data-tab="call" role="tabpanel" data-nosnippet>
+    <h3>节拍</h3>
     <div class="row"><label for="bpm">歌曲 BPM</label><input id="bpm" type="range" min="55" max="220" step="1" value="140"><span id="bpmV">140</span></div>
     <div class="row"><label for="beatLead">对拍提前量</label><input id="beatLead" type="range" min="-150" max="150" step="5" value="35"><span id="beatLeadV">35 ms</span></div>
     <p class="hint">自动识别 BPM 时生效。动作慢于音乐时向右调，快于音乐时向左调。默认 35 毫秒，约等于两帧的画面延迟。</p>
+    <h3>动作</h3>
     <div class="row"><label for="power">跳跃高度</label><input id="power" type="range" min="70" max="135" value="100"><span id="powerV">100%</span></div>
-  </div>
-
-  <div class="tabp" data-tab="uo" role="tabpanel" data-nosnippet>
-    <div class="row"><label for="uoTypeSel" id="uoTypeLbl">UO 形态</label>
+    <h3>UO 和孔雀</h3>
+    <div class="row tall"><label for="uoTypeSel" id="uoTypeLbl">UO 形态</label>
       <select id="uoTypeSel">
-        <option value="elec">电化棒（一直亮，可以熄灭）</option>
-        <option value="ex" selected>化棒 · EX橙（最亮，90 秒熄灭，前 20 秒全亮）</option>
-        <option value="std">化棒 · 橙（90 秒熄灭，前 30 秒全亮）</option>
+        <option value="elec">电化棒（常亮，可熄灭）</option>
+        <option value="ex" selected>化棒 · EX橙（90 秒，前 20 秒最亮）</option>
+        <option value="std">化棒 · 橙（90 秒，前 30 秒全亮）</option>
       </select></div>
     <div id="uoStatTxt">EX橙 · 未点亮 (0 / 600)</div>
     <div id="uoMeter"><i id="uoStatFill"></i></div>
     <div class="row"><label for="pkBri" id="pkBriLbl">孔雀亮度</label><input id="pkBri" type="range" min="200" max="1600" step="25" value="900"><span id="pkBriV">900</span></div>
     <div class="row"><label for="uoMaxFloor" id="uoFloorLbl">地上化棒上限 K</label><input id="uoMaxFloor" type="range" min="0" max="120" step="2" value="30"><span id="uoMaxFloorV">30</span></div>
-    <div class="btns"><span></span><button id="uoClearFloor" class="ghostBtn" type="button">清理地上化棒</button></div>
+    <div class="btns"><span class="hint" id="uoFloorNow"></span><button id="uoClearFloor" class="ghostBtn" type="button">清理地上化棒</button></div>
     <p class="hint" id="uoHelpHint">开始转 UO（T）前会先掏出两根不发光的化棒对敲点亮。底栏左上方的「敲化棒」带一根灯管，灯管的长短和光晕就是剩余时间。点它或按 I 敲亮，亮着时把旧的丢在地上重敲一对，电化棒则是熄灭。上方可调节右手孔雀（9）的爆闪亮度（注意：连续开孔雀满 5 秒会被工作人员强制请出场！），地上化棒上限 K 同时限制单人与联机总数量。</p>
   </div>
 
-  <div class="tabp" data-tab="keys" role="tabpanel" data-nosnippet>
+  <div class="tabp" data-tab="net" role="tabpanel" data-nosnippet>
+    <div class="row"><label for="syncTolerance">联机同步容差</label><input id="syncTolerance" type="range" min="0.5" max="1.5" step="0.1" value="1"><span id="syncToleranceV"></span></div>
+    <p class="hint">联机时，本机进度与房间相差超过此值会自动对齐。调小更同步，调大可减少跳转。默认 1 秒，仅对本机生效。</p>
+    <div class="row"><label for="realPlayersOnly" id="realPlayersOnlyLbl">只显示真人玩家</label><input id="realPlayersOnly" type="checkbox"></div>
+  </div>
+
+  <div class="tabp" data-tab="control" role="tabpanel" data-nosnippet>
+    <details name="control" open><summary>键盘</summary>
     <p class="hint">点一行，再按下新的按键，马上生效。点 × 取消绑定。</p>
     <input type="search" id="keySearch" autocomplete="off" autocapitalize="off" spellcheck="false">
     <ul id="keyList"></ul>
-    <div class="btns"><span></span><button id="keyReset" class="ghostBtn" type="button">恢复默认按键</button></div>
-  </div>
-
-  <div class="tabp" data-tab="pad" role="tabpanel" data-nosnippet>
+    <div class="btns"><button id="keyReset" class="ghostBtn" type="button">恢复默认按键</button></div>
+    </details>
+    <details name="control"><summary>手柄</summary>
     <p class="hint" id="padState">连接手柄后，按任意键即可识别。</p>
     <div class="row"><label for="padVib">手柄震动（落地 / 翻越栏杆等）</label><input id="padVib" type="checkbox" checked></div>
     <p class="hint">点击想修改的按键行，再按下手柄目标按键即可重新绑定（冲突按键会自动互换）。点 × 取消绑定。右摇杆固定控制视角。</p>
     <ul id="padList"></ul>
-    <div class="btns"><span></span><button id="padReset" class="ghostBtn" type="button">恢复默认映射</button></div>
+    <div class="btns"><button id="padReset" class="ghostBtn" type="button">恢复默认映射</button></div>
+    </details>
   </div>
 
   <div class="tabp" data-tab="help" role="tabpanel">
     <p class="about">LiveM@s 是一款在浏览器中还原偶像 Live 最前排高跳打 Call（マサイ / Masai）与地下艺应援的 3D 模拟器。用 B 站或 YouTube 视频做背景，按企划和偶像选择应援色。支持手机触控、键盘与游戏手柄。</p>
     <p class="hint">偶像大师改版，非官方同人作品。基于 <a href="https://github.com/Ames575/MygoLivePractice" target="_blank" rel="noopener noreferrer">Ames575/MygoLivePractice</a>，应援色来自 <a href="https://github.com/imas/imasparql" target="_blank" rel="noopener noreferrer">im@sparql</a>。</p>
+    <div class="btns"><button id="replayTut" class="ghostBtn" type="button">重看新手引导</button></div>
     <details class="help"><summary>隐私说明</summary><ul>
       <li><b>联机</b> 房间里的人能看到你的昵称、动作和聊天。文字聊天会保存在本站服务器上，语音只转发，不录音</li>
       <li><b>视频</b> 由你的浏览器直接向 B 站、YouTube 或斗鱼加载，这些网站能看到你的 IP 地址</li>
       <li><b>只留在本机</b> 设置和棒色保存在浏览器里。自己的 BGM、捕获的画面和自动识别 BPM 的声音都不会上传</li>
     </ul></details>
-    <div class="helpTopBtns">
-      <button id="replayTut" class="tutBtn" type="button">▶ 重看新手引导</button>
-    </div>
-
     <details class="help"><summary>JUMP 跳跃键</summary><ul>
       <li><b>按住</b> 跳跃（长按跳得高 / 短按跳得低）</li>
       <li><b>↑ 上滑</b> 起跳蓄力（滑动距离决定反弓幅度）</li>
@@ -622,7 +623,7 @@ html{background:#050a14}
     <details class="help"><summary>游戏手柄</summary><ul>
       <li><b>连接方式</b> 接入 PC 或手机后，按任意键即可自动识别</li>
       <li><b>默认键位</b> A（×）跳跃，LT/RT（L2/R2）举手挥棒，LB/RB（L1/R1）胸前挥棒，右摇杆控视角</li>
-      <li><b>自定义改键</b> 在「🎮 手柄」标签页可自由重新映射所有动作</li>
+      <li><b>自定义改键</b> 在「设置」的「操作」里可以重新映射所有动作</li>
       <li><b>震动反馈</b> 落地、翻越栏杆摔落时支持震动（可关闭）</li>
     </ul></details>
 
@@ -715,8 +716,8 @@ html{background:#050a14}
 <div id="ejectOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="ejectDocTitle" data-nosnippet>
   <article id="ejectPaper"></article>
   <div class="ejActions">
-    <button id="ejectSaveBtn" type="button">💾 保存通知书图片</button>
-    <button id="ejectReturnBtn" type="button">点此返回会场</button>
+    <button id="ejectSaveBtn" type="button">保存通知书图片</button>
+    <button id="ejectReturnBtn" type="button">返回会场</button>
   </div>
 </div>
 
@@ -734,7 +735,7 @@ html{background:#050a14}
       <li><i class="ic ic-hand"></i><b>尽情打 Call</b><em>触控 / 键盘 / 手柄操作</em></li>
     </ol>
     <div class="heroBtns">
-      <button id="heroGo" class="heroPrimary" type="button">▶ 查看操作引导</button>
+      <button id="heroGo" class="heroPrimary" type="button">查看操作引导</button>
       <button id="heroSkip" class="heroGhost" type="button">跳过</button>
     </div>
   </div>
@@ -755,7 +756,7 @@ html{background:#050a14}
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-45"></script>
+<script src="./assets/language-static.js?v=ui-46"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/venue.js?v=13"></script>
@@ -773,7 +774,7 @@ html{background:#050a14}
 <script src="./assets/gyro.js?v=1"></script>
 <script src="./assets/stage-dancers.js?v=9"></script>
 <script src="./assets/stage-show.js?v=12"></script>
-<script src="./assets/simulator.js?v=ui-92"></script>
+<script src="./assets/simulator.js?v=ui-93"></script>
 <script src="./assets/imas-colors.js?v=2026-12-28-2"></script>
 <script src="./assets/pen-menu.js?v=ui-4"></script>
 
@@ -787,9 +788,9 @@ html{background:#050a14}
 <script defer src="./assets/fan-models.js?v=ui-20"></script>
 <script defer data-stage-export="createMayoViews" src="./assets/mayoiuta-views.js?v=i18n-1"></script>
 <script defer data-stage-export="requestConcertStage" src="./assets/mayoiuta.js?v=ui-3" onerror="window.__stageLoadFailed?.()"></script>
-<script src="./assets/music-player.js?v=ui-11"></script>
+<script src="./assets/music-player.js?v=ui-12"></script>
 <script src="./assets/video-routes.js?v=1"></script>
-<script src="./assets/background-video.js?v=ui-23"></script>
+<script src="./assets/background-video.js?v=ui-24"></script>
 <script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=6"></script>
 <script src="./assets/live-sound.js?v=2"></script>
 <script src="./assets/auto-tempo.js?v=9"></script>

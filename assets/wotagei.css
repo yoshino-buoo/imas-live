@@ -14,7 +14,7 @@
   padding: 8px 12px;
   border: 1px solid var(--cy);
   border-radius: 9px;
-  background: #1b1530;
+  background: var(--solid);
   color: var(--text);
   font-size: 13px;
   pointer-events: none;

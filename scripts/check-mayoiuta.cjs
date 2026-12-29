@@ -319,7 +319,7 @@ async function inspect(){
   await p.click('#normalMode');await step();
   assert(await p.evaluate(()=>!mayo.performing&&document.body.scrollWidth<=390));
   await p.setViewportSize({width:1300,height:770});
-  await p.click('#setBtn');await p.click('#panel .tab[data-tab=keys]');await p.waitForSelector('#keyList');
+  await p.click('#setBtn');await p.click('#panel .tab[data-tab=control]');await p.waitForSelector('#keyList');
   await p.keyboard.press('Escape');await p.waitForSelector('#keyList',{state:'hidden'});
   await p.click('#setBtn');await p.click('#panel .tab[data-tab="mem"]');
   await p.click('#memDec');await p.waitForFunction(()=>!mayo.active);

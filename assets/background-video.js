@@ -15,8 +15,8 @@
     "继续播放（全房间）": "再生（ルーム全体）",
     "正在缓冲，完成后自动开始": "読み込み中です。準備ができると自動で始まります",
     "正在解析直播…": "配信を確認中…",
-    "▶ 重播": "▶ もう一度再生",
-    "▶ 房间播放": "▶ ルームで再生",
+    "重播": "もう一度再生",
+    "房间播放": "ルームで再生",
     "启用本机声音": "この端末で音声をオンにする",
     "重新连接直播": "配信に再接続",
     "重新连接": "再接続",
@@ -370,8 +370,8 @@
     loadRow.hidden=!canSet;
     loadBtn.disabled=!canSet||liveLookup!==null;
     loadBtn.textContent=liveLookup ? T("正在解析直播…") :
-      canReplay ? T("▶ 重播") :
-      state.joined ? T("▶ 房间播放") : T("在大屏播放");
+      canReplay ? T("重播") :
+      state.joined ? T("房间播放") : T("在大屏播放");
     actRow.hidden=!canSet||(!active&&!state.video);
     closeBtn.disabled=!canSet;
     captureControls.hidden=state.joined;
