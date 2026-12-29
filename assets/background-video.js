@@ -13,8 +13,6 @@
     "暂停（全房间）": "一時停止（ルーム全体）",
     "时间格式不正确，示例：1:23:45": "時間の形式が正しくありません（例：1:23:45）",
     "继续播放（全房间）": "再生（ルーム全体）",
-    "房间视频已暂停": "ルームの動画が一時停止されました",
-    "房间视频继续播放": "ルームの動画が再開されました",
     "正在解析直播…": "配信を確認中…",
     "▶ 重播": "▶ もう一度再生",
     "▶ 房间播放": "▶ ルームで再生",
@@ -100,7 +98,6 @@
   let liveNotice = "";
   let roomVideoKey; // undefined before the first snapshot, null when the screen is off
   let roomVideoTimer = 0;
-  let roomVideoWas = null;
   let seekSource = "";
   let seekDuration = 0;
   let seekLookup = null;
@@ -1673,7 +1670,6 @@
       wasInRoom=false;
       soloVideo=null;
       roomVideoKey=undefined;
-      roomVideoWas=null;
       inp.value=soloDraft;
       syncTimeIn.value="";
       clearTimeout(roomVideoTimer);
@@ -1693,9 +1689,6 @@
         if(media)inp.value=sourceUrl(media);
         else if(!state.host||roomVideoKey!==undefined)inp.value="";
         syncTimeIn.value="";
-        if(media&&roomVideoWas&&!state.canControl&&nativeKey(media)===nativeKey(roomVideoWas)&&media.id===roomVideoWas.id&&
-           !!media.paused!==!!roomVideoWas.paused)showToast(media.paused?"房间视频已暂停":"房间视频继续播放");
-        roomVideoWas=media;
         roomVideoKey=key;
         clearTimeout(roomVideoTimer);
         if(!media){

@@ -10,6 +10,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from server.admin import FixedRooms
 from server.app import create_app
+from server.realtime import RoomRelay
 from server.chat_store import ChatStore
 from server.media import now_ms
 
@@ -79,6 +80,13 @@ class RoomMediaTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(reply, {"status": "ok", "response": {}})
         else:
             self.assertEqual(reply, {"status": "error", "response": {"reason": error}})
+
+    async def close_to_members(self, host, *members):
+        """Playback for the host alone, as it can be chosen in the room."""
+        await self.send(host, "room_control", {"on": False}, "control")
+        self.assertEqual(await self.read(host, "phx_reply"), {"status": "ok", "response": {}})
+        for member in members:
+            self.assertFalse((await self.read(member, "room_media_state"))["can_control"])
 
     async def act(self, socket, data):
         await self.send(socket, "broadcast", {"event": "act", "payload": data}, "old")
@@ -243,6 +251,7 @@ class RoomMediaTests(unittest.IsolatedAsyncioTestCase):
 
         guest = await self.join("guest")
         self.assertEqual((await self.read(guest, "room_media_state"))["host_id"], "host")
+        await self.close_to_members(host, guest)
         await self.set_media(guest, "song", SONG, "host_only")
         await self.set_media(guest, "video", LIVE, "host_only")
 
@@ -323,6 +332,7 @@ class RoomMediaTests(unittest.IsolatedAsyncioTestCase):
         old_guest = await self.join("old_guest")
         await self.read(old_guest, "room_media_state")
 
+        await self.close_to_members(host, guest, old_guest)
         await self.set_media(guest, "video", DOUYU, "host_only")
         await self.set_media(host, "video", {**DOUYU, "url": "https://example.org/ignored"})
         shared = await self.read(guest, "room_media_state")
@@ -369,6 +379,7 @@ class RoomMediaTests(unittest.IsolatedAsyncioTestCase):
         late = await self.join("late", youtube=True)
         self.assertTrue((await self.read(late, "room_media_state"))["video"]["paused"])
         await self.set_media(host, "video", {**VOD, "paused": 1}, "invalid_media")
+        await self.close_to_members(host)
         await self.set_media(guest, "video", {**VOD, "paused": True}, "host_only")
 
     async def test_youtube_live_and_vod_sync_and_hide_from_older_clients(self):
@@ -393,6 +404,8 @@ class RoomMediaTests(unittest.IsolatedAsyncioTestCase):
     async def test_legacy_host_video_is_bridged_and_guest_presence_cannot_change_it(self):
         old_host = await self.join("host", modern=False)
         guest = await self.join("guest")
+        relay = next(hook.__self__ for hook in self.client.app.on_shutdown if isinstance(getattr(hook, "__self__", None), RoomRelay))
+        relay._rooms[ROOM].shared_control = False  # A page this old cannot choose it itself.
         self.assertIsNone((await self.read(guest, "room_media_state"))["video"])
         old_guest = await self.join("legacy", modern=False)
         await self.read(guest, "presence_state")

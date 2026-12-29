@@ -14,6 +14,12 @@ window.__I18N?.register?.({
   "公告保存失败，请重试": "お知らせを保存できませんでした。もう一度お試しください",
   "直播设置保存失败，请重试": "配信設定を保存できませんでした。もう一度お試しください",
   "房间播放更新失败": "ルームの再生状態を更新できませんでした",
+  "允许成员控制播放": "メンバーによる再生操作を許可",
+  "设置失败，请重试": "設定できませんでした。もう一度お試しください",
+  "房主已允许成员控制播放": "メンバーが再生を操作できるようになりました",
+  "房主已关闭成员控制播放": "メンバーによる再生操作がオフになりました",
+  "你已可以控制播放": "再生を操作できるようになりました",
+  "你已不能控制播放": "再生を操作できなくなりました",
 });
 
 // Shared playback state, grants, acknowledgements and room notices.
@@ -30,6 +36,9 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
     huya: false,
     host: false,
     canControl: false,
+    canManage: false,
+    // Whether members may control playback; null where that cannot be chosen.
+    shared: null,
     host_id: null,
     announcement: null,
     song: null,
@@ -42,6 +51,7 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
     const previous = roomMediaState;
     roomMediaState = state;
     roomNoticeUi.sync(previous);
+    control.sync(previous);
     window.dispatchEvent(new CustomEvent("roommediachange", { detail: state }));
   }
   window.RoomMedia = {
@@ -89,8 +99,8 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
       input.value = "";
     }
     function render() {
-      const { ready, canControl, announcement } = roomMediaState;
-      const editable = ready && canControl && announcement !== null;
+      const { ready, canManage, announcement } = roomMediaState;
+      const editable = ready && canManage && announcement !== null;
       if (!editable) reset();
       const editing = original !== null;
       const changed = editing && !pending && original !== announcement;
@@ -131,8 +141,8 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
       edit.focus();
     });
     save.addEventListener("click", () => {
-      const { ready, canControl, announcement } = roomMediaState;
-      if (!ready || !canControl || pending || original === null || !room.joined || !connected()) return;
+      const { ready, canManage, announcement } = roomMediaState;
+      if (!ready || !canManage || pending || original === null || !room.joined || !connected()) return;
       // Require a separate action to keep the draft after a concurrent change.
       if (original !== announcement) {
         original = announcement;
@@ -188,6 +198,72 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
     };
   })();
 
+  // The host's choice whether members may control playback.
+  const control = (() => {
+    const row = r("roomControl"), box = r("roomControlShared");
+    let pending = null;
+    function render() {
+      const { ready, canManage, shared } = roomMediaState;
+      row.hidden = !ready || !canManage || shared === null;
+      if (!pending) box.checked = shared === true;
+      box.disabled = !!pending;
+    }
+    box.addEventListener("change", () => {
+      const ref = String(++room.refN);
+      try {
+        room.ws.send(JSON.stringify({ topic: room.topic, event: "room_control", payload: { on: box.checked }, ref }));
+        pending = ref;
+      } catch {
+        toast(__T("设置失败，请重试"));
+      }
+      render();
+    });
+    return {
+      sync(previous) {
+        const { ready, shared, canControl, canManage } = roomMediaState;
+        if (!ready) pending = null;
+        else if (previous.ready && !canManage && !previous.canManage) {
+          if (shared !== null && previous.shared !== null && shared !== previous.shared) {
+            // Not told to somebody who is still barred.
+            if (!shared || canControl) toast(__T(shared ? "房主已允许成员控制播放" : "房主已关闭成员控制播放"));
+          } else if (canControl !== previous.canControl) toast(__T(canControl ? "你已可以控制播放" : "你已不能控制播放"));
+        }
+        render();
+      },
+      reply(message) {
+        if (!pending || pending !== message.ref) return false;
+        pending = null;
+        if (message.payload?.status === "error") toast(__T("设置失败，请重试"));
+        render();
+        return true;
+      },
+    };
+  })();
+
+  // Several people may control playback, so everybody else reads who did what.
+  const sameFile = (a, b) => ["type", "provider", "bv", "p", "id", "room_id", "file"].every((key) => (a?.[key] ?? null) === (b?.[key] ?? null));
+  function tell(kind, before, after, by) {
+    if (!by || by.pid === room.myPid || by.kind !== kind) return;
+    const ja = window.__I18N?.lang === "ja", video = kind === "video";
+    const what = ja ? (video ? "動画" : "曲") : video ? "视频" : "歌曲";
+    const stopped = (media) => (video ? media.paused === true : !media.playing);
+    let did, minor = false;
+    if (!after) {
+      if (!before) return;
+      did = ja ? what + "を閉じました" : "关闭了" + what;
+    } else if (!before || !sameFile(before, after)) did = ja ? what + "を変更しました" : "更换了" + what;
+    // A song that has just been chosen starts once it is loaded; that was told already.
+    else if (!video && (before.loop !== after.loop || (!before.playing && before.position === 0))) return;
+    else if (stopped(before) !== stopped(after)) did = ja ? what + (stopped(after) ? "を一時停止しました" : "を再生しました") : (stopped(after) ? "暂停了" : "继续播放") + what;
+    else {
+      did = ja ? "再生位置を変更しました" : "调整了播放进度";
+      minor = true;
+    }
+    const name = by.name || __T("ゲスト"), text = ja ? name + " が" + did : name + " " + did;
+    toast(text);
+    if (!minor) chat.system(() => text);
+  }
+
   function join(response) {
     publishRoomMedia({
       ...roomMediaState,
@@ -195,6 +271,8 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
       ready: false,
       host: false,
       canControl: false,
+      canManage: false,
+      shared: null,
       supported: response?.capabilities?.includes("room_media") === true,
       douyu: response?.capabilities?.includes("douyu_live") === true,
       youtube: response?.capabilities?.includes("youtube_media") === true,
@@ -211,12 +289,15 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
       const host = host_id === room.myPid;
       // Older servers only allow the host. Never infer a grant from UI state.
       const canControl = can_control === undefined ? host : can_control === true;
+      const canManage = m.payload.can_manage === undefined ? canControl : m.payload.can_manage === true;
+      const shared = typeof m.payload.shared_control === "boolean" ? m.payload.shared_control : null;
+      const before = roomMediaState;
       window.RoomClock.bootstrap(now);
       if (
         !roomMediaState.ready &&
         !roomMediaState.video &&
         video?.type === "vod" &&
-        !canControl &&
+        !canManage &&
         innerWidth < 720
       ) {
         r("roomPanel").classList.remove("open");
@@ -227,15 +308,21 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
         ready: true,
         host,
         canControl,
+        canManage,
+        shared,
         host_id,
         announcement,
         song,
         video,
         revision,
       });
+      if (before.ready) {
+        tell("video", before.video, video, m.payload.by);
+        tell("song", before.song, song, m.payload.by);
+      }
       return true;
     }
-    if (m.event === "phx_reply" && roomNoticeUi.reply(m)) return true;
+    if (m.event === "phx_reply" && (roomNoticeUi.reply(m) || control.reply(m))) return true;
     if (m.event === "phx_reply" && roomMediaRefs.delete(m.ref)) {
       if (m.payload?.response?.reason === "live_source_storage_unavailable") {
         toast(__T("直播设置保存失败，请重试"));
@@ -252,7 +339,7 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
     if (leave && roomMediaState.joined) {
       publishRoomMedia(emptyRoomMedia);
     } else if (roomMediaState.ready)
-      publishRoomMedia({ ...roomMediaState, ready: false, host: false, canControl: false });
+      publishRoomMedia({ ...roomMediaState, ready: false, host: false, canControl: false, canManage: false });
   }
 
   return { join, handle, disconnect };

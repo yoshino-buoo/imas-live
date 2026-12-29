@@ -393,6 +393,7 @@ html{background:#050a14}
     <div id="roomIn" hidden>
       <div id="roomStat"></div>
       <div class="urlRow"><input id="roomUrl" type="text" readonly aria-label="房间链接"><button id="roomCopy" type="button">复制</button></div>
+      <div class="row" id="roomControl" hidden><label for="roomControlShared">允许成员控制播放</label><input id="roomControlShared" type="checkbox"></div>
       <section id="roomNotice" hidden>
         <div class="row">
           <b>房间公告</b>
@@ -612,7 +613,7 @@ html{background:#050a14}
 
     <details class="help"><summary>房间（好友同屏联机）</summary><ul>
       <li><b>邀请</b> 创建房间后，复制链接发给好友</li>
-      <li><b>视频</b> 房主和管理员可以在「背景视频」里暂停、继续和拖动进度，全房间同步。卡住或黑屏时点左上角的「状况」再点「刷新视频」，只重新加载自己这边，并回到当前进度</li>
+      <li><b>视频</b> 房间里的人都可以在「背景视频」里换视频、暂停和拖动进度，全房间同步。房主可以在「联机」里关闭成员控制，或在聊天栏的「管理」里禁止某个人。卡住或黑屏时点左上角的「状况」再点「刷新视频」，只重新加载自己这边，并回到当前进度</li>
       <li><b>站位</b> 在房间列表里点击「交换位置」</li>
     </ul></details>
 
@@ -752,7 +753,7 @@ html{background:#050a14}
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-42"></script>
+<script src="./assets/language-static.js?v=ui-43"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/venue.js?v=13"></script>
@@ -760,11 +761,11 @@ html{background:#050a14}
 <script src="./assets/mayoiuta-crowd.js?v=5"></script>
 <script src="./assets/concert-catalog.js?v=imas-7"></script>
 <script src="./assets/free-camera.js?v=3"></script>
-<script src="./assets/room-voice.js?v=ui-2"></script>
+<script src="./assets/room-voice.js?v=ui-3"></script>
 <script src="./assets/room-clock.js?v=1"></script>
 <script src="./assets/room-connection.js?v=2"></script>
 <script src="./assets/room-chat.js?v=ui-3"></script>
-<script src="./assets/room-media.js?v=ui-3"></script>
+<script src="./assets/room-media.js?v=ui-4"></script>
 <script src="./assets/room-names.js?v=1"></script>
 <script src="./assets/room-directory.js?v=ui-2"></script>
 <script src="./assets/gyro.js?v=1"></script>
@@ -786,7 +787,7 @@ html{background:#050a14}
 <script defer data-stage-export="requestConcertStage" src="./assets/mayoiuta.js?v=ui-3" onerror="window.__stageLoadFailed?.()"></script>
 <script src="./assets/music-player.js?v=ui-8"></script>
 <script src="./assets/video-routes.js?v=1"></script>
-<script src="./assets/background-video.js?v=ui-19"></script>
+<script src="./assets/background-video.js?v=ui-20"></script>
 <script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=6"></script>
 <script src="./assets/live-sound.js?v=2"></script>
 <script src="./assets/auto-tempo.js?v=9"></script>

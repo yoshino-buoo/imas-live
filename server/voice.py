@@ -33,8 +33,14 @@ class _Restriction:
     muted: bool = False
     mic_locked: bool = False
     kicked: bool = False
+    control_locked: bool = False
     admin_muted: bool = False
     admin_mic_locked: bool = False
+    admin_control_locked: bool = False
+
+    @property
+    def active(self) -> bool:
+        return self.muted or self.mic_locked or self.control_locked or self.kicked
 
 
 @dataclass(slots=True)
@@ -231,6 +237,11 @@ class VoiceRelay:
         restriction = self._rooms[topic].restrictions.get(pid)
         return restriction is not None and restriction.muted
 
+    def control_locked(self, topic: str, pid: str) -> bool:
+        room = self._rooms.get(topic)
+        restriction = room.restrictions.get(pid) if room else None
+        return restriction is not None and restriction.control_locked
+
     def player_restrictions(self, topic: str, pid: str) -> dict[str, bool]:
         room = self._rooms.get(topic)
         restriction = room.restrictions.get(pid) if room else None
@@ -245,7 +256,8 @@ class VoiceRelay:
         if restriction is not None:
             restriction.muted = restriction.admin_muted
             restriction.mic_locked = restriction.admin_mic_locked
-            if not (restriction.muted or restriction.mic_locked or restriction.kicked):
+            restriction.control_locked = restriction.admin_control_locked
+            if not restriction.active:
                 del room.restrictions[pid]
 
     def moderate(self, topic: str, actor: str, payload: dict) -> str | None:
@@ -266,7 +278,9 @@ class VoiceRelay:
     def _apply_moderation(self, room: _Room, payload: dict, *, admin: bool) -> str | None:
         pid = payload.get("pid")
         action = payload.get("action")
-        if not isinstance(pid, str) or action not in ("kick", "mute", "unmute", "mic_off", "mic_allow"):
+        if not isinstance(pid, str) or action not in (
+            "kick", "mute", "unmute", "mic_off", "mic_allow", "control_off", "control_allow",
+        ):
             return "invalid_moderation"
         member = room.players.get(pid)
         restriction = room.restrictions.get(pid)
@@ -276,11 +290,12 @@ class VoiceRelay:
             member.admin
             or (restriction and action == "unmute" and restriction.admin_muted)
             or (restriction and action == "mic_allow" and restriction.admin_mic_locked)
+            or (restriction and action == "control_allow" and restriction.admin_control_locked)
         ):
             return "invalid_moderation"
 
         if restriction is None:
-            if action in ("unmute", "mic_allow"):
+            if action in ("unmute", "mic_allow", "control_allow"):
                 return None
             if len(room.restrictions) >= MAX_MODERATION_RECORDS:
                 return "moderation_limit"
@@ -296,6 +311,10 @@ class VoiceRelay:
             restriction.muted = action == "mute"
             if admin:
                 restriction.admin_muted = restriction.muted
+        elif action in ("control_off", "control_allow"):
+            restriction.control_locked = action == "control_off"
+            if admin:
+                restriction.admin_control_locked = restriction.control_locked
         else:
             restriction.mic_locked = action == "mic_off"
             if admin:
@@ -303,7 +322,7 @@ class VoiceRelay:
             if restriction.mic_locked and member.voice is not None:
                 self._stop_mic(member.voice)
 
-        if not (restriction.muted or restriction.mic_locked or restriction.kicked):
+        if not restriction.active:
             del room.restrictions[pid]
         self._publish(room)
         return None
@@ -314,9 +333,10 @@ class VoiceRelay:
     @staticmethod
     def _state(room: _Room) -> dict:
         restrictions = {
-            pid: {"muted": restriction.muted, "mic_locked": restriction.mic_locked}
+            pid: {"muted": restriction.muted, "mic_locked": restriction.mic_locked,
+                  **({"control_locked": True} if restriction.control_locked else {})}
             for pid, restriction in room.restrictions.items()
-            if pid in room.players and (restriction.muted or restriction.mic_locked)
+            if pid in room.players and (restriction.muted or restriction.mic_locked or restriction.control_locked)
         }
         return {"host_id": room.host_id, "members": restrictions}
 

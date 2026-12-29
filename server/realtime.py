@@ -197,6 +197,7 @@ class _Room:
     peers: dict[str, _Peer] = field(default_factory=dict)
     media: RoomMedia = field(default_factory=RoomMedia)
     announcement: str = ""
+    shared_control: bool = True
     circle: _Circle = field(default_factory=_Circle)
     chat_key: str = field(default_factory=lambda: uuid4().hex)
     seq: dict[str, int] = field(default_factory=dict)
@@ -395,7 +396,24 @@ class RoomRelay:
         room = self._rooms.get(topic)
         if room is None or room.closing:
             return "room_missing"
-        return self.voice.moderate_as_admin(topic, payload)
+        reason = self.voice.moderate_as_admin(topic, payload)
+        self._control_moderated(topic, payload, reason)
+        return reason
+
+    def _control_moderated(self, topic: str, payload: dict, reason: str | None) -> None:
+        if reason is None and payload.get("action") in ("control_off", "control_allow"):
+            self._publish_media(topic, self._rooms[topic])
+
+    def _set_shared_control(self, topic: str, peer: _Peer, payload: dict) -> str | None:
+        room = self._rooms[topic]
+        if room.fixed_name is not None or not self._can_manage_room(peer, self.voice.host_id(topic)):
+            return "host_only"
+        if not isinstance(payload.get("on"), bool):
+            return "invalid_control"
+        if room.shared_control != payload["on"]:
+            room.shared_control = payload["on"]
+            self._publish_media(topic, room)
+        return None
 
     async def dashboard_chat(self, code: str, before: int | None = None) -> dict | None:
         topic = f"{TOPIC_PREFIX}{code}"
@@ -487,7 +505,8 @@ class RoomRelay:
                     })
                 peer.send(delta)
 
-    def _can_control_room(self, peer: _Peer, host_id: str | None) -> bool:
+    def _can_manage_room(self, peer: _Peer, host_id: str | None) -> bool:
+        """The host and administrators: notices, members and who may control playback."""
         # Presence is established by the relay after joining. A logged-in
         # socket must still have a live session, even if it was elected host.
         if peer.presence is None:
@@ -496,7 +515,20 @@ class RoomRelay:
             return self._admin is not None and self._admin.is_active(peer.admin_session)
         return host_id is not None and peer.presence["pid"] == host_id
 
-    def _publish_media(self, topic: str, room: _Room, *, new_peer: _Peer | None = None) -> None:
+    def _can_control_room(self, topic: str, peer: _Peer, host_id: str | None) -> bool:
+        """Playback. Members of an ordinary room may too, unless the host says otherwise."""
+        if self._can_manage_room(peer, host_id):
+            return True
+        room = self._rooms[topic]
+        return (
+            peer.presence is not None and peer.admin_session is None
+            and room.fixed_name is None and room.shared_control
+            and not self.voice.control_locked(topic, peer.presence["pid"])
+        )
+
+    def _publish_media(
+        self, topic: str, room: _Room, *, new_peer: _Peer | None = None, by: dict | None = None,
+    ) -> None:
         peers = (new_peer,) if new_peer is not None else room.peers.values()
         host_id = self.voice.host_id(topic)
         messages = {}
@@ -510,11 +542,17 @@ class RoomRelay:
                 and (provider != "qie" or QIE_CAPABILITY in peer.capabilities)
                 and (provider != "huya" or HUYA_CAPABILITY in peer.capabilities)
             )
-            can_control = self._can_control_room(peer, host_id)
-            key = (show_video, can_control)
+            can_control = self._can_control_room(topic, peer, host_id)
+            can_manage = self._can_manage_room(peer, host_id)
+            key = (show_video, can_control, can_manage)
             if key not in messages:
                 snapshot = room.media.snapshot(host_id)
                 snapshot["can_control"] = can_control
+                snapshot["can_manage"] = can_manage
+                # Fixed rooms are led by administrators alone and have no such choice.
+                snapshot["shared_control"] = room.shared_control if room.fixed_name is None else None
+                if by is not None:
+                    snapshot["by"] = by
                 snapshot["announcement"] = room.announcement
                 if not show_video:
                     # Prior clients route all live IDs to Bilibili.
@@ -523,7 +561,7 @@ class RoomRelay:
             peer.send(messages[key])
 
     async def _set_announcement(self, topic: str, pid: str, peer: _Peer, payload: dict) -> str | None:
-        if not self._can_control_room(peer, self.voice.host_id(topic)):
+        if not self._can_manage_room(peer, self.voice.host_id(topic)):
             return "host_only"
         text = payload.get("text")
         previous = payload.get("previous")
@@ -559,7 +597,7 @@ class RoomRelay:
         return None
 
     async def _set_media(self, topic: str, pid: str, peer: _Peer, payload: dict) -> str | None:
-        if not self._can_control_room(peer, self.voice.host_id(topic)):
+        if not self._can_control_room(topic, peer, self.voice.host_id(topic)):
             return "host_only"
         kind = payload.get("kind")
         media = payload.get("media")
@@ -595,7 +633,7 @@ class RoomRelay:
                 return "room_closed"
             # Waiting for a previous fixed-room write can outlast the session.
             if (room.peers.get(pid) is not peer or self.voice.is_kicked(topic, pid)
-                    or not self._can_control_room(peer, self.voice.host_id(topic))):
+                    or not self._can_manage_room(peer, self.voice.host_id(topic))):
                 return "host_only"
             if announcement is not None:
                 return await self._apply_announcement(topic, room, announcement, previous)
@@ -625,7 +663,10 @@ class RoomRelay:
         room.media.apply(kind, selected)
         if room.closing:
             return
-        self._publish_media(topic, room)
+        name = peer.presence.get("n")
+        self._publish_media(topic, room, by={
+            "pid": pid, "name": name.strip()[:12] if isinstance(name, str) else "", "kind": kind,
+        })
 
         video = room.media.legacy_vod() if kind == "video" else None
         if video is not None:
@@ -942,6 +983,12 @@ class RoomRelay:
             return True
         if event == "moderate" and VOICE_CAPABILITY in peer.capabilities:
             reason = self.voice.moderate(topic, pid, payload)
+            self._control_moderated(topic, payload, reason)
+            if isinstance(ref, str) and len(ref) <= 32:
+                peer.send(_reply(topic, ref, reason))
+            return True
+        if event == "room_control" and MEDIA_CAPABILITY in peer.capabilities:
+            reason = self._set_shared_control(topic, peer, payload)
             if isinstance(ref, str) and len(ref) <= 32:
                 peer.send(_reply(topic, ref, reason))
             return True
@@ -1026,7 +1073,7 @@ class RoomRelay:
                     if reason is not None and isinstance(ref, str) and len(ref) <= 32:
                         peer.send(_reply(topic, ref, reason))
                     return True
-                if action == "vcd" and not self._can_control_room(peer, self.voice.host_id(topic)):
+                if action == "vcd" and not self._can_control_room(topic, peer, self.voice.host_id(topic)):
                     if isinstance(ref, str) and len(ref) <= 32:
                         peer.send(_reply(topic, ref, "host_only"))
                     return True

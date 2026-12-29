@@ -143,7 +143,7 @@
       voiceFailed: "语音连接失败，请重试", disconnected: "语音已断开，请重新开启",
       voiceBusy: "当前发言人数已满，稍后再试",
       kicked: "房主已将你移出房间", openMic: "允许开麦", closeMic: "强制关麦",
-      mute: "禁言", unmute: "解除禁言", kick: "踢出", confirm: "确认踢出",
+      mute: "禁言", unmute: "解除禁言", lockControl: "禁止控制播放", allowControl: "允许控制播放", kick: "踢出", confirm: "确认踢出",
       cancel: "取消", close: "关闭", empty: "当前只有你在房间",
       guest: "访客", host: "房主", hear: "收听", failed: "操作失败，请重试"
     },
@@ -156,7 +156,7 @@
       disconnected: "音声が切断されました。もう一度お試しください",
       voiceBusy: "発言中の人数が上限に達しました。少し待ってからお話しください",
       kicked: "ホストによってルームから退出させられました", openMic: "マイクを許可", closeMic: "マイクをオフ",
-      mute: "チャットを制限", unmute: "制限を解除", kick: "退出させる", confirm: "退出を確定",
+      mute: "チャットを制限", unmute: "制限を解除", lockControl: "再生操作を禁止", allowControl: "再生操作を許可", kick: "退出させる", confirm: "退出を確定",
       cancel: "キャンセル", close: "閉じる", empty: "ほかの参加者はいません",
       guest: "ゲスト", host: "ホスト", hear: "音声", failed: "操作できません。もう一度お試しください"
     }
@@ -339,6 +339,11 @@
           const locked = restriction(pid)?.mic_locked;
           addAction(muted ? "unmute" : "mute", "mute", () => moderate(pid, muted ? "unmute" : "mute"));
           addAction(locked ? "openMic" : "closeMic", "mic", () => moderate(pid, locked ? "mic_allow" : "mic_off"));
+          // Only where members may control playback at all.
+          if (window.RoomMedia?.state.shared) {
+            const barred = restriction(pid)?.control_locked;
+            addAction(barred ? "allowControl" : "lockControl", "control", () => moderate(pid, barred ? "control_allow" : "control_off"));
+          }
           const kick = addAction("kick", "kick", () => {
             view.confirmKick = pid;
             renderList();
@@ -429,6 +434,13 @@
     }
     if (view) render();
   }
+
+  let shared;
+  window.addEventListener("roommediachange", ({ detail }) => {
+    if (shared === detail.shared) return;
+    shared = detail.shared;
+    if (view?.mode === "manage") renderList();
+  });
 
   function setPlayers(players) {
     if (!session) return;

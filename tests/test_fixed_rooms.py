@@ -135,6 +135,10 @@ class FixedRoomTests(unittest.IsolatedAsyncioTestCase):
         await self.send(ws, "room_announcement", {"text": text, **fields}, "notice")
         self.assertEqual(await self.event(ws, "phx_reply"), expected)
 
+    async def share(self, ws, on, expected=OK):
+        await self.send(ws, "room_control", {"on": on}, "control")
+        self.assertEqual(await self.event(ws, "phx_reply"), expected)
+
     async def moderate(self, ws, action, pid, expected):
         await self.send(ws, "moderate", {"action": action, "pid": pid}, action)
         self.assertEqual(await self.event(ws, "phx_reply"), expected)
@@ -383,9 +387,16 @@ class FixedRoomTests(unittest.IsolatedAsyncioTestCase):
         for ws in peers:
             state = await self.event(ws, "room_media_state")
             self.assertEqual(state["host_id"], "host")
-            self.assertIs(state["can_control"], ws is not guest)
+            self.assertTrue(state["can_control"])
+            self.assertIs(state["can_manage"], ws is not guest)
+            self.assertTrue(state["shared_control"])
 
-        # The guest also claims admin and host flags in join() but has no session.
+        # Closed to members. The guest claims admin and host flags in join() but has no session.
+        await self.share(host, False)
+        for ws in (guest, admin):
+            state = await self.event(ws, "room_media_state")
+            self.assertIs(state["can_control"], ws is not guest)
+            self.assertFalse(state["shared_control"])
         await self.set_video(guest, HOST_ONLY)
         await self.set_media(guest, "song", SONG, HOST_ONLY)
         changes = [
@@ -412,6 +423,60 @@ class FixedRoomTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNone(state[kind])
                 else:
                     self.assertEqual(state[kind], {**media, "at": state[kind]["at"]})
+
+    async def test_members_share_playback_unless_the_host_says_otherwise(self):
+        self.topic = ORDINARY_TOPIC
+        host = await self.join("host", existing=False)
+        await self.event(host, "room_media_state")
+        guest = await self.join("guest")
+        other = await self.join("other")
+        for ws in (guest, other):
+            state = await self.event(ws, "room_media_state")
+            self.assertTrue(state["can_control"])
+            self.assertFalse(state["can_manage"])
+
+        await self.set_media(guest, "video", VOD, OK)
+        state = await self.event(other, "room_media_state")
+        self.assertEqual(state["by"], {"pid": "guest", "name": "guest", "kind": "video"})
+        self.assertEqual(state["host_id"], "host")
+        # Playback only: notices, the choice itself and other people stay with the host.
+        await self.announce(guest, "成员公告", HOST_ONLY)
+        await self.share(guest, False, HOST_ONLY)
+        await self.moderate(guest, "control_off", "other", HOST_ONLY)
+
+        await self.moderate(host, "control_off", "guest", OK)
+        state = await self.event(guest, "room_media_state")
+        self.assertFalse(state["can_control"])
+        self.assertNotIn("by", state)
+        self.assertTrue((await self.event(other, "room_media_state"))["can_control"])
+        await self.set_media(guest, "video", None, HOST_ONLY)
+        await self.set_media(guest, "song", SONG, HOST_ONLY)
+        await self.set_media(other, "song", SONG, OK)
+
+        # Coming back does not lift it, and opening the room to all does not either.
+        await guest.close()
+        guest = await self.join("guest")
+        self.assertFalse((await self.event(guest, "room_media_state"))["can_control"])
+        await self.share(host, False)
+        await self.set_media(other, "song", None, HOST_ONLY)
+        await self.share(host, True)
+        await self.set_media(other, "song", None, OK)
+        await self.set_media(guest, "video", None, HOST_ONLY)
+        await self.moderate(host, "control_allow", "guest", OK)
+        await self.set_media(guest, "video", None, OK)
+        await self.send(host, "room_control", {"on": 1}, "control")
+        self.assertEqual((await self.event(host, "phx_reply"))["response"]["reason"], "invalid_control")
+
+        # Whoever becomes host may control, even if it had been taken away before.
+        await self.moderate(host, "control_off", "other", OK)
+        await self.moderate(host, "control_off", "guest", OK)
+        await host.close()
+        for ws in (other, guest):
+            async with asyncio.timeout(3):
+                while (state := await self.event(ws, "room_media_state"))["host_id"] == "host":
+                    pass
+            self.assertEqual(state["host_id"], "other")
+            self.assertIs(state["can_control"], ws is other)
 
     async def test_second_admin_can_change_fixed_room_media_without_taking_host(self):
         cookie = await self.login()
@@ -484,6 +549,7 @@ class FixedRoomTests(unittest.IsolatedAsyncioTestCase):
         host = await self.join("host", existing=False)
         await self.event(host, "room_media_state")
         await self.set_video(host, OK)
+        await self.share(host, False)
         cookie = await self.login()
         admin = await self.join("admin", cookie)
         shared = await self.event(admin, "room_media_state")
