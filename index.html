@@ -503,6 +503,9 @@ html{background:#050a14}
     <p class="hint">自动识别 BPM 时生效。动作慢于音乐时向右调，快于音乐时向左调。默认 35 毫秒，约等于两帧的画面延迟。</p>
     <h3>动作</h3>
     <div class="row"><label for="power">跳跃高度</label><input id="power" type="range" min="70" max="135" value="100"><span id="powerV">100%</span></div>
+    <div class="row"><label for="raiseHold">持续举挥</label>
+      <select id="raiseHold"><option value="beat" selected>跟着拍子挥（默认）</option><option value="top">举在最高点</option></select></div>
+    <p class="hint">按住举挥，或「自动跟拍」开着时的举挥：跟着拍子反复举起放下，或者举起后一直停在最高点。点一下仍然只举一次。</p>
     <h3>UO 和孔雀</h3>
     <div class="row tall"><label for="uoTypeSel" id="uoTypeLbl">UO 形态</label>
       <select id="uoTypeSel">
@@ -758,7 +761,7 @@ html{background:#050a14}
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-48"></script>
+<script src="./assets/language-static.js?v=ui-49"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/venue.js?v=13"></script>
@@ -776,7 +779,7 @@ html{background:#050a14}
 <script src="./assets/gyro.js?v=1"></script>
 <script src="./assets/stage-dancers.js?v=9"></script>
 <script src="./assets/stage-show.js?v=13"></script>
-<script src="./assets/simulator.js?v=ui-105"></script>
+<script src="./assets/simulator.js?v=ui-106"></script>
 <script src="./assets/imas-colors.js?v=2026-12-28-2"></script>
 <script src="./assets/pen-menu.js?v=ui-4"></script>
 
@@ -785,7 +788,7 @@ html{background:#050a14}
 <script defer data-stage-export="buildMayoStage" src="./assets/mayoiuta-stage.js?v=stage-4"></script>
 <script defer data-stage-export="createMayoContacts" src="./assets/mayoiuta-contact.js?v=stage-3"></script>
 <script defer data-stage-export="createMayoMotion" src="./assets/mayoiuta-idle.js?v=3"></script>
-<script defer src="./assets/cheer-motion.js?v=17"></script>
+<script defer src="./assets/cheer-motion.js?v=19"></script>
 <script defer data-stage-export="createAudienceAvatars" src="./assets/audience-avatars.js?v=imas-46"></script>
 <script defer src="./assets/audience-people.js?v=20"></script>
 <script defer src="./assets/character-select.js?v=17"></script>

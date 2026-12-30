@@ -148,9 +148,23 @@ window.createMotionClips = (() => {
   const STRIKE_WAY = new URLSearchParams(location.search).get('strike') || '';
   const BASES = {quick:'2', strike:'a1', ...Object.fromEntries((new URLSearchParams(location.search).get('base') || '').split(',').filter(Boolean).map(pair => pair.split(':')))};
 
+  // The file is fetched with the page, and everything a call needs of it is made ready then:
+  // the numbers packed, and what each take is measured for worked out. A first press only plays.
   let library;
   const ready = fetch('./assets/local-cheers/motions.json')
-    .then(r => r.ok ? r.json() : null).then(data => library = data).catch(() => null);
+    .then(r => r.ok ? r.json() : null).then(data => {
+      if (!data) return null;
+      for (const clip of Object.values(data)) {
+        for (const joint in clip.turns) clip.turns[joint] = Float32Array.from(clip.turns[joint]);
+        clip.hips = Float32Array.from(clip.hips);
+        clip.feet = clip.feet.map(row => Float32Array.from(row));
+      }
+      library = data;
+      for (const [name,clip] of Object.entries(data)) {
+        if (name==='single' || name==='double') raisedSupport(clip); else standing(clip);
+      }
+      return data;
+    }).catch(() => null);
   function sample(clip, beat, mirror=false) {
     const t = ((beat % clip.beats + clip.beats) % clip.beats) * clip.rate;
     const i = Math.min(clip.count-2, Math.floor(t));
@@ -179,7 +193,14 @@ window.createMotionClips = (() => {
     const age = Math.max(0,t-prev.start-prev.prep);
     return {raise:false,phase:Math.min(1,age/duration)-.28,prep:prev.prep};
   }
-  function hands(e,t,runs,beat,bpm) {
+  // A raise that lasts, automatic or held down, goes up and down with the beat: two beats to a
+  // stroke, up on one and three. With `stays` it stays up instead, as it always did by hand.
+  // A raise by hand comes up at once and waits up there for the beat's stroke to come by, so
+  // it joins it without a step. It keeps to the beat until the arm is down again.
+  const joined = new WeakMap();
+  function hands(e,t,runs,beat,bpm,stays) {
+    let joins = joined.get(e);
+    if (!joins) joined.set(e,joins={});
     let states = waveStarts.get(e);
     if (!states) waveStarts.set(e,states={});
     const arms = ['L','R'].map((s,n) => {
@@ -187,14 +208,21 @@ window.createMotionClips = (() => {
       if (e['hi'+s] > .04 && e['hi'+s] >= wave) {
         delete states[s];
         // With the beat a raise takes two beats, as long as it was recorded, up on one and three.
-        if (runs?.has('arm-'+side)) return {raise:true, phase:beat/2-Math.floor(beat/2+.39), again:true};
+        const cycle = beat/2-Math.floor(beat/2+.39), me = joins[s] ||= {on:false,last:cycle};
+        if (runs?.has('arm-'+side) && !stays) { me.on = false; return {raise:true, phase:cycle, again:true}; }
         const state = e['hiSt'+s], pace = e['hiK'+s] || 1;
         const age = (t-e['hiT'+s])*pace;
+        const held = e['hiKey'+s] && t-e['hiKey'+s] >= .3;
+        if (stays) me.on = false;
+        else if (!me.on && held && state===1 && age >= .2 && me.last < 0 && cycle >= 0) me.on = true;
+        me.last = cycle;
+        if (me.on) return {raise:true, phase:cycle, again:true};
         const release = state===2 ? (1-e['hiU'+s])/7.2 : .139+(t-e['hiR'+s])*pace;
         const phase = state===1 ? -.39 + .39*Math.min(1,age/.2)
           : .61*Math.min(1,Math.max(0,release)/.245);
         return {raise:true,phase};
       }
+      delete joins[s];
       if (runs?.has('wave-'+side)) {
         delete states[s];
         return wave > .04 ? {raise:false,phase:beat} : null;
