@@ -2260,7 +2260,15 @@ function Ia(){
   G.updateProjectionMatrix();
   dispatchEvent(new Event("stageviewport"));
 }
-addEventListener("resize",queueViewportResize),Ia(),document.addEventListener("click",t=>{const e=t.target.closest&&t.target.closest("button");e&&e.blur()});const Ha="masai.me.v1",Li=.78;
+addEventListener("resize",queueViewportResize),Ia(),document.addEventListener("click",t=>{const e=t.target.closest&&t.target.closest("button");e&&e.blur()});
+// A list in the settings keeps the keyboard after a choice: every key meant for a call then goes
+// to the list, which ignores it or even changes the choice (arrows, letters). A choice made with
+// the pointer hands the keyboard back. One made with the keyboard keeps it, to go on choosing.
+{let picking=null;
+document.addEventListener("pointerdown",t=>{picking=t.target.closest?.("select")||null},!0);
+document.addEventListener("keydown",()=>{picking=null},!0);
+document.addEventListener("change",t=>{t.target===picking&&(picking.blur(),picking=null)})}
+const Ha="masai.me.v1",Li=.78;
 const realPlayersOnly = r("realPlayersOnly");
 const realPlayersOnlyKey = "masai.realPlayersOnly.v1";
 let soloRealPlayersOnly = false;

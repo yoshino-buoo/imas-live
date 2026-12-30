@@ -218,6 +218,15 @@ window.createMotionClips = (() => {
         me.last = cycle;
         if (me.on) return {raise:true, phase:cycle, again:true};
         const release = state===2 ? (1-e['hiU'+s])/7.2 : .139+(t-e['hiR'+s])*pace;
+        if (stays) {
+          // Set to stay up, the arm comes up exactly as a stroke with the beat does, over the
+          // same share of two beats, and stops at the top. Let go before it is up, it still
+          // gets there first and goes down from the top.
+          const rise = .78*60/(bpm || 120), up = Math.min(1,Math.max(0,t-e['hiT'+s])/rise);
+          if (state===1 || up<1) return {raise:true,phase:-.39+.39*up};
+          const down = t-Math.max(t-Math.max(0,release),e['hiT'+s]+rise);
+          return {raise:true,phase:.61*Math.min(1,down/.245)};
+        }
         const phase = state===1 ? -.39 + .39*Math.min(1,age/.2)
           : .61*Math.min(1,Math.max(0,release)/.245);
         return {raise:true,phase};
