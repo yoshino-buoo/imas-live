@@ -601,8 +601,9 @@ window.createAudienceAvatars = function (T, cast, options) {
   }
 
   // Read the T pose once, before the first performance sample. Never modify the cast.
-  function batch(id) {
-    const c = cast[id], rest = {};
+  // A step for each part of the figure, so that it need not all be done at once.
+  function* build(id, c, hidden, meshes) {
+    const rest = {};
     c.mesh.updateMatrixWorld(true);
     for (const name of joints) if (c.byName[name]) rest[name] = V().setFromMatrixPosition(c.byName[name].matrixWorld);
     const neck = c.neck || V(0,1.259,-.012);
@@ -610,7 +611,7 @@ window.createAudienceAvatars = function (T, cast, options) {
     const info = new T.InstancedBufferAttribute(new Float32Array(rows*4),4);
     info.setUsage(T.DynamicDrawUsage);
     const skull = [];
-    const meshes = c.skins.flatMap(skin => {
+    for (const skin of c.skins) {
       const src = skin.geometry, attr = src.attributes;
       const g = new T.InstancedBufferGeometry();
       for (const key of ['position','normal','uv']) g.setAttribute(key, attr[key]);
@@ -641,7 +642,7 @@ window.createAudienceAvatars = function (T, cast, options) {
       }
       // Solid parts are drawn once more, inside out and slightly larger, as an outline.
       const solid = personal && !skin.material.alphaTest && !skin.material.transparent;
-      return (solid ? [false,true] : [false]).map(outline => {
+      for (const outline of solid ? [false,true] : [false]) {
         const mesh = new T.Mesh(g, materialFor(skin.material,skin.name,!!face,outline,!!attr.edge));
         mesh.name = id+' · '+skin.name+(outline ? ' · outline' : '');
         mesh.frustumCulled = false;
@@ -650,24 +651,50 @@ window.createAudienceAvatars = function (T, cast, options) {
         if (outline && skin.material.userData.look) mesh.onBeforeRender = fitLine;
         // Before every glow, which may well hang in front of a face.
         if (skin.material.transparent) mesh.renderOrder = skin.material.blending===T.AdditiveBlending ? -2 : -3;
+        mesh.visible = !hidden;
         root.add(mesh);
-        return mesh;
-      });
-    });
+        meshes.push(mesh);
+      }
+      yield;
+    }
     // Pivot of the neck in bind space. The original five share one height.
     return {rest, shoes, head:Clips.headSize(skull), info, meshes, count:0, neck, scale:c.scale || 1, grip:c.grip, cloth:c.cloth && strands(c.cloth,rest), cheer:c.cheer || [.12,.43]};
+  }
+  function batch(id) {
+    const steps = build(id,cast[id],false,[]);
+    for (;;) { const {done,value} = steps.next(); if (done) return value; }
   }
   const batches = Object.fromEntries(ids.filter(id => cast[id]).map(id => [id,batch(id)]));
   function add(id, actor) {
     cast[id]=actor;
     batches[id]=batch(id);
   }
-  function remove(id) {
-    for (const mesh of batches[id]?.meshes || []) {
+  const discard = meshes => {
+    for (const mesh of meshes) {
       root.remove(mesh);
       mesh.geometry.dispose();
       mesh.material.dispose();
     }
+  };
+  // The same in small steps, for a character who comes while the page is in use. Each part is put before the
+  // graphics card by itself, with nobody wearing it yet: that is when its shader is built and its points are
+  // sent. A step that needs a picture drawn before the next one gives back true. Ended early, it leaves nothing.
+  function* bring(id, actor) {
+    const meshes = [];
+    let made;
+    try {
+      const ready = yield* build(id,actor,true,meshes);
+      for (const mesh of meshes) {
+        mesh.visible = true;
+        yield true;
+        mesh.visible = false;
+      }
+      cast[id]=actor;
+      batches[id]=made=ready;
+    } finally { if (!made) discard(meshes); }
+  }
+  function remove(id) {
+    discard(batches[id]?.meshes || []);
     delete batches[id];
     delete cast[id];
   }
@@ -1569,5 +1596,5 @@ window.createAudienceAvatars = function (T, cast, options) {
     palette.needsUpdate = true;
     renderer?.initTexture(palette); // Sent before anything is drawn: in the middle of a picture it holds the graphics card up.
   }
-  return {player,draw,setEnabled,add,remove,select};
+  return {player,draw,setEnabled,add,bring,remove,select};
 };

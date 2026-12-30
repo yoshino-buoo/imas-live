@@ -103,8 +103,9 @@ html{background:#050a14}
   try { lang ||= localStorage.getItem('masai.lang.v1'); } catch {}
   const L = (zh, ja) => lang === 'ja' ? ja : zh, wait = new Set(['stage', 'look']);
   const say = () => { text.textContent = wait.has('stage') ? L('正在搭建舞台', 'ステージを準備中') : L('角色正在入场', 'キャラクターが入場中'); };
-  say();
   skip.textContent = L('直接进入', '先に入る');
+  const spare = curtain.cloneNode(true);
+  say();
   function lift() {
     for (const timer of timers) clearTimeout(timer);
     removeEventListener('error', broken, true);
@@ -125,6 +126,40 @@ html{background:#050a14}
     say();
     // The stage can be used already. Whoever does not want to wait for the character may go in.
     if (part === 'stage') timers.push(setTimeout(lift, 6000), setTimeout(() => { skip.hidden = false; }, 1800));
+  };
+  // The same curtain for whoever enters a room, where everybody's characters and the video arrive at once.
+  // `busy` says in words what is still missing: nothing once all is there, null if there is no room to enter.
+  let raise = null;
+  window.__roomCurtain = busy => {
+    raise?.();
+    const sheet = spare.cloneNode(true), note = sheet.querySelector('.ldText'), go = sheet.querySelector('#ldSkip');
+    let over = false, last = 0, calm = 0, since = 0;
+    const end = raise = () => {
+      if (over) return;
+      over = true;
+      for (const timer of ends) clearTimeout(timer);
+      sheet.classList.add('off');
+      setTimeout(() => sheet.remove(), 500);
+    };
+    const ends = [setTimeout(end, 8000), setTimeout(() => { go.hidden = false; }, 1800)];
+    go.addEventListener('click', end);
+    const look = now => {
+      if (over) return;
+      const what = busy();
+      if (what === null) { end(); return; }
+      if (what) { note.textContent = what; calm = since = 0; }
+      else {
+        // What came last still has to be drawn for the first time. So it opens when the pictures follow each other again.
+        since ||= now;
+        calm = now - last < 60 ? calm + 1 : 0;
+        if (calm > 5 || now - since > 1000) { end(); return; }
+      }
+      last = now;
+      requestAnimationFrame(look);
+    };
+    note.textContent = busy() || '';
+    document.body.append(sheet);
+    requestAnimationFrame(look);
   };
 })();
 </script>
@@ -546,7 +581,7 @@ html{background:#050a14}
   <div class="tabp" data-tab="help" role="tabpanel">
     <p class="about">LiveM@s 是一款在浏览器中还原偶像 Live 最前排高跳打 Call（マサイ / Masai）与地下艺应援的 3D 模拟器。用 B 站或 YouTube 视频做背景，按企划和偶像选择应援色。支持手机触控、键盘与游戏手柄。</p>
     <!-- The version is the day of the release. Raise it with every one; a second on the same day is 2026.12.30.2 -->
-    <p class="hint">偶像大师改版，非官方同人作品。项目地址 <a href="https://github.com/yoshino-buoo/imas-live" target="_blank" rel="noopener noreferrer">yoshino-buoo/imas-live</a>，基于 <a href="https://github.com/Ames575/MygoLivePractice" target="_blank" rel="noopener noreferrer">Ames575/MygoLivePractice</a>，应援色来自 <a href="https://github.com/imas/imasparql" target="_blank" rel="noopener noreferrer">im@sparql</a>。当前版本 <span id="siteVersion">2026.12.31</span>。</p>
+    <p class="hint">偶像大师改版，非官方同人作品。项目地址 <a href="https://github.com/yoshino-buoo/imas-live" target="_blank" rel="noopener noreferrer">yoshino-buoo/imas-live</a>，基于 <a href="https://github.com/Ames575/MygoLivePractice" target="_blank" rel="noopener noreferrer">Ames575/MygoLivePractice</a>，应援色来自 <a href="https://github.com/imas/imasparql" target="_blank" rel="noopener noreferrer">im@sparql</a>。当前版本 <span id="siteVersion">2026.12.31.2</span>。</p>
     <div class="btns"><button id="replayTut" class="ghostBtn" type="button">重看新手引导</button></div>
     <details class="help"><summary>隐私说明</summary><ul>
       <li><b>联机</b> 房间里的人能看到你的昵称、动作和聊天。文字聊天会保存在本站服务器上，语音只转发，不录音</li>
@@ -780,7 +815,7 @@ html{background:#050a14}
 <script src="./assets/gyro.js?v=1"></script>
 <script src="./assets/stage-dancers.js?v=10"></script>
 <script src="./assets/stage-show.js?v=14"></script>
-<script src="./assets/simulator.js?v=ui-111"></script>
+<script src="./assets/simulator.js?v=ui-112"></script>
 <script src="./assets/imas-colors.js?v=2026-12-28-2"></script>
 <script src="./assets/pen-menu.js?v=ui-4"></script>
 
@@ -790,15 +825,15 @@ html{background:#050a14}
 <script defer data-stage-export="createMayoContacts" src="./assets/mayoiuta-contact.js?v=stage-3"></script>
 <script defer data-stage-export="createMayoMotion" src="./assets/mayoiuta-idle.js?v=3"></script>
 <script defer src="./assets/cheer-motion.js?v=21"></script>
-<script defer data-stage-export="createAudienceAvatars" src="./assets/audience-avatars.js?v=imas-46"></script>
+<script defer data-stage-export="createAudienceAvatars" src="./assets/audience-avatars.js?v=imas-47"></script>
 <script defer src="./assets/audience-people.js?v=20"></script>
 <script defer src="./assets/character-select.js?v=17"></script>
-<script defer src="./assets/fan-models.js?v=ui-24"></script>
+<script defer src="./assets/fan-models.js?v=ui-25"></script>
 <script defer data-stage-export="createMayoViews" src="./assets/mayoiuta-views.js?v=i18n-1"></script>
 <script defer data-stage-export="requestConcertStage" src="./assets/mayoiuta.js?v=ui-4" onerror="window.__stageLoadFailed?.()"></script>
 <script src="./assets/music-player.js?v=ui-12"></script>
 <script src="./assets/video-routes.js?v=1"></script>
-<script src="./assets/background-video.js?v=ui-24"></script>
+<script src="./assets/background-video.js?v=ui-25"></script>
 <script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=6"></script>
 <script src="./assets/live-sound.js?v=2"></script>
 <script src="./assets/auto-tempo.js?v=9"></script>

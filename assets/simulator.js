@@ -2993,6 +2993,13 @@ function wn(code,joinExisting=false){
   if(!T){u.seatOrd=null;u.t0=_();u.peak=1}
   tt(__T("ルーム接続中…"));
   roomConnection.start(_directEp);
+  if(joinExisting)window.__roomCurtain?.(()=>{
+    const L=(zh,ja)=>__I18N.lang==="ja"?ja:zh;
+    if(!u.topic)return null;
+    if(!T||!u.ready)return L("正在进入房间","ルームに入っています");
+    if(window.imasFans?.busy([...u.peers.values()].filter(p=>!p.ej).map(p=>p.rig.avatar)))return L("正在加载房间成员","メンバーを読み込み中");
+    return window.RoomNativeVideo?.arriving()?L("正在加载视频","動画を読み込み中"):"";
+  });
 }
 
 function Ke(msg){

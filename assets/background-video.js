@@ -715,7 +715,19 @@
     nativePendingTimer=setTimeout(cancelNativePending,12000);
   }
 
-  window.RoomNativeVideo={prepare:prepareNativeRoom,prime:primeNativeRoom,cancel:cancelNativePending,look:lookAtPlayback,test:testNativeRoutes,align:alignNativeVideo,reload:()=>reloadVideo()};
+  // Whether the video that plays in the room is still on its way. A player of the site cannot be asked.
+  function roomVideoArriving() {
+    const {joined,ready,video:media}=room.state;
+    if(!joined)return false;
+    if(!ready)return true;
+    const key=media?.type==="vod"&&!media.paused&&nativeKey(media);
+    if(!key)return false;
+    if(!nativeStage)return !currentFrame;
+    const {video}=nativeStage;
+    return nativeStage.key!==key||!video.ended&&!video.error&&(video.seeking||video.readyState<3);
+  }
+
+  window.RoomNativeVideo={arriving:roomVideoArriving,prepare:prepareNativeRoom,prime:primeNativeRoom,cancel:cancelNativePending,look:lookAtPlayback,test:testNativeRoutes,align:alignNativeVideo,reload:()=>reloadVideo()};
   const invitedCode=new URLSearchParams(location.search).get("room")?.toLowerCase();
   const invitedPreparation=prepareNativeRoom(invitedCode);
   if(invitedPreparation){

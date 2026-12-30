@@ -50,18 +50,19 @@
     promise.catch(() => { if (metaCache.get(id) === promise) metaCache.delete(id); });
   }
 
-  async function load(id, signal) {
+  // `priority`: whom one is with can wait for one's own character, and for the video.
+  async function load(id, signal, priority) {
     const base = ROOT + id + '/';
-    const metaPromise = metaCache.get(id) || fetchRetry(base + 'model.json', {cache: 'no-cache', signal, priority: 'high'}).then(r => r.json());
+    const metaPromise = metaCache.get(id) || fetchRetry(base + 'model.json', {cache: 'no-cache', signal, priority}).then(r => r.json());
     const model = await metaPromise;
     if (signal?.aborted) throw abortError();
     const created = [];
-    const bufPromise = fetchRetry(base + 'geometry.bin' + (model.version || model.bytes ? '?v=' + (model.version || model.bytes) : ''), {signal, priority: 'high'}).then(r => r.arrayBuffer());
+    const bufPromise = fetchRetry(base + 'geometry.bin' + (model.version || model.bytes ? '?v=' + (model.version || model.bytes) : ''), {signal, priority}).then(r => r.arrayBuffer());
     bufPromise.catch(() => {});
     const textures = new Map();
     const texture = file => {
       if (!textures.has(file)) textures.set(file, (async () => {
-        const blob = await fetchRetry(base + file, {signal, priority: 'high'}).then(r => r.blob());
+        const blob = await fetchRetry(base + file, {signal, priority}).then(r => r.blob());
         if (signal?.aborted) throw abortError();
         const objectUrl = URL.createObjectURL(blob);
         const img = await new Promise((resolve, reject) => {
@@ -143,7 +144,7 @@
       // The gameplay skeleton has one height. Scale each idol to it as a whole,
       // so tall and short figures keep their own proportions.
       return {mesh:new T.Object3D(), byName, skins, faces, neck:new T.Vector3().fromArray(model.neck),
-        scale:1.256 / model.neck[1], grip:model.grip, cloth:model.cloth, cheer:model.cheer, release() { for (const map of maps) map.dispose(); }};
+        scale:1.256 / model.neck[1], grip:model.grip, cloth:model.cloth, cheer:model.cheer, maps, release() { for (const map of maps) map.dispose(); }};
     } catch (error) {
       for (const map of created) map.dispose();
       throw error;
@@ -154,6 +155,32 @@
   const shown = () => requestAnimationFrame(() => requestAnimationFrame(() => window.__curtain?.('look')));
   const loaded = new Map(), inFlight = new Map(), pending = new Set(), failed = new Set(), used = new Map();
   const wanted = () => window.__playerRig.avatar;
+  // Sending a character's pictures to the graphics card and building its shaders takes a tenth of a second and
+  // more, and in a room several arrive one after the other, just as the video begins. So it is done a little on
+  // every picture. Behind the curtain nobody sees it, and all at once is sooner.
+  const arriving = [];
+  function* unpack(id, actor) {
+    for (const map of actor.maps) { yield; painter.initTexture(map); }
+    yield;
+    yield* fans.bring(id, actor);
+  }
+  function settle(id, actor, signal) {
+    if (document.querySelector('#loader:not(.off)')) { fans.add(id, actor); return true; }
+    return new Promise((done, fail) => arriving.push({steps:unpack(id, actor), signal, done, fail}));
+  }
+  let painter;
+  function unpackSome(renderer) {
+    painter = renderer;
+    const until = performance.now() + 4;
+    while (arriving.length) {
+      const {steps, signal, done, fail} = arriving[0];
+      try {
+        const step = signal.aborted ? steps.return() : steps.next();
+        if (step.done) { arriving.shift(); done(!signal.aborted); }
+        if (step.value || performance.now() > until) return;
+      } catch (error) { arriving.shift(); fail(error); }
+    }
+  }
   function request(id, own = false) {
     if (!models.has(id) || loaded.has(id) || failed.has(id)) return;
     if (inFlight.has(id)) {
@@ -164,11 +191,13 @@
     inFlight.set(id, {controller, peer: !own});
     pending.add(id);
     mark();
-    load(id, controller.signal).then(actor => {
-      if (controller.signal.aborted) { actor.release(); return; }
+    load(id, controller.signal, own || id === wanted() ? 'high' : 'low').then(async actor => {
+      let there = false;
+      try { there = !controller.signal.aborted && await settle(id, actor, controller.signal); }
+      finally { if (!there) actor.release(); }
+      if (!there) return;
       loaded.set(id, actor);
       used.set(id, performance.now());
-      fans.add(id, actor);
       evict();
     }).catch(error => {
       if (controller.signal.aborted || error?.name === 'AbortError') return;
@@ -213,8 +242,8 @@
     peopleSwitch.addEventListener('change', () => { try { localStorage.setItem(PEOPLE_KEY, peopleSwitch.checked ? '1' : '0'); } catch {} });
     offer(true);
   }
-  let crowdLoad;
-  const loadCrowd = () => crowdLoad ??= Promise.resolve(crowd?.load()).catch(error => { offer(false); console.warn('Crowd people unavailable: ' + error.message); });
+  let crowdLoad, crowdOver = false;
+  const loadCrowd = () => crowdLoad ??= Promise.resolve(crowd?.load()).catch(error => { offer(false); console.warn('Crowd people unavailable: ' + error.message); }).finally(() => { crowdOver = true; });
   const cues = {house:.5, front:.7, rim:.45, side:.3, phase:0};
   window.imasFans = {
     player(rig, facing, pid) {
@@ -223,6 +252,7 @@
     },
     draw(scene, camera, audience, clock, renderer) {
       cues.phase = clock;
+      unpackSome(renderer);
       const real = peopleSwitch?.checked !== false && loaded.has(wanted());
       if (real) loadCrowd();
       crowd?.show(real && crowd.ready);
@@ -230,6 +260,8 @@
       fans.draw(scene, camera, audience, clock, cues, renderer);
     },
     crowd,
+    // Whether any of these characters, or the people around them, are still to come.
+    busy: ids => ids.some(id => models.has(id) && !loaded.has(id) && !failed.has(id)) || !!crowdLoad && !crowdOver,
     rest() { crowd?.show(false); } // A concert with its own audience.
   };
 
