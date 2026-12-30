@@ -209,3 +209,17 @@
     padding-inline: 6px;
   }
 }
+
+/* On a phone the choices of the host stand in even rows of three. */
+@media (max-width: 480px) {
+  .moderation .roomVoiceActions:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+  .moderation .roomVoiceActions:has(> :nth-child(4)) > .roomVoiceButton {
+    padding-inline: 4px;
+    justify-content: center;
+    text-align: center;
+  }
+}

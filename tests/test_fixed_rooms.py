@@ -478,6 +478,18 @@ class FixedRoomTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(state["host_id"], "other")
             self.assertIs(state["can_control"], ws is other)
 
+        # The same when the host hands the room on: everything a host may do goes along.
+        await self.share(other, False)
+        await self.moderate(other, "host", "guest", OK)
+        async with asyncio.timeout(3):
+            while (state := await self.event(guest, "room_media_state"))["host_id"] == "other":
+                pass
+        self.assertEqual(state["host_id"], "guest")
+        self.assertTrue(state["can_control"])
+        self.assertTrue(state["can_manage"])
+        await self.set_media(other, "video", None, HOST_ONLY)
+        await self.set_media(guest, "video", None, OK)
+
     async def test_second_admin_can_change_fixed_room_media_without_taking_host(self):
         cookie = await self.login()
         await self.create_room(cookie)
@@ -489,6 +501,8 @@ class FixedRoomTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(state["host_id"], "first")
             self.assertIs(state["can_control"], ws is not guest)
 
+        # Administrators lead a fixed room. It cannot be handed to anybody.
+        await self.moderate(host, "host", "guest", INVALID_MODERATION)
         await self.set_media(admin, "song", SONG, OK)
         shared = await self.event(host, "room_media_state")
         self.assertEqual(shared["host_id"], "first")

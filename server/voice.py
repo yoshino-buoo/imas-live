@@ -279,7 +279,7 @@ class VoiceRelay:
         pid = payload.get("pid")
         action = payload.get("action")
         if not isinstance(pid, str) or action not in (
-            "kick", "mute", "unmute", "mic_off", "mic_allow", "control_off", "control_allow",
+            "kick", "mute", "unmute", "mic_off", "mic_allow", "control_off", "control_allow", "host",
         ):
             return "invalid_moderation"
         member = room.players.get(pid)
@@ -293,6 +293,16 @@ class VoiceRelay:
             or (restriction and action == "control_allow" and restriction.admin_control_locked)
         ):
             return "invalid_moderation"
+
+        if action == "host":
+            # Fixed rooms are led by administrators.
+            if room.fixed:
+                return "invalid_moderation"
+            # The host is whoever stands first, so the one before is next when this one leaves.
+            room.players = {pid: member, **room.players}
+            self._release_host_restrictions(room, pid)
+            self._publish(room)
+            return None
 
         if restriction is None:
             if action in ("unmute", "mic_allow", "control_allow"):

@@ -349,6 +349,24 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
         await self.event(bob, "room_moderation", match=lambda state: state["host_id"] == "bob")
         await self.moderate(bob, "charlie", "mute")
 
+    async def test_host_can_hand_the_room_to_somebody_else(self):
+        alice, _ = await self.join("alice")
+        bob, _ = await self.join("bob")
+        charlie, _ = await self.join("charlie")
+        await self.moderate(bob, "bob", "host", "host_only")
+        await self.moderate(bob, "charlie", "host", "host_only")
+        await self.moderate(alice, "nobody", "host", "invalid_moderation")
+        await self.moderate(alice, "charlie", "mute")
+        await self.moderate(alice, "charlie", "host")
+        for socket in (bob, charlie):
+            state = await self.event(socket, "room_moderation", match=lambda state: state["host_id"] == "charlie")
+            self.assertEqual(state["members"], {})  # A host is not held back by what the last one decided.
+        await self.moderate(alice, "bob", "mute", "host_only")
+        await self.moderate(charlie, "alice", "mute")
+        # Whoever gave the room away is next.
+        await charlie.close()
+        await self.event(bob, "room_moderation", match=lambda state: state["host_id"] == "alice")
+
     async def test_active_speakers_are_bounded_and_a_disabled_mic_releases_capacity(self):
         _, listener_ticket = await self.join("listener")
         listener = await self.voice(listener_ticket)

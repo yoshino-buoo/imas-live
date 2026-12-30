@@ -401,7 +401,7 @@ class RoomRelay:
         return reason
 
     def _control_moderated(self, topic: str, payload: dict, reason: str | None) -> None:
-        if reason is None and payload.get("action") in ("control_off", "control_allow"):
+        if reason is None and payload.get("action") in ("control_off", "control_allow", "host"):
             self._publish_media(topic, self._rooms[topic])
 
     def _set_shared_control(self, topic: str, peer: _Peer, payload: dict) -> str | None:

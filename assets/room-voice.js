@@ -144,6 +144,7 @@
       voiceBusy: "当前发言人数已满，稍后再试",
       kicked: "房主已将你移出房间", openMic: "允许开麦", closeMic: "强制关麦",
       mute: "禁言", unmute: "解除禁言", lockControl: "禁止控制播放", allowControl: "允许控制播放", kick: "踢出", confirm: "确认踢出",
+      makeHost: "设为房主", confirmHost: "确认设为房主", hostYou: "你现在是房主", hostOther: "%s 现在是房主",
       cancel: "取消", close: "关闭", empty: "当前只有你在房间",
       guest: "访客", host: "房主", hear: "收听", failed: "操作失败，请重试"
     },
@@ -157,6 +158,7 @@
       voiceBusy: "発言中の人数が上限に達しました。少し待ってからお話しください",
       kicked: "ホストによってルームから退出させられました", openMic: "マイクを許可", closeMic: "マイクをオフ",
       mute: "チャットを制限", unmute: "制限を解除", lockControl: "再生操作を禁止", allowControl: "再生操作を許可", kick: "退出させる", confirm: "退出を確定",
+      makeHost: "ホストにする", confirmHost: "ホスト変更を確定", hostYou: "あなたがホストになりました", hostOther: "%s がホストになりました",
       cancel: "キャンセル", close: "閉じる", empty: "ほかの参加者はいません",
       guest: "ゲスト", host: "ホスト", hear: "音声", failed: "操作できません。もう一度お試しください"
     }
@@ -237,7 +239,7 @@
       node.addEventListener("keyup", event => event.stopPropagation());
     }
     dialog.addEventListener("close", () => {
-      view.confirmKick = null;
+      view.confirming = null;
       if (view.opener && !view.opener.hidden) view.opener.focus();
       view.opener = null;
     });
@@ -286,7 +288,7 @@
     if (!session || (mode === "manage" && !canManageRoom())) return;
     view.mode = mode;
     view.opener = opener;
-    view.confirmKick = null;
+    view.confirming = null;
     session.moderationFailed = false;
     render();
     renderList(true);
@@ -327,11 +329,12 @@
         return actionButton;
       };
       if (view.mode === "manage") {
-        if (view.confirmKick === pid) {
-          const confirm = addAction("confirm", "confirm", () => moderate(pid, "kick"));
-          confirm.classList.add("danger");
+        const asked = view.confirming?.pid === pid && view.confirming.action;
+        if (asked) {
+          const confirm = addAction(asked === "host" ? "confirmHost" : "confirm", "confirm", () => moderate(pid, asked));
+          confirm.classList.toggle("danger", asked === "kick");
           addAction("cancel", "cancel", () => {
-            view.confirmKick = null;
+            view.confirming = null;
             renderList();
           });
         } else {
@@ -344,10 +347,13 @@
             const barred = restriction(pid)?.control_locked;
             addAction(barred ? "allowControl" : "lockControl", "control", () => moderate(pid, barred ? "control_allow" : "control_off"));
           }
-          const kick = addAction("kick", "kick", () => {
-            view.confirmKick = pid;
+          const ask = action => {
+            view.confirming = { pid, action };
             renderList();
-          });
+          };
+          // Fixed rooms are led by administrators and have no such choice, like the one above.
+          if (typeof window.RoomMedia?.state.shared === "boolean" && pid !== session.hostId) addAction("makeHost", "host", () => ask("host"));
+          const kick = addAction("kick", "kick", () => ask("kick"));
           kick.classList.add("danger");
         }
       } else {
@@ -385,7 +391,7 @@
     const ref = session.send("moderate", { pid, action });
     session.moderationFailed = ref == null;
     if (ref != null) session.moderationRefs.add(String(ref));
-    view.confirmKick = null;
+    view.confirming = null;
     render();
     renderList();
   }
@@ -464,7 +470,12 @@
       return true;
     }
     if (message.event === "room_moderation") {
+      const before = session.hostId;
       session.hostId = message.payload?.host_id;
+      if (before && session.hostId && before !== session.hostId && typeof window.RoomMedia?.state.shared === "boolean") {
+        const name = session.players.find(player => player[0] === session.hostId)?.[1] || label("guest");
+        window.__toast?.(session.hostId === session.pid ? label("hostYou") : label("hostOther").replace("%s", () => name));
+      }
       session.admin = message.payload?.admin === true;
       session.restrictions = message.payload?.members;
       if (micLocked() && (session.mic || session.micPending)) {
