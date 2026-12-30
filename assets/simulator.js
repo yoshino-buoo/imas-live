@@ -852,7 +852,7 @@ function updateHeldUoLight(now){
   }
 }
 const _UO_CFG_K="masai.uo.v1",_UO_MAX_CAP=120;
-let _uoFloorMax=30;
+let _uoFloorMax=30,_uoAlwaysNew=false;
 const _fUos=[],_fObj=new THREE.Object3D,_fCol=new THREE.Color;
 let _fDirty=!1,_fColT=0;
 const _fUoCore=new THREE.InstancedMesh(_uoG.fTube,xt(0xffffff,{fog:!1}),_UO_MAX_CAP);
@@ -1590,7 +1590,8 @@ function autoStep(t,e){
       if(report)window.__emitActTh?.("kt",95,"kt",{v:+n.kataV.toFixed(1)});
     }else if(id==="uo-spin"){
       // A spent stick is replaced, as it is when tapping by hand.
-      if(n.uoSt!==2||_uoSpent(n)||n.uoV<2){if(n.uoSt!==1||!n.uoWantSpin)uoFn();continue}
+      const begins=!run.begun;run.begun=true;
+      if(n.uoSt!==2||_uoSpent(n)||n.uoV<2){if(n.uoSt!==1||!n.uoWantSpin)uoFn(begins);continue}
       n.uoV=UO_SPIN;n.uoT=t;
       // Often enough that it does not slow down in between for friends.
       if(!(t-run.sent<.16)){run.sent=t;window.__emitActTh?.("uo",95,"uo",{v:UO_SPIN,h:.3})}
@@ -1696,13 +1697,16 @@ function sn(){if(autoTap("clap"))return;if(Wt()||n.init==="flip")return;window.m
   n.uoSt=1;n.uoCrkT=0;n.uoIgn=!1;n.uoAge=-1;n.uoBri=0;n.uoV=0;n.uo=!1;n.uoWantSpin=!!wantSpin;
   window.__emitAct&&window.__emitAct("uc",{tp:n.uoType,dr:hadOld?1:0,da:+oldAge.toFixed(2),sp:wantSpin?1:0});
 }
-function uoFn(){
+// `begins`: the automatic action has just been switched on, which counts as a press.
+function uoFn(begins){
   if(autoTap("uo-spin"))return;
   if(Wt()||n.init==="flip")return;
   M("uo_guruguru");
   if(n.uoSt===1){n.uoWantSpin=!0;return}
   if(n.uoSt===0){_startUoCrack(!0,!1);return}
   if(_uoSpent(n)){_startUoCrack(!0,!0);return}
+  // For whoever wants a new pair each time: when a spin starts, not while presses speed it up.
+  if(_uoAlwaysNew&&n.uoType!=="elec"&&n.uoV<2&&(!autoDriving||begins===true)){_startUoCrack(!0,!0);return}
   const now=_(),dt=now-n.uoT;n.uoT=now;
   const tgt=dt<.85?Math.min(58,7+4.6/Math.max(.072,dt)):15;
   if(n.uoV<2){n.uoV=15;n.uoRev=0;n.uoSeg=0;n.uoDriftA=0;n.uoDriftC=0;n.uoDriftY=0;n.uoDriftZ=0;n.uoDriftR=1;n.uoDriftOx=0;n.uoDriftOy=0;n.uoDriftOz=0;_uoPickWalk()}
@@ -2181,20 +2185,22 @@ function mn(){
   r("roomPanel").classList.remove("open");
 }
 r("hudBtn").addEventListener("click",mn),r("setBtn").addEventListener("click",()=>{const t=r("panel").classList.toggle("open");r("setBtn").setAttribute("aria-expanded",t),r("roomPanel").classList.remove("open")}),(function(){
-  const sel=r("uoTypeSel"),rng=r("uoMaxFloor"),clr=r("uoClearFloor"),pkR=r("pkBri"),pkV=r("pkBriV");
+  const sel=r("uoTypeSel"),always=r("uoAlwaysNew"),rng=r("uoMaxFloor"),clr=r("uoClearFloor"),pkR=r("pkBri"),pkV=r("pkBriV");
   try{
     const sv=JSON.parse(localStorage.getItem(_UO_CFG_K)||"null");
     if(sv&&typeof sv==="object"){
       if(sv.type==="elec"||sv.type==="ex"||sv.type==="std")n.uoType=sv.type;
+      _uoAlwaysNew=sv.fresh===true;
       if(Number.isFinite(+sv.maxFloor))_uoFloorMax=Math.max(0,Math.min(_UO_MAX_CAP,+sv.maxFloor|0));
       if(sv.pkV===2&&Number.isFinite(+sv.pkBri))n.pkBri=Math.max(200,Math.min(1600,+sv.pkBri|0));
     }
   }catch{}
   if(sel)sel.value=n.uoType;
+  if(always)always.checked=_uoAlwaysNew;
   if(rng)rng.value=String(_uoFloorMax);
   if(pkR)pkR.value=String(n.pkBri);
   if(pkV)pkV.textContent=String(n.pkBri);
-  const saveUo=()=>{try{localStorage.setItem(_UO_CFG_K,JSON.stringify({type:n.uoType,maxFloor:_uoFloorMax,pkBri:n.pkBri,pkV:2}))}catch{}};
+  const saveUo=()=>{try{localStorage.setItem(_UO_CFG_K,JSON.stringify({type:n.uoType,fresh:_uoAlwaysNew,maxFloor:_uoFloorMax,pkBri:n.pkBri,pkV:2}))}catch{}};
   sel&&sel.addEventListener("change",()=>{
     const v=sel.value;
     if(v!=="elec"&&v!=="ex"&&v!=="std")return;
@@ -2203,6 +2209,7 @@ r("hudBtn").addEventListener("click",mn),r("setBtn").addEventListener("click",()
     window.__emitAct&&window.__emitAct("ux",{tp:v});
     window.__syncPres&&window.__syncPres();
   });
+  always&&always.addEventListener("change",()=>{_uoAlwaysNew=always.checked;saveUo()});
   pkR&&pkR.addEventListener("input",()=>{
     n.pkBri=Math.max(200,Math.min(1600,+pkR.value|0));
     if(pkV)pkV.textContent=String(n.pkBri);
