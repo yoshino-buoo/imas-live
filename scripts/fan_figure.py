@@ -322,10 +322,12 @@ def update(folder):
     model = Model(folder)
     neck = model.about["neck"][1]
     flat = model.about.get("group") in FLAT or any(part["style"] for part in model.parts)
+    # Where all bodies of a game are stored alike, a portrait shows them as tall as they are, not as stored.
+    near = 1 / model.about.get("height", 1)
     if flat:
-        raster(model.posed(0), -.2, neck - .085, .4, 320, 320, 3, .0011, True).save(folder / "portrait.webp", quality=90)
+        raster(model.posed(0), -.2 * near, neck - .085 * near, .4 * near, 320, 320, 3, .0011 * near, True).save(folder / "portrait.webp", quality=90)
     else:
-        raster(model.posed(0), -.2, neck - .085, .4, 208, 208, 2).save(folder / "portrait.webp", quality=88)
+        raster(model.posed(0), -.2 * near, neck - .085 * near, .4 * near, 208, 208, 2).save(folder / "portrait.webp", quality=88)
     parts = model.posed(-14)
     top = max(part["points"][:, 1].max() for part in parts)
     # Every figure is as tall as in the scene, where necks share one height.

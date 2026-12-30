@@ -406,6 +406,7 @@ def main():
     parser.add_argument("--name-zh")
     parser.add_argument("--color")
     parser.add_argument("--order", type=int, default=2001)
+    parser.add_argument("--height", type=float, help="how tall against the body all idols share, for the portrait")
     parser.add_argument("--rest", default="", help="blend shapes of the calm face, as NAME=WEIGHT,NAME")
     parser.add_argument("--cheer", default=CHEER, help="blend shapes of the excited face")
     parser.add_argument("--without", default="", help="meshes to leave out, separated by commas")
@@ -482,7 +483,7 @@ def main():
         fan_cloth.write_loose(Path(folder), loose, solids)
         importer = script("import-fan-model")
         importer.build(argparse.Namespace(source=Path(folder), id=args.id, body=None, hair=None, face=None, name=args.name,
-                                          name_zh=args.name_zh, color=args.color, group="shiny", type=None, order=args.order, blink=BLINK,
+                                          name_zh=args.name_zh, color=args.color, group="shiny", type=None, height=args.height, order=args.order, blink=BLINK,
                                           rest=args.rest or "mouth_open=0", cheer=args.cheer, texture_size=1024), parser.error)
         importer.refresh_index()
 

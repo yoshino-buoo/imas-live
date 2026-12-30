@@ -18,6 +18,7 @@ const ROOT = (process.argv[2] || 'http://127.0.0.1:8781/').replace(/\/+$/, '') +
 const PORT = process.argv.includes('--solo') ? 9342 : process.argv.includes('--legacy') ? 9343 : 9341;
 const profile = mkdtempSync(join(tmpdir(), 'cdp-circle-'));
 const chrome = spawn(CHROME, ['--headless=new', '--enable-gpu', '--disable-component-update',
+  '--disable-features=MacAppCodeSignClone', // or every run leaves a copy of Chrome.app in /var/folders
   '--disable-background-networking', '--disable-sync', '--mute-audio', '--no-first-run', '--no-default-browser-check',
   '--autoplay-policy=no-user-gesture-required',
   `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });

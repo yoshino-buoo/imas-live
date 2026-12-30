@@ -125,11 +125,11 @@ window.createCharacterSelect = function (models, host) {
     face.decoding = 'async';
     face.fetchPriority = 'low';
     if (portraitObserver) {
-      face.dataset.src = root + model.id + '/portrait.webp?v=3';
+      face.dataset.src = root + model.id + '/portrait.webp?v=4';
       portraitObserver.observe(face);
     } else {
       face.loading = 'lazy';
-      face.src = root + model.id + '/portrait.webp?v=3';
+      face.src = root + model.id + '/portrait.webp?v=4';
     }
     node.style.setProperty('--own', model.color || PLAIN);
     node.append(face, label);
@@ -150,7 +150,7 @@ window.createCharacterSelect = function (models, host) {
     panel.style.setProperty('--own', colour);
     panel.style.setProperty('--ink', ink(colour));
     giant.textContent = model.id.toUpperCase();
-    const src = root + id + '/figure.webp?v=4';
+    const src = root + id + '/figure.webp?v=5';
     if (!picture.src.endsWith(src.slice(1))) {
       picture.classList.remove('in', 'face');
       picture.onload = () => picture.classList.add('in');
@@ -158,7 +158,7 @@ window.createCharacterSelect = function (models, host) {
       picture.onerror = () => {
         picture.onerror = null;
         picture.classList.add('face');
-        picture.src = root + id + '/portrait.webp?v=3';
+        picture.src = root + id + '/portrait.webp?v=4';
       };
       picture.fetchPriority = 'high';
       picture.src = src;
@@ -187,7 +187,7 @@ window.createCharacterSelect = function (models, host) {
     search.placeholder = L('搜索名字', '名前で検索');
     search.setAttribute('aria-label', search.placeholder);
     none.textContent = L('没有找到，试试假名或罗马字', '見つかりません。かなやローマ字でもどうぞ');
-    const face = worn && cards.has(worn) ? `url("${new URL(root + worn + '/portrait.webp?v=3', document.baseURI)}")` : 'none';
+    const face = worn && cards.has(worn) ? `url("${new URL(root + worn + '/portrait.webp?v=4', document.baseURI)}")` : 'none';
     button.style.setProperty('--face', face);
     button.classList.toggle('loading', state(worn) === 'loading');
   }

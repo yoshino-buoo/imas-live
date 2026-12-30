@@ -451,7 +451,7 @@ def build(args, fail):
         entry["edge"] = store(edge)
     (out / "geometry.bin").write_bytes(blob)
     about = {"id": args.id, "name": args.name, "zh": args.name_zh or args.name, "color": args.color, "order": args.order,
-             "group": args.group, "type": args.type}
+             "group": args.group, "type": args.type, **({"height": args.height} if getattr(args, "height", None) else {})}
     # A calm face of its own can turn into the excited one completely. Without one the
     # mouth is always a little open, and never wide.
     if getattr(args, "rest", None):
