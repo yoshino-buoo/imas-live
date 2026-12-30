@@ -561,6 +561,8 @@ html{background:#050a14}
   <div class="tabp" data-tab="net" role="tabpanel" data-nosnippet>
     <div class="row"><label for="syncTolerance">联机同步容差</label><input id="syncTolerance" type="range" min="0.5" max="1.5" step="0.1" value="1"><span id="syncToleranceV"></span></div>
     <p class="hint">联机时，本机进度与房间相差超过此值会自动对齐。调小更同步，调大可减少跳转。默认 1 秒，仅对本机生效。</p>
+    <div class="row"><label for="peerLate">补偿动作延迟</label><input id="peerLate" type="checkbox" checked></div>
+    <p class="hint">开启时，其他人的跳跃、挥棒等动作会追上网络延迟，更接近同一拍。关闭后，从收到时开始完整播放，动作更自然，但会晚一点。里打等连续应援和地下艺不受影响，仅对本机生效。</p>
     <div class="row"><label for="realPlayersOnly" id="realPlayersOnlyLbl">只显示真人玩家</label><input id="realPlayersOnly" type="checkbox"></div>
   </div>
 
@@ -583,7 +585,7 @@ html{background:#050a14}
   <div class="tabp" data-tab="help" role="tabpanel">
     <p class="about">LiveM@s 是一款在浏览器中还原偶像 Live 最前排高跳打 Call（マサイ / Masai）与地下艺应援的 3D 模拟器。用 B 站或 YouTube 视频做背景，按企划和偶像选择应援色。支持手机触控、键盘与游戏手柄。</p>
     <!-- The version is the day of the release. Raise it with every one; a second on the same day is 2026.12.30.2 -->
-    <p class="hint">偶像大师改版，非官方同人作品。项目地址 <a href="https://github.com/yoshino-buoo/imas-live" target="_blank" rel="noopener noreferrer">yoshino-buoo/imas-live</a>，基于 <a href="https://github.com/Ames575/MygoLivePractice" target="_blank" rel="noopener noreferrer">Ames575/MygoLivePractice</a>，应援色来自 <a href="https://github.com/imas/imasparql" target="_blank" rel="noopener noreferrer">im@sparql</a>。当前版本 <span id="siteVersion">2026.12.31.4</span>。</p>
+    <p class="hint">偶像大师改版，非官方同人作品。项目地址 <a href="https://github.com/yoshino-buoo/imas-live" target="_blank" rel="noopener noreferrer">yoshino-buoo/imas-live</a>，基于 <a href="https://github.com/Ames575/MygoLivePractice" target="_blank" rel="noopener noreferrer">Ames575/MygoLivePractice</a>，应援色来自 <a href="https://github.com/imas/imasparql" target="_blank" rel="noopener noreferrer">im@sparql</a>。当前版本 <span id="siteVersion">2026.12.31.5</span>。</p>
     <div class="btns"><button id="replayTut" class="ghostBtn" type="button">重看新手引导</button></div>
     <details class="help"><summary>隐私说明</summary><ul>
       <li><b>联机</b> 房间里的人能看到你的昵称、动作和聊天。文字聊天会保存在本站服务器上，语音只转发，不录音</li>
@@ -799,7 +801,7 @@ html{background:#050a14}
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-51"></script>
+<script src="./assets/language-static.js?v=ui-52"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/venue.js?v=13"></script>
@@ -817,7 +819,7 @@ html{background:#050a14}
 <script src="./assets/gyro.js?v=1"></script>
 <script src="./assets/stage-dancers.js?v=10"></script>
 <script src="./assets/stage-show.js?v=14"></script>
-<script src="./assets/simulator.js?v=ui-114"></script>
+<script src="./assets/simulator.js?v=ui-115"></script>
 <script src="./assets/imas-colors.js?v=2026-12-28-2"></script>
 <script src="./assets/pen-menu.js?v=ui-4"></script>
 

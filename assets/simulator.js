@@ -2579,8 +2579,13 @@ function _syncPeersFromPres(){
   Ii();window.mygoWotagei?.roomRoster(list.slice().sort((a,b)=>(a.seq??1e9)-(b.seq??1e9)||a.t0-b.t0||(a.pid<b.pid?-1:1)));pe();updRoomStat();
 }
 
+// Whether friends' movements make up for the time they took to get here. Otherwise they are
+// played in full from when they arrive: a little late, but nothing is left out or hurried.
+const lateSwitch=r("peerLate"),LATE_KEY="imas.peerlate.v1";
+try{lateSwitch.checked=localStorage.getItem(LATE_KEY)!=="0"}catch{}
+lateSwitch.addEventListener("change",()=>{try{localStorage.setItem(LATE_KEY,lateSwitch.checked?"1":"0")}catch{}});
 function _peerActionAge(act){
-  if(!timedActions.has(act.k)||!Number.isFinite(act.at)||!window.RoomClock?.synced)return 0;
+  if(!lateSwitch.checked||!timedActions.has(act.k)||!Number.isFinite(act.at)||!window.RoomClock?.synced)return 0;
   // Bound catch-up work after a stalled tab and never start in the future.
   return Math.min(1,Math.max(0,(window.RoomClock.now()-act.at)/1000));
 }
