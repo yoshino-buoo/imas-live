@@ -779,7 +779,7 @@
     }
 
     const isAsyncFetch = !tr.fileObj && /^https?:$/.test(location.protocol);
-    unlockAudio(isAsyncFetch);
+    unlockAudio(isAsyncFetch || !!tr.fileObj); // Both have to wait before they can load.
 
     // If this exact track is ALREADY loaded in memory, go straight to the 5-second countdown without re-downloading!
     if (loadedKey === tr.key && audio.src && !audio.src.startsWith("data:")) {
@@ -802,9 +802,10 @@
     try {
       if (tr.fileObj) {
         // Local File picked by user: ONLY this 1 selected File is turned into an ObjectURL and decoded!
-        blobUrl = URL.createObjectURL(tr.fileObj);
+        const file = await window.__liveSound.steady(tr.fileObj); // So that jumps land where they say.
+        if (seq !== loadSeq) return;
+        blobUrl = URL.createObjectURL(file);
         await assignAndWaitReady(seq, blobUrl, prevBlob);
-        unlocked = true;
       } else if (isAsyncFetch) {
         // HTTP / GitHub Pages: stream ONLY this 1 selected MP3 completely into memory Blob before starting 5s countdown!
         abortCtrl = new AbortController();

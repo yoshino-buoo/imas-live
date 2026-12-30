@@ -121,6 +121,48 @@ const film = (() => {
       for (let i = 0; i < sound.length; i += 1152) frames.push(sound[i]);
       assert.deepEqual(frames, [1, 2, 3, 4, 5].map(k => n * 5 + k).filter(k => k <= 22), 'piece ' + n + ' of the song');
     }
+    // Frames of several lengths become frames of one. Each still finds its own sound, wherever it began before.
+    {
+      const KILO = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], size = bits => Math.floor(144 * KILO[bits] * 1000 / 44100);
+      const bitsOf = [9, 1, 11, 9, 14, 5, 9, 1, 10, 9], many = 700;
+      // The sound of a frame: its number, over and over. It begins as early as it may.
+      const row = [], starts = [], lengths = [];
+      let filled = 0, room = 0;
+      for (let k = 0; k < many; k++) {
+        const free = size(bitsOf[k % 10]) - 36, start = Math.max(filled, room - 511), length = Math.min(room + free - start, 60 + k * 37 % 600);
+        for (let i = 0; i < length; i++) row[start + i] = k % 251 + 1;
+        starts.push(room - start);
+        lengths.push(length);
+        filled = start + length;
+        room += free;
+      }
+      const frames = [];
+      for (let k = 0, at = 0; k < many; k++) {
+        const bits = bitsOf[k % 10], frame = Buffer.alloc(size(bits));
+        frame.set([0xff, 0xfb, bits << 4, 0x40, starts[k] >> 1, (starts[k] & 1) << 7]);
+        // Four parts share the bits; the first two take all of them.
+        const all = lengths[k] * 8, shares = [Math.min(all, 4095), Math.max(0, all - 4095)];
+        shares.forEach((value, i) => { for (let b = 0; b < 12; b++) if (value >> 11 - b & 1) { const bit = 32 + 20 + i * 59 + b; frame[bit >> 3] |= 128 >> (bit & 7); } });
+        for (let i = 36; i < frame.length; i++) frame[i] = row[at++] || 0;
+        frames.push(frame);
+      }
+      const varied = new Blob([Buffer.concat(frames)]), even = await window.__liveSound.steady(varied);
+      assert.notEqual(even, varied);
+      const data = Buffer.from(await even.arrayBuffer()), sounds = [], places = [];
+      let at = 0, whole = [];
+      for (let k = 0; k < many; k++) {
+        const length = Math.floor((k + 1) * 144 * 320000 / 44100 + 1e-6) - Math.floor(k * 144 * 320000 / 44100 + 1e-6);
+        assert.deepEqual([data[at], data[at + 1], data[at + 2] >> 4, data[at + 2] >> 1 & 1], [0xff, 0xfb, 14, length - 1044], 'frame ' + k);
+        places.push(whole.length - (data[at + 4] << 1 | data[at + 5] >> 7));
+        for (let i = at + 36; i < at + length; i++) whole.push(data[i]);
+        at += length;
+      }
+      assert.equal(at, data.length);
+      for (let k = 0; k < many; k++) assert(whole.slice(places[k], places[k] + lengths[k]).every(value => value === k % 251 + 1), 'sound of frame ' + k);
+      assert.equal(await window.__liveSound.steady(even), even, 'nothing to do the second time');
+      const other = new Blob(['no song at all']);
+      assert.equal(await window.__liveSound.steady(other), other);
+    }
     globalThis.fetch = async () => ({status: 403});
     await assert.rejects(open('https://cdn.test/gone.mp4', context), /403/);
   }

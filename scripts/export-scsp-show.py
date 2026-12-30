@@ -40,6 +40,7 @@ from PIL import Image, ImageEnhance
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import show_squeeze
+import show_thin
 
 
 def script(name):
@@ -52,6 +53,8 @@ def script(name):
 show, scsp, fan = script("export-mltd-show"), script("import-scsp-model"), script("import-fan-model")
 
 RATE = 60
+THIN = {"skin": .002}, .008  # How far, in metres, skin and all else may end from their own surface when needless triangles go.
+SIDE = 768  # Of the largest pictures. Nobody sees them from nearer.
 LATE = 8  # Pictures the lips' numbers come after the voice.
 SPRINGS, LOCKS = 120, 44  # Bones that swing, and how many of them may be hair.
 # What a stage dress has besides what every costume has.
@@ -280,8 +283,8 @@ def helpers(rules, bones, local):
 
 
 # ---- Members -----------------------------------------------------------------
-# Columns of a table and how fine it is: a tenth of a millimetre, half a degree, a small part of a picture's dot.
-FINE = {"position": (3, .0001), "normal": (3, 1 / 127), "uv": (2, 1 / 16384), "uv2": (2, 1 / 4096), "joints": (4,), "weights": (4, "shares")}
+# Columns of a table and how fine it is: a fifth of a millimetre, one degree, a small part of a picture's dot.
+FINE = {"position": (3, .0002), "normal": (3, 1 / 64), "uv": (2, 1 / 4096), "uv2": (2, 1 / 1024), "joints": (4,), "weights": (4, "shares")}
 
 
 class Member(show.Member):
@@ -342,14 +345,21 @@ class Member(show.Member):
             for shape in shapes:
                 if shape in mesh.shapes:
                     moved = np.einsum("vij,vj->vi", blend[:, :3, :3], mesh.shapes[shape]) * flip
-                    hit = np.flatnonzero(np.abs(moved).max(1) > 1e-5)
+                    hit = np.flatnonzero(np.abs(moved).max(1) > 1e-4)
                     moves[shape].append((hit + start, moved[hit]))
             start += len(mesh.pos)
         if start > 65535:
             raise SystemExit(f"{name} has too many vertices for the page")
-        about = {"name": name, "count": start, **{key: self.add(np.concatenate(values), *FINE[key]) for key, values in tables.items() if key != "uv2" or name == "hair"}, "parts": []}
+        tables = {key: np.concatenate(values) for key, values in tables.items() if key != "uv2" or name == "hair"}
+        parts = {material: np.concatenate(triangles) for material, triangles in parts.items()}
+        if not shapes:  # The face keeps every point, for its looks.
+            into, tables["normal"] = show_thin.merged(tables["position"], tables["normal"], [tables[key] for key in ("uv", "uv2") if key in tables], tables["joints"], tables["weights"])
+            keep, fewer = show_thin.thin(tables["position"], tables["normal"], tables["joints"], tables["weights"], [into[triangles] for triangles in parts.values()], [THIN[0].get(look[material]["prism"]["of"], THIN[1]) for material in parts])
+            start, tables, parts = len(keep), {key: values[keep] for key, values in tables.items()}, dict(zip(parts, fewer))
+        about = {"name": name, "count": start, **{key: self.add(values, *FINE[key]) for key, values in tables.items()}, "parts": []}
         for material, triangles in parts.items():
-            about["parts"].append({**look[material], "index": self.add(np.concatenate(triangles).ravel().astype("<u2"))})
+            if len(triangles):
+                about["parts"].append({**look[material], "index": self.add(triangles.ravel().astype("<u2"))})
         for number, shape in enumerate(shapes):
             if moves[shape]:
                 self.faces[number] = [self.add(np.concatenate([hit for hit, _ in moves[shape]]).astype("<u2")), self.add(np.concatenate([moved for _, moved in moves[shape]]).astype("<f4"), 3, .00002)]
@@ -368,11 +378,11 @@ def look(folder, part, kind, member, out):
         files = {}
         for key, entry in (("map", "_BaseMap"), ("dark", "_ShadeMap")):
             image = Image.open(folder / f"{about['tex'][entry]['tex']}.png")
-            image.thumbnail((1024, 1024), Image.LANCZOS)  # As in the other shows. Nobody sees them from nearer.
+            image.thumbnail((SIDE, SIDE), Image.LANCZOS)
             if key == "dark" and max(image.size) > 256:
-                image = image.resize((image.width // 2, image.height // 2), Image.LANCZOS)
+                image = image.resize((image.width // 3, image.height // 3), Image.LANCZOS)
             files[key] = f"{stem}_{key}.webp"
-            (image if clear and key == "map" else image.convert("RGB")).save(out / files[key], quality=86 if key == "map" else 80, method=6)
+            (image if clear and key == "map" else image.convert("RGB")).save(out / files[key], quality=76 if key == "map" else 70, alpha_quality=70, method=6)
         eye = name.startswith("M_eye_")
         entry = {"map": files["map"], "kind": "eye" if eye or name == "M_mouth_inner" else "face" if kind == "face" else "skin" if "_skin_" in name or kind == "hair" and "hair" in name.lower() else "cloth",
                  "shade": [1, 1, 1], "cut": clear, "double": about["floats"]["_Cull"] == 0, "line": about.get("line", False)}
@@ -380,12 +390,12 @@ def look(folder, part, kind, member, out):
         if about.get("hidden"):
             # In one picture: where it always lies in shade, and how brightly light runs along the edge.
             masks = [Image.open(folder / file).convert("L") for file in about["hidden"]]
-            size = tuple(min(1024, max(mask.size[i] for mask in masks)) for i in (0, 1))
-            Image.merge("RGB", [mask.resize(size, Image.LANCZOS) for mask in masks] + [Image.new("L", size)]).save(out / f"{stem}_where.webp", quality=88, method=6)
+            size = tuple(min(SIDE // 2, max(mask.size[i] for mask in masks)) for i in (0, 1))
+            Image.merge("RGB", [mask.resize(size, Image.LANCZOS) for mask in masks] + [Image.new("L", size)]).save(out / f"{stem}_where.webp", quality=80, method=6)
             painted["where"] = f"{stem}_where.webp"
         if about.get("halo"):
             halo = about["halo"]
-            Image.open(folder / halo["picture"]).save(out / f"{stem}_halo.webp", quality=92, method=6)
+            Image.open(folder / halo["picture"]).save(out / f"{stem}_halo.webp", quality=80, method=6)
             painted["halo"] = {"picture": f"{stem}_halo.webp", **{key: halo[key] for key in ("at", "radius", "tilt", "bright")}}
         found[name] = entry
     return found
@@ -526,15 +536,16 @@ def lights(path):
     return {"light": main, "rim": [[0, 0, (edge / edge.max() * .9).round(3).tolist()]], "lamps": [sorted(lamp, key=lambda e: e[0]) for lamp in lamps], "screen": screen}
 
 
-FRAME, GRID, SCROLL = (384, 126), (8, 8), 10  # A picture of our screen, how many on a sheet, and how many a second.
+GRID, SCROLL = (8, 8), 10  # Pictures of our screen on a sheet, and how many a second.
 
 
 def screens(folder, out):
     """The two pictures of the game's own screens, wandering by. The last one goes on where the first began."""
     across, down = GRID
-    for number, (name, shown, deep) in enumerate((("Stage_001900_lightobj_screen_heart_L", 200, 1), ("Stage_effect_diagonal_07", 240, 1.9))):
+    # The small hearts need every dot, the rainbow does not.
+    for number, (name, frame, shown, deep, quality) in enumerate((("Stage_001900_lightobj_screen_heart_L", (384, 126), 200, 1, 45), ("Stage_effect_diagonal_07", (256, 84), 160, 1.9, 62))):
         tile = Image.open(folder / f"{name}.png").convert("RGB").resize((shown, shown), Image.LANCZOS)
-        wide = Image.new("RGB", (FRAME[0] + shown, FRAME[1] + shown))
+        wide = Image.new("RGB", (frame[0] + shown, frame[1] + shown))
         for x in range(0, wide.width, shown):
             for y in range(0, wide.height, shown):
                 wide.paste(tile, (x, y))
@@ -542,12 +553,12 @@ def screens(folder, out):
             # The game lays its bright picture over the dark one as light.
             glow = Image.open(folder / "Stage_effect_diagonal_07.png").convert("RGB").resize((8, 8), Image.LANCZOS).resize(wide.size, Image.BICUBIC)
             wide = Image.fromarray((np.asarray(wide, float) * .9 + np.asarray(glow, float) * .2).clip(0, 255).astype("u1"))
-        sheet = Image.new("RGB", (across * FRAME[0], down * FRAME[1]))
+        sheet = Image.new("RGB", (across * frame[0], down * frame[1]))
         for i in range(across * down):
             by = i * shown / (across * down)
-            sheet.paste(wide.crop((round(by), round(by), round(by) + FRAME[0], round(by) + FRAME[1])), (i % across * FRAME[0], i // across * FRAME[1]))
+            sheet.paste(wide.crop((round(by), round(by), round(by) + frame[0], round(by) + frame[1])), (i % across * frame[0], i // across * frame[1]))
         # The page keeps its screen darker than the members, which would leave pale colours grey.
-        ImageEnhance.Color(sheet).enhance(deep).save(out / f"screen{number}.webp", quality=84, method=6)
+        ImageEnhance.Color(sheet).enhance(deep).save(out / f"screen{number}.webp", quality=quality, method=6)
 
 
 # ---- Sound -------------------------------------------------------------------
@@ -578,6 +589,21 @@ def share(out):
         path.write_text(re.sub(r'"([^"]+\.webp)"', lambda found: json.dumps(names.get(found[1], found[1]), ensure_ascii=False), path.read_text(encoding="utf-8")), encoding="utf-8")
 
 
+def reach(bones, driven):
+    """How far, in metres, the bones that hang on each driven one lie from it. Three times as far
+    for hips and legs, so that they are kept closely: a foot that stands still must not tremble."""
+    names, spots = [bone[0] for bone in bones], []
+    far = dict.fromkeys(driven, 0.)
+    for i, (_, above, place, _) in enumerate(bones):
+        turn, spot = spots[above] if i else (np.array([0., 0, 0, 1]), np.zeros(3))
+        spots.append((times(turn, np.array(bones[i][3])), spot + turned(turn, np.array(place, float))))
+        while above > 0:
+            if names[above] in far:
+                far[names[above]] = max(far[names[above]], float(np.linalg.norm(spots[i][1] - spots[above][1])))
+            above = bones[above][1]
+    return [far[name] * (3 if re.match("BASE|MOMO|HIZA|TSUMASAKI", name) else 1) for name in driven]
+
+
 def perform(folder, out, song, place, name, height, count, length, about):
     """One member with the dance of that place."""
     member, human, rules, bones, shapes, mouths = dressed(folder / name, out, name)
@@ -599,7 +625,7 @@ def perform(folder, out, song, place, name, height, count, length, about):
     (out / f"{name}.json").write_text(json.dumps(text, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (out / f"{name}.bin").write_bytes(small)
     note = f"{about['name']}: {sum(m['count'] for m in member.meshes)} vertices, {len(member.bones)} bones, {len(member.springs)} springs, {len(looks)} faces, {len(said)} changes of the lips"
-    return (hold(moves), hold(turns)), list(local), timeline, said, note
+    return (hold(moves), hold(turns)), list(local), timeline, said, note, reach(member.bones, [NAMES.get(bone, bone) for bone in local])
 
 
 def main():
@@ -623,14 +649,14 @@ def main():
     members = [entry.split(":") for entry in args.cast]
     with ProcessPoolExecutor(5) as pool:
         done = list(pool.map(perform, *zip(*[(args.folder, out, args.song, place, name, float(height), count, length, roster[name]) for place, (name, height) in enumerate(members, 1)])))
-    takes, orders, timelines, mouths, said = zip(*done)
+    takes, orders, timelines, mouths, said, reaches = zip(*done)
     print(*said, sep="\n")
     driven, cast = orders[0], [roster[name] for name, _ in members]
     if any(order != driven for order in orders):
         raise SystemExit("the members do not move the same bones")
     result = {"faces": timelines, "mouths": mouths, "cast": [name for name, _ in members]}
     moves, turns = (np.concatenate(part) for part in zip(*takes))
-    pack, small = show_squeeze.dance(moves, turns, len(cast))
+    pack, small = show_squeeze.dance(moves, turns, len(cast), reaches)
     (out / "dance.bin").write_bytes(small)
     share(out)
     hall = lights(args.folder / f"{args.song.split('_', 1)[-1]}.playable")

@@ -215,15 +215,19 @@
       places.push(at);
       at += size;
     }
-    return sizes.length ? {each, start: 0, sizes, places, note} : null;
+    return sizes.length ? {each, start: 0, sizes, places, note, kind} : null;
   }
   /**
    * What the file tells about itself, for `count` of its frames. With it in front a decoder
    * takes a piece as it would take the file, and leaves out the silence encoders put before a
    * song just as the browser's own player does. Browsers differ in that.
    */
-  function noted({bytes, place}, count, size) {
+  function noted({bytes, place}, count, size, even = false) {
     const copy = bytes.slice(), view = new DataView(copy.buffer), flags = view.getUint32(place + 4);
+    if (even) { // Frames of one length: another name, and a table of places that is a straight line.
+      copy.set([0x49, 0x6e, 0x66, 0x6f], place);
+      if (flags & 4) for (let i = 0; i < 100; i++) copy[place + 8 + (flags & 1 ? 4 : 0) + (flags & 2 ? 4 : 0) + i] = Math.round(i * 2.56);
+    }
     if (flags & 1) view.setUint32(place + 8, count);
     if (flags & 2) view.setUint32(place + (flags & 1 ? 12 : 8), size + copy.length);
     // A checksum closes it. Safari believes nothing without a right one, neither here nor in its player.
@@ -237,6 +241,76 @@
     };
     if (flags === 15 && end + 2 <= copy.length && sum(bytes) === view.getUint16(end)) view.setUint16(end, sum(copy));
     return copy;
+  }
+
+  /**
+   * The same MP3 with all frames of one length. Where they vary, a file has only a rough table
+   * of places, and after a jump players are up to seconds away from the time they show. The
+   * sound is moved over as it is, not packed anew. Gives back `file` if there is nothing to do.
+   */
+  async function steady(file) {
+    const part = (from, size) => file.slice(from, from + size).arrayBuffer(), index = await songIndex(part).catch(() => null);
+    const most = index?.sizes.reduce((a, b) => Math.max(a, b)), least = index?.sizes.reduce((a, b) => Math.min(a, b));
+    if (!index || most - least < 2) return file;
+    const version = index.kind >>> 19 & 3, first = version === 3, kilo = BITS[first ? 0 : 1];
+    const unit = (first ? 144000 : 72000) / ([44100, 48000, 32000][index.kind >>> 10 & 3] >> (first ? 0 : version === 2 ? 1 : 2));
+    for (let bits = 1; bits <= kilo.length; bits++) {
+      if (Math.floor(kilo[bits - 1] * unit) + 1 < most) continue;
+      const made = await arrange(part, index, bits, kilo[bits - 1] * unit, first);
+      if (made) return new Blob(made, {type: 'audio/mpeg'});
+    }
+    return file;
+  }
+  /** Puts the sound of every frame into frames `long` bytes apart. Null if it does not fit. */
+  async function arrange(part, {sizes, places, note}, bits, long, first) {
+    // What a frame plays may begin up to REACH bytes before its own room, in what the frames
+    // before it left free. `room` counts these rooms in one row, without the heads between them.
+    const REACH = first ? 511 : 255, TURN = 512, place = k => Math.floor(k * long + 1e-6), out = [];
+    let head = 0, row = 0, before = new Uint8Array(0), last = null;
+    const room = k => place(k) - k * head;
+    for (let from = 0; from < sizes.length; from += TURN) {
+      const to = Math.min(sizes.length, from + TURN), base = places[from], data = new Uint8Array(await part(base, places[to - 1] + sizes[to - 1] - base));
+      const block = {from, bytes: new Uint8Array(place(to) - place(from))};
+      for (let k = from; k < to; k++) {
+        const at = places[k] - base, mono = data[at + 3] >> 6 === 3, side = first ? mono ? 17 : 32 : mono ? 9 : 17, skip = data[at + 1] & 1 ? 4 : 6; // Two bytes of checksum.
+        if (head && head !== 4 + side) return null;
+        head = 4 + side;
+        const info = data.slice(at + skip, at + skip + side), own = data.subarray(at + skip + side, at + sizes[k]);
+        const known = new Uint8Array(before.length + own.length);
+        known.set(before);
+        known.set(own, before.length);
+        // How many bits each part of the frame takes.
+        let length = 0;
+        for (let i = 0; i < (first ? 2 : 1) * (mono ? 1 : 2); i++) {
+          const bit = first ? (mono ? 18 : 20) + i * 59 : (mono ? 9 : 10) + i * 63;
+          length += (info[bit >> 3] << 16 | info[(bit >> 3) + 1] << 8 | info[(bit >> 3) + 2]) >> 12 - (bit & 7) & 4095;
+        }
+        length = length + 7 >> 3;
+        const begin = before.length - (first ? info[0] << 1 | info[1] >> 7 : info[0]);
+        // Cut off from what came before: nobody can play it.
+        if (begin < 0 || begin + length > known.length) { info.fill(0); length = 0; }
+        const start = Math.max(row, room(k) - REACH), back = room(k) - start;
+        if (back < 0 || start + length > room(k + 1)) return null;
+        if (first) { info[0] = back >> 1; info[1] = info[1] & 127 | (back & 1) << 7; } else info[0] = back;
+        const to = place(k) - place(from);
+        block.bytes.set([255, data[at + 1] | 1, bits << 4 | data[at + 2] & 13 | (place(k + 1) - place(k) - Math.floor(long + 1e-6)) << 1, data[at + 3]], to);
+        block.bytes.set(info, to + 4);
+        for (let done = 0, f = k; done < length;) {
+          while (room(f) > start + done) f--;
+          while (room(f + 1) <= start + done) f++;
+          const into = f < from ? last : block, count = Math.min(length - done, room(f + 1) - start - done);
+          into.bytes.set(known.subarray(begin + done, begin + done + count), place(f) - place(into.from) + head + start + done - room(f));
+          done += count;
+        }
+        row = start + length;
+        before = known.slice(-REACH);
+      }
+      if (last) out.push(new Blob([last.bytes])); // Out of the way: a recording may be long.
+      last = block;
+    }
+    out.push(new Blob([last.bytes]));
+    if (note) out.unshift(noted(note, sizes.length, place(sizes.length), true));
+    return out;
   }
 
   /**
@@ -306,5 +380,5 @@
     return {stop() { stopped = true; abort.abort(); }};
   }
 
-  window.__liveSound = {follow, open, soundTrack, soundFrames, soundIndex};
+  window.__liveSound = {follow, open, steady, soundTrack, soundFrames, soundIndex};
 })();
