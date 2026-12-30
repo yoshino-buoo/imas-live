@@ -1789,7 +1789,7 @@ window.__uo={
 function _updUoUi(){
   const m=r("mUoAct"),b=r("cUoAct"),st=r("uoStatTxt"),fl=r("uoStatFill"),uo=window.__uo;
   const bri=Math.round(n.uoBri||0),mx=_uoMaxBri(n.uoType),on=uoLitNow();
-  if(m)m.textContent=uo.label;
+  if(m&&m.textContent!==uo.label)m.textContent=uo.label;
   if(b)b.classList.toggle("on",uo.state==="lighting"||on);
   if(st){
     const tn=n.uoType==="elec"?__T("電化UO"):n.uoType==="ex"?__T("大閃光極"):__T("通常UO");

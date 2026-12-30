@@ -57,6 +57,13 @@
   };
   const pad = $('pad'), jump = $('bJ'), dock = make('div');
   dock.id = 'dock';
+  // Safari drops a click when the text under the pointer is replaced before the button is let go,
+  // so words are changed where they stand, and only when they differ.
+  const say = (el, text) => {
+    const node = el.firstChild;
+    if (node?.nodeType !== 3 || node.nextSibling) el.textContent = text;
+    else if (node.data !== text) node.data = text;
+  };
   const row = make('div', 'dkRow'), more = make('div', 'dkMore'), moreButton = make('button', 'dkEnd dkMoreBtn');
   more.id = 'dockMore';
   more.hidden = true;
@@ -116,7 +123,8 @@
   // across the screen. The dock waits a moment to see whether it moves. In the
   // panel a tap counts once the finger lifts, and a held call once it rests.
   const SLOP = 9, SETTLE = 55, REST = 170, TAP = 130;
-  function bind(button) {
+  // `press`: one that only switches something, and has nothing to hold or repeat.
+  function bind(button, press) {
     let pressed = null, other = null, waiting = null, lifting = 0;
     const running = () => auto.running.includes(button.dataset.action);
     function forget() {
@@ -132,6 +140,7 @@
       pressed = other = null;
     }
     function down() {
+      if (press) { press(); return; }
       const id = button.dataset.action;
       if (editing >= 0) { edit(button); return; }
       const also = twin(id);
@@ -151,7 +160,7 @@
       event.preventDefault();
       try { button.setPointerCapture(event.pointerId); } catch {}
       if (event.pointerType !== 'touch') { down(); return; }
-      const slot = button.classList.contains('dkSlot'), held = slot || items().get(button.dataset.action)?.hold;
+      const slot = !!press || button.classList.contains('dkSlot'), held = slot || items().get(button.dataset.action)?.hold;
       waiting = {id: event.pointerId, x: event.clientX, y: event.clientY,
         timer: held ? setTimeout(() => { waiting = null; down(); }, slot ? SETTLE : REST) : 0};
     });
@@ -183,9 +192,9 @@
     button.dataset.action = id;
     button.dataset.icon = id;
     const slot = button.classList.contains('dkSlot'), text = stateful[id] && !slot ? stateText(id) : nameOf(id, item, slot);
-    button.children[1].textContent = text;
+    say(button.children[1], text);
     button.classList.toggle('long', slot && text.length > (/[a-z\u3040-\u30ff]/i.test(text) ? 5 : 4));
-    button.children[2].textContent = key;
+    say(button.children[2], key);
     button.classList.toggle('loops', auto.ids.includes(id));
     button.title = full + (key ? `（${key}）` : '');
     button.setAttribute('aria-label', full);
@@ -203,7 +212,7 @@
     button.style.gridArea = 'i' + side;
     button.append(make('i'), make('b'), make('kbd'));
     const hand = {button, source:$(source), label:$(label), id};
-    button.addEventListener('click', () => { ui.press(id, button); if (synced) match(hand); });
+    bind(button, () => { ui.press(id, button); if (synced) match(hand); });
     return hand;
   });
   const place = make('div', 'dkJump');
@@ -255,12 +264,12 @@
     const {state, level} = uo;
     uoButton.dataset.state = state;
     dock.style.setProperty('--level', state === 'on' || state === 'lighting' ? level.toFixed(2) : 0);
-    uoState.textContent = uo.label + (state === 'on' ? ' ' + Math.ceil(level * 100) + '%' : '');
-    uoKey.textContent = hint('uo-break');
+    say(uoState, uo.label + (state === 'on' ? ' ' + Math.ceil(level * 100) + '%' : ''));
+    say(uoKey, hint('uo-break'));
     uoButton.title = uo.electric ? '' : L('敲亮手里的化棒，亮着时把旧的丢在地上重敲一对', '手のUOを折って点灯。点灯中なら古い2本を床に落として折り直す');
     paintHands();
     paintLit();
-    for (const button of slots) if (button.dataset.action === 'uo-break') button.children[1].textContent = nameOf('uo-break', null, true);
+    for (const button of slots) if (button.dataset.action === 'uo-break') say(button.children[1], nameOf('uo-break', null, true));
   }
 
   // The peacock stick lies on top of what the right hand holds.
@@ -269,8 +278,8 @@
     for (const hand of hands) {
       const {button, source, label, id} = hand, fan = peacock(hand);
       const all = items().get(id);
-      button.children[1].textContent = fan ? L('孔雀', '孔雀') : label.textContent;
-      button.children[2].textContent = hint(id);
+      say(button.children[1], fan ? L('孔雀', '孔雀') : label.textContent);
+      say(button.children[2], hint(id));
       button.classList.toggle('held', fan || source.matches('.on,.uo'));
       button.classList.toggle('uo', !fan && source.classList.contains('uo'));
       button.classList.toggle('glow', uo.state === 'on');
@@ -509,7 +518,7 @@
       if (more.hidden || editing >= 0) return;
       for (const button of more.querySelectorAll('.dkAct')) {
         const id = button.dataset.action;
-        if (stateful[id]) button.children[1].textContent = stateText(id);
+        if (stateful[id]) say(button.children[1], stateText(id));
       }
       paintCarry();
       paintLit();
@@ -518,6 +527,8 @@
   for (const id of ['cPenL', 'cPenR', 'cWave', 'cUoAct', 'cBack', 'cLift', 'cPeacock', 'wotageiOad', 'crowdSurf']) {
     if ($(id)) watcher.observe($(id), {attributes:true, attributeFilter:['class', 'aria-pressed'], childList:true, subtree:true, characterData:true});
   }
+  // Being locked or shoulder to shoulder shows on the jump button.
+  watcher.observe(jump, {attributes:true, attributeFilter:['class']});
   // The tutorial's steps about the buttons.
   hands[0].button.id = 'dockLeft';
   hands[1].button.id = 'dockRight';
