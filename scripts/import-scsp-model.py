@@ -397,25 +397,13 @@ def cloth(name, materials):
     return sorted(kinds)[-1 if name.startswith("sheer") else 0]
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("rig", type=Path)
-    parser.add_argument("textures", type=Path)
-    parser.add_argument("id")
-    parser.add_argument("--name", required=True)
-    parser.add_argument("--name-zh")
-    parser.add_argument("--color")
-    parser.add_argument("--order", type=int, default=2001)
-    parser.add_argument("--height", type=float, help="how tall against the body all idols share, for the portrait")
-    parser.add_argument("--rest", default="", help="blend shapes of the calm face, as NAME=WEIGHT,NAME")
-    parser.add_argument("--cheer", default=CHEER, help="blend shapes of the excited face")
-    parser.add_argument("--without", default="", help="meshes to leave out, separated by commas")
-    args = parser.parse_args()
-    data = json.loads(args.rig.read_text(encoding="utf-8"))
-    materials = json.loads((args.rig.parent / "materials.json").read_text(encoding="utf-8"))
+def sort(rig, textures, without=()):
+    """The meshes of an exported rig as (mesh, materials) for body, hair and face, with their pictures and springs."""
+    data = json.loads(rig.read_text(encoding="utf-8"))
+    materials = json.loads((rig.parent / "materials.json").read_text(encoding="utf-8"))
     bones, costume = data["bones"], data["meshes"][0]["prefab"].split("_")[2:4]
     own = {key: value for key, value in materials.items() if "_".join(costume).lower() in key.lower()}
-    springs = args.rig.parent / "cloth.json"  # Written by the exporter, see KINDS.
+    springs = rig.parent / "cloth.json"  # Written by the exporter, see KINDS.
     loose, solids = swinging(bones, json.loads(springs.read_text(encoding="utf-8"))) if springs.is_file() else ([], [])
     meshes, swaps = {}, {}
     for record in data["meshes"]:
@@ -429,9 +417,9 @@ def main():
         while name in meshes and name != "face_close":
             name += "@"  # Dress and hair may both have an "opacity".
         meshes[name] = (prefab, Mesh({**record, "name": name}))
-    pictures, body, hair, face = Pictures(args.textures, materials), [], [], []
+    pictures, body, hair, face = Pictures(textures, materials), [], [], []
     for name, (prefab, mesh) in meshes.items():
-        if name in SPARE or name.split("@")[0] in args.without.split(",") or name.startswith("M_"):
+        if name in SPARE or name.split("@")[0] in without or name.startswith("M_"):
             continue  # Named like a material, a mesh is only there to carry it.
         given = mesh.given and [mesh.given[min(i, len(mesh.given) - 1)] for i in range(len(mesh.parts))]
         if prefab.startswith("m_dress"):
@@ -458,9 +446,6 @@ def main():
     for mesh, _ in face:
         away = (mesh.pos - middle) * [1, .6, 1]
         mesh.nrm = away / np.linalg.norm(away, axis=1, keepdims=True)
-    # Not every face has every expression.
-    known = {name for mesh, _ in face for name in mesh.shapes}
-    args.cheer, args.rest = (",".join(item for item in text.split(",") if item.split("=")[0] in known) for text in (args.cheer, args.rest))
     skin = np.asarray(pictures.open(materials["M_face"]["tex"]["_MainTex"]["tex"]))[..., :3].reshape(-1, 3)
     skin = np.median(skin, axis=0)
     body_skin = next((name for _, given in body for name in given if "_skin_" in name), None)
@@ -471,16 +456,37 @@ def main():
     pictures.fringe = fringe_shadow(meshes["face_close"][1], strands)
     crown = np.concatenate([mesh.pos for mesh in strands])
     pictures.ring = [0, round(float(middle[1]) + .02, 4), round(float((crown[:, 2].min() + front[:, 2].max()) / 2), 4)]
-    around = args.rig.parent / "ring.json"
+    around = rig.parent / "ring.json"
     if around.is_file():
         about = json.loads(around.read_text(encoding="utf-8"))
         head = world(bones, next(i for i, bone in enumerate(bones) if bone["name"] == "Head"))
         x, y, z = (head @ [*about["offset"], 1])[:3]
         pictures.halo = {**about, "at": [round(-float(x), 5), round(float(y), 5), round(float(z), 5)], "radius": round(about["radius"], 4), "tilt": round(about["tilt"], 3)}
+    return argparse.Namespace(bones=bones, meshes=meshes, materials=materials, loose=loose, solids=solids, pictures=pictures, body=body, hair=hair, face=face, skin=skin)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("rig", type=Path)
+    parser.add_argument("textures", type=Path)
+    parser.add_argument("id")
+    parser.add_argument("--name", required=True)
+    parser.add_argument("--name-zh")
+    parser.add_argument("--color")
+    parser.add_argument("--order", type=int, default=2001)
+    parser.add_argument("--height", type=float, help="how tall against the body all idols share, for the portrait")
+    parser.add_argument("--rest", default="", help="blend shapes of the calm face, as NAME=WEIGHT,NAME")
+    parser.add_argument("--cheer", default=CHEER, help="blend shapes of the excited face")
+    parser.add_argument("--without", default="", help="meshes to leave out, separated by commas")
+    args = parser.parse_args()
+    parts = sort(args.rig, args.textures, args.without.split(","))
+    # Not every face has every expression.
+    known = {name for mesh, _ in parts.face for name in mesh.shapes}
+    args.cheer, args.rest = (",".join(item for item in text.split(",") if item.split("=")[0] in known) for text in (args.cheer, args.rest))
     with tempfile.TemporaryDirectory() as folder:
-        for kind, chosen in (("body", body), ("hair", hair), ("face", face)):
-            write(Path(folder) / f"{args.id}_{kind}", bones, chosen, kind, pictures, skin)
-        fan_cloth.write_loose(Path(folder), loose, solids)
+        for kind, chosen in (("body", parts.body), ("hair", parts.hair), ("face", parts.face)):
+            write(Path(folder) / f"{args.id}_{kind}", parts.bones, chosen, kind, parts.pictures, parts.skin)
+        fan_cloth.write_loose(Path(folder), parts.loose, parts.solids)
         importer = script("import-fan-model")
         importer.build(argparse.Namespace(source=Path(folder), id=args.id, body=None, hair=None, face=None, name=args.name,
                                           name_zh=args.name_zh, color=args.color, group="shiny", type=None, height=args.height, order=args.order, blink=BLINK,

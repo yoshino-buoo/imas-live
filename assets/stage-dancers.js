@@ -76,12 +76,12 @@
     #ifdef LINE
       uniform float width;
     #endif
-    #ifdef SHEEN
+    #if defined(SHEEN)||defined(HALO)
       attribute vec2 uv2;varying vec2 at2;
     #endif
     void main(){
       at=uv;
-      #ifdef SHEEN
+      #if defined(SHEEN)||defined(HALO)
         at2=uv2;
       #endif
       #include <beginnormal_vertex>
@@ -111,6 +111,15 @@
     #endif
     #ifdef RICH
       uniform sampler2D gloss,places;uniform float sharp;
+    #endif
+    #ifdef PRISM
+      uniform sampler2D dark;
+      #ifdef WHERE
+        uniform sampler2D where2;
+      #endif
+      #ifdef HALO
+        varying vec2 at2;uniform sampler2D halo;uniform vec2 haloLook;uniform vec4 ball;uniform vec3 crown;
+      #endif
     #endif
     #ifdef LINE
       uniform vec3 ink;
@@ -142,6 +151,35 @@
       #endif
       #ifdef EYE
         vec3 colour=base*light;
+      #elif defined(PRISM)
+        // Song for Prism: a painted shade beside the painted colours and a narrow step between them.
+        // One picture says where it always is in shade and how brightly light runs along the edge.
+        #ifdef WHERE
+          vec2 known=texture2D(where2,at).rg;
+        #else
+          const vec2 known=vec2(1.,0.);
+        #endif
+        float lit=smoothstep(EDGE,EDGE+SOFT,facing)*smoothstep(.35,.6,known.x);
+        base=mix(texture2D(dark,at).rgb,base,lit);
+        #ifdef FLESH
+          // Light passes through skin a little: it is reddest right beside the shade.
+          base*=mix(vec3(1.),vec3(1.,.93,.915),.7*smoothstep(.27,.33,facing)*(1.-smoothstep(.34,.5,facing)));
+        #endif
+        #ifdef HALO
+          // The light on the hair is a picture around a ball in the head. It turns to whoever
+          // looks and leans towards them, and grain in the strands breaks it up.
+          vec3 middle=(viewMatrix*vec4(ball.xyz,1.)).xyz,upright=normalize(mat3(viewMatrix)*crown);
+          vec3 here=seen-middle,across=here-max(dot(eye,here),0.)*eye;
+          vec3 hit=across+sqrt(max(ball.w*ball.w-dot(across,across),0.))*eye;
+          vec3 aside=normalize(cross(upright,-middle)),leaning=normalize(mix(upright,cross(aside,upright),haloLook.x));
+          vec3 way2=vec3(dot(hit,aside),dot(hit,leaning),dot(hit,cross(aside,leaning)));
+          way2.xz*=.9+.2*texture2D(halo,at2).g;
+          way2=normalize(way2);
+          base+=texture2D(halo,vec2(way2.x,-way2.z)/(1.+max(way2.y,-.3))*.5+.5).r*haloLook.y*step(.5,at2.y)*step(-.3,way2.y);
+        #endif
+        base=max(vec3(0.),mix(vec3(dot(base,vec3(.299,.587,.114))),base,1.07));
+        float edge=1.-abs(dot(n,eye));
+        vec3 colour=base*light+rim*mix(vec3(.22),base*1.05,.6)*smoothstep(.5,.86,edge)*smoothstep(-.25,.6,dot(n,vec3(-.55,.55,.1)))*known.y;
       #else
         #ifndef RICH
           base=max(base-.04,0.);
@@ -177,7 +215,7 @@
         colour=mix(colour,base,step(.5,part));
       #endif
       #ifdef LINE
-        #ifdef RICH
+        #if defined(RICH)
           colour=paint.rgb*paint.rgb*ink*light;
         #else
           colour=ink*light;
@@ -288,7 +326,7 @@
 
       // Meshes. Everything is placed in world space by the bones alone.
       this.uniforms = {light:{value:new T.Vector3(1, 1, 1)}, rim:{value:new T.Vector3()}, front:{value:new T.Vector3(0, 0, 1)}, crown:{value:new T.Vector3(0, 1, 0)}, width:{value:.0015},
-        deck:{value:1}, eye:{value:new T.Vector3(0, 9, 0)}, strength:{value:.3}};
+        deck:{value:1}, eye:{value:new T.Vector3(0, 9, 0)}, strength:{value:.3}, ball:{value:new T.Vector4()}};
       this.floor = [];
       this.meshes = [];
       this.disposables = [this.skeleton];
@@ -316,6 +354,15 @@
           if (p.kind === 'eye') defines.EYE = 1;
           const own = {map:{value:picture(p.map)}, shadeColour:{value:new T.Vector3(...p.shade)}};
           if (p.rich) { defines.RICH = 1; own.gloss = {value:picture(p.rich[0])}; own.places = {value:picture(p.rich[1])}; own.sharp = {value:p.rich[2]}; }
+          if (p.prism) {
+            const {of, dark, where, halo} = p.prism;
+            defines.PRISM = 1;
+            [defines.EDGE, defines.SOFT] = {hair:['-.12', '.14'], cloth:['.36', '.07'], skin:['.26', '.08']}[of] || ['.08', '.1'];
+            if (of !== 'hair' && of !== 'cloth') defines.FLESH = 1;
+            own.dark = {value:picture(dark)};
+            if (where) { defines.WHERE = 1; own.where2 = {value:picture(where)}; }
+            if (halo && mesh.uv2 && !line) { defines.HALO = 1; own.halo = {value:picture(halo.picture)}; own.haloLook = {value:new T.Vector2(halo.tilt, halo.bright)}; this.halo = halo; }
+          }
           if (line) { defines.LINE = 1; own.ink = {value:new T.Vector3(...(p.line !== true ? p.line : p.rich ? [.62, .55, .58] : [.353, .235, .118]))}; }
           else {
             if (p.glow) defines.GLOW = 1;
@@ -589,6 +636,10 @@
       const nod = mul(this.turn[this.head], inv(this.rests[this.head].q), [0, 0, 0, 1]);
       this.uniforms.front.value.set(...rot(nod, [0, 0, 1], [0, 0, 0]));
       this.uniforms.crown.value.set(...rot(nod, [0, 1, 0], [0, 0, 0]));
+      if (this.halo) {
+        const ball = rot(nod, this.halo.at.map((v, k) => v - this.rests[this.head].p[k]), [0, 0, 0]).map((v, k) => (v + this.place[this.head][k]) * s);
+        this.uniforms.ball.value.set(...ball, this.halo.radius * s);
+      }
       this.spot = [stand[0] + step[0], stand[2] + step[2]];
       this.middle = [this.place[this.hip][0] * s, this.place[this.hip][1] * s - stand[1], this.place[this.hip][2] * s];
       this.feet = this.ankles.map(i => this.place[i].map(v => v * s));
@@ -844,7 +895,8 @@
         const locks = hair.has(i);
         // Hair has no weight there, as nobody bows that deep. Balls far wider than the body keep it behind an upright head.
         strands.push({i, length:Math.hypot(...tail), toward:norm(tail.slice()), radius:s.radius, stiff:s.stiff, gravity:s.gravity, keep:1 - Math.min(.99, s.drag),
-          weight:locks && !s.gravity ? WEIGHT : 0, falls:locks ? FALL : 0, hits:s.hits.map(k => [k, locks && bodies[k].radius >= WALL && !hair.has(names.get(bodies[k].bone))]), now:null, speed:[0, 0, 0]});
+          weight:locks && !s.gravity ? WEIGHT : 0, falls:locks ? FALL : 0, hits:s.hits.map(k => [k, locks && bodies[k].radius >= WALL && !hair.has(names.get(bodies[k].bone))]), now:null, speed:[0, 0, 0],
+          carried:s.carried || 0, open:s.cone ? Math.cos(s.cone * Math.PI / 180) : -1, angle:(s.cone || 0) * Math.PI / 180, from:null});
       }
       strands.sort((a, b) => a.i - b.i);
       return {springs:strands, at:new Map(strands.map(s => [s.i, s])), bodies:bodies.map(b => ({i:names.get(b.bone), from:b.from, to:b.to, radius:b.radius}))};
@@ -880,8 +932,14 @@
           if (!s.now || reset && steps === 30) {
             const now = s.now ||= [0, 0, 0];
             for (let k = 0; k < 3; k++) { now[k] = start[k] + STILL[k] * length; speed[k] = 0; }
+            s.from = null;
           }
           const now = s.now;
+          if (s.carried && steps > 0) {
+            if (s.from) for (let k = 0; k < 3; k++) now[k] += (start[k] - s.from[k]) * s.carried;
+            s.from = s.fromKept ||= [0, 0, 0];
+            for (let k = 0; k < 3; k++) s.from[k] = start[k];
+          }
           for (let k = 0; k < 3; k++) WAY[k] = now[k] - start[k];
           if (steps > 0) {
             // The weight is held up in the pose the hair was drawn in, and pulls in any other.
@@ -908,6 +966,10 @@
             for (let k = 0; k < 3; k++) WAY[k] = WAY[k] * length + AWAY[k] / far * firm * (wide - far);
             norm(WAY);
           }
+          if (s.open > -1) {
+            const dot = WAY[0] * STILL[0] + WAY[1] * STILL[1] + WAY[2] * STILL[2];
+            if (dot < s.open) rot(part(between(STILL, WAY, BQ), s.angle / Math.max(.001, Math.acos(Math.max(-1, dot)))), STILL, WAY);
+          }
           for (let k = 0; k < 3; k++) TIP[k] = start[k] + WAY[k] * length;
           if (steps > 0) {
             for (let k = 0; k < 3; k++) V1[k] = TIP[k] - now[k];
@@ -922,14 +984,14 @@
       } while (steps > 0);
     }
 
-    // look: expression number, shut: eyes closed, vowel: -1 or the shape sung now.
+    // look: expression number, shut: eyes closed, vowel: -1 or the shape sung now, or how far each one is on its way.
     express(look, shut, vowel, dt) {
       if (!this.face) return;
-      const goal = this.about.looks[look]?.[shut ? 1 : 0] || {}, shape = this.shape;
+      const goal = this.about.looks[look]?.[shut ? 1 : 0] || {}, shape = this.shape, sung = Array.isArray(vowel) && vowel.some(v => v > 0) && vowel;
       let changed = false;
       for (let k = 0; k < shape.length; k++) {
-        const target = k < this.mouths && vowel >= 0 ? (k === vowel ? (k === 1 ? .77 : 1) : 0) : goal[k] || 0;
-        const pace = dt / (k < this.mouths ? .11 : .1);
+        const target = k < this.mouths && sung ? sung[k] || 0 : k < this.mouths && vowel >= 0 ? (k === vowel ? (k === 1 ? .77 : 1) : 0) : goal[k] || 0;
+        const pace = dt / (k < this.mouths ? sung ? .05 : .11 : .1);
         shape[k] += Math.max(-pace, Math.min(pace, target - shape[k]));
         if (Math.abs(shape[k] - this.shown[k]) > .002) changed = true;
       }

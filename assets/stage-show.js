@@ -369,7 +369,7 @@
   const opener = document.getElementById('showOpen'), box = document.getElementById('showList'), buttons = new Map();
   const categories = [
     {names:['偶像大师', 'アイドルマスター'], series:{
-      '765':['本家', '本家'], million:['剧场', 'シアター'], cinderella:['346', '346']
+      '765':['本家', '本家'], million:['剧场', 'シアター'], cinderella:['346', '346'], shiny:['283', '283']
     }},
     {names:['其他', 'その他'], series:{other:null}}
   ];
