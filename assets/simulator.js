@@ -1238,7 +1238,9 @@ const liveTorso=wallPose&&(liveUpperArm(e,-1)||liveUpperArm(e,1)||Math.abs(_hb)>
 const artPose=wallX?wallPose:livePose??(liveTorso?null:wallPose);
 const legPose=wallPose??artPose;
 a.cheer = null;
-if (a.avatar && fineMotions() && !wallPose && !e.init && !e.wLift && !_kg && !e.sit && Math.abs(_hb)<.01) {
+// Swaying shoulder to shoulder and sitting fade out by a share of what is left, so they never end at
+// exactly nothing: asking for that kept the recorded calls away for good after the first sway.
+if (a.avatar && fineMotions() && !wallPose && !e.init && !e.wLift && _kg<.01 && !(e.sit>.01) && Math.abs(_hb)<.01) {
   const allowHands = !artPose && e.cl<.05 && e.ug<.05 && e.fg<.05 && e.pr<.05 && !e.wave;
   if (!allowHands) window.createMotionClips?.resetHands(e);
   let motion = artPose?.cheer || (allowHands
