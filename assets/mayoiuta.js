@@ -360,7 +360,7 @@ function ensureBase(){
       fans?.draw(scene,activeCamera,audience,clock,lightCues);
       const {x:w,y:h}=renderer.getSize(viewSize);
       const chosen=document.getElementById('renderScale').value;
-      const dpr=chosen==='auto'?Math.min(Math.max(devicePixelRatio,1.25),2,Math.sqrt(2640000/(w*h))):window.__renderRatio();
+      const dpr=chosen==='auto'&&!matchMedia('(pointer:coarse)').matches?Math.min(Math.max(devicePixelRatio,1.25),2,Math.sqrt(2640000/(w*h))):window.__renderRatio();
       if(w&&h&&renderer.getPixelRatio()!==dpr)renderer.setPixelRatio(dpr);
       const fog=scene.fog.density;
       if(performing)scene.fog.density=.011;

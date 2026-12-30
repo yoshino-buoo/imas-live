@@ -13,8 +13,11 @@
   const WEIGHT = .65, WALL = .2, DEEP = .07, FALL = 3, FAST = .16;
 
   // ---- Small sums on plain numbers, as [x, y, z, w] and [x, y, z] ------------
+  // hang(), swing() and sway() run for every strand of every member on every picture, several steps each.
+  // They write into the lists below and into the lists they keep, and make no new ones: the sums
+  // and their order are exactly those of the plain form, so every number comes out the same.
   const mul = (a, b, o) => {
-    const [ax, ay, az, aw] = a, [bx, by, bz, bw] = b;
+    const ax = a[0], ay = a[1], az = a[2], aw = a[3], bx = b[0], by = b[1], bz = b[2], bw = b[3];
     o[0] = aw * bx + ax * bw + ay * bz - az * by;
     o[1] = aw * by - ax * bz + ay * bw + az * bx;
     o[2] = aw * bz + ax * by - ay * bx + az * bw;
@@ -23,14 +26,20 @@
   };
   const inv = q => [-q[0], -q[1], -q[2], q[3]];
   const rot = (q, v, o) => {
-    const [x, y, z, w] = q, [a, b, c] = v;
+    const x = q[0], y = q[1], z = q[2], w = q[3], a = v[0], b = v[1], c = v[2];
     const s = 2 * (y * c - z * b), t = 2 * (z * a - x * c), u = 2 * (x * b - y * a);
     o[0] = a + w * s + y * u - z * t;
     o[1] = b + w * t + z * s - x * u;
     o[2] = c + w * u + x * t - y * s;
     return o;
   };
-  const norm = v => { const l = Math.hypot(...v) || 1; for (let i = 0; i < v.length; i++) v[i] /= l; return v; };
+  const norm = v => {
+    const n = v.length, l = (n === 3 ? Math.hypot(v[0], v[1], v[2]) : n === 4 ? Math.hypot(v[0], v[1], v[2], v[3]) : Math.hypot(...v)) || 1;
+    for (let i = 0; i < n; i++) v[i] /= l;
+    return v;
+  };
+  const turnBack = (q, o) => { o[0] = -q[0]; o[1] = -q[1]; o[2] = -q[2]; o[3] = q[3]; return o; };
+  const hyp = v => Math.hypot(v[0], v[1], v[2]);
   const about = (axis, angle) => { const q = [0, 0, 0, Math.cos(angle / 2)]; q[axis] = Math.sin(angle / 2); return q; };
   const angleAbout = (q, axis) => { const a = 2 * Math.atan2(q[axis], q[3]); return a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a; };
   const part = (q, amount) => { // That share of a turn.
@@ -39,11 +48,23 @@
     const k = side * Math.sin(half * amount) / Math.sin(half);
     return [q[0] * k, q[1] * k, q[2] * k, Math.cos(half * amount)];
   };
-  const between = (a, b) => { // The shortest turn from one direction to another.
-    const d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    if (d < -.9999) return Math.abs(a[0]) < .9 ? norm([0, -a[2], a[1], 0]) : norm([a[2], 0, -a[0], 0]);
-    return norm([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0], 1 + d]);
+  const between = (a, b, o = [0, 0, 0, 0]) => { // The shortest turn from one direction to another.
+    const ax = a[0], ay = a[1], az = a[2], d = ax * b[0] + ay * b[1] + az * b[2];
+    if (d < -.9999) {
+      if (Math.abs(ax) < .9) { o[0] = 0; o[1] = -az; o[2] = ay; } else { o[0] = az; o[1] = 0; o[2] = -ax; }
+      o[3] = 0;
+      return norm(o);
+    }
+    const x = ay * b[2] - az * b[1], y = az * b[0] - ax * b[2], z = ax * b[1] - ay * b[0];
+    o[0] = x; o[1] = y; o[2] = z; o[3] = 1 + d;
+    return norm(o);
   };
+  // Lists to work in. Nothing is kept in them from one strand to the next.
+  const HOME = [0, 0, 0, 1], BQ = [0, 0, 0, 1], Q1 = [0, 0, 0, 1], Q2 = [0, 0, 0, 1], COAT = [0, 0, 0, 1];
+  const ARM = [0, 0, 0], STILL = [0, 0, 0], WAY = [0, 0, 0], TIP = [0, 0, 0], AWAY = [0, 0, 0], SPOT = [0, 0, 0], OUT = [0, 0, 0], FLAT = [0, 0, 0];
+  const V1 = [0, 0, 0], V2 = [0, 0, 0], V3 = [0, 0, 0], E0 = [0, 0, 0], E1 = [0, 0, 0], LEG = [0, 0, 0], ACROSS = [0, 0, 0], FROM = [0, 0, 0];
+  const S_TIP = [0, 0, 0], S_WAY = [0, 0, 0], S_CARRIED = [0, 0, 0], S_FROM = [0, 0, 0], S_AWAY = [0, 0, 0], S_Q = [0, 0, 0, 1], S_V = [0, 0, 0], S_GOAL = [0, 0, 0];
+  const DOWN = [0, -1, 0], UP = [0, 1, 0];
 
   // ---- Look: painted colours in two tones, lit as the game lights its members ----
   // Each member has a light of their own, which the script colours, and a thin line of another
@@ -639,94 +660,129 @@
       this.left = reset ? 0 : Math.min(.1, (this.left || 0) + dt);
       let steps = reset ? 30 : Math.floor(this.left / STEP + .001);
       this.left -= reset ? 0 : steps * STEP;
-      const balls = [];
-      for (const shape of new Set(this.springs.flatMap(s => s.hits))) {
-        const centre = rot(this.turn[shape.i], shape.offset, [0, 0, 0]).map((v, k) => v + this.place[shape.i][k]), way = [0, 0, 0];
-        way[shape.axis] = 1;
-        rot(this.turn[shape.i], way, way);
+      const {turn, place, parent, rest, shift, rests} = this;
+      const shapes = this.hitShapes ||= [...new Set(this.springs.flatMap(s => s.hits))];
+      const where = this.hitBalls ||= new Map(shapes.map(shape => [shape, {centre:[0, 0, 0], way:[0, 0, 0], half:0}]));
+      for (let n = 0; n < shapes.length; n++) {
+        const shape = shapes[n], ball = where.get(shape), {centre, way} = ball;
         if (shape.kind === 'Bridge') {
-          const a = this.place[shape.i], b = this.place[shape.end], line = b.map((v, k) => v - a[k]), long = Math.hypot(...line);
-          balls.push([shape, {centre:a.map((v, k) => (v + b[k]) / 2), way:line.map(v => v / long), half:long / 2}]);
-        } else balls.push([shape, {centre, way, half:shape.length / 2}]);
+          const a = place[shape.i], b = place[shape.end];
+          for (let k = 0; k < 3; k++) V1[k] = b[k] - a[k];
+          const long = hyp(V1);
+          for (let k = 0; k < 3; k++) { centre[k] = (a[k] + b[k]) / 2; way[k] = V1[k] / long; }
+          ball.half = long / 2;
+        } else {
+          const q = turn[shape.i], c = place[shape.i];
+          rot(q, shape.offset, centre);
+          for (let k = 0; k < 3; k++) centre[k] = centre[k] + c[k];
+          way[0] = way[1] = way[2] = 0;
+          way[shape.axis] = 1;
+          rot(q, way, way);
+          ball.half = shape.length / 2;
+        }
       }
-      const lifts = new Map();
-      const where = new Map(balls);
       // A skirt or coat over bare legs: each strip stays on its own outer side of the legs. That
       // side goes with a leg: what hangs in front of it lies on top once the thigh is raised.
-      const hip = this.parent[this.thighs[0]], coat = !this.sheet && hip != null && mul(this.turn[hip], inv(this.rests[hip].q), [0, 0, 0, 1]);
-      if (coat) for (const i of this.thighs) {
-        const {q} = this.rests[i], down = [0, -1, 0], own = rot(inv(q), down, [0, 0, 0]);
-        lifts.set(i, mul(between(rot(coat, down, [0, 0, 0]), rot(this.turn[i], own, [0, 0, 0])), coat, [0, 0, 0, 1]));
+      const lifts = this.lifts ||= new Map();
+      const hip = parent[this.thighs[0]], coat = !this.sheet && hip != null;
+      if (coat) {
+        mul(turn[hip], turnBack(rests[hip].q, Q1), COAT);
+        for (const i of this.thighs) {
+          let lift = lifts.get(i);
+          if (!lift) lifts.set(i, lift = [0, 0, 0, 1]);
+          rot(turnBack(rests[i].q, Q1), DOWN, V1);
+          mul(between(rot(COAT, DOWN, V2), rot(turn[i], V1, V3), BQ), COAT, lift);
+        }
       }
+      const order = this.looseOrder, sprung = this.looseSprings ||= order.map(i => this.sprung.get(i));
       do {
-        for (const i of this.looseOrder) {
-          const p = this.parent[i], home = mul(this.turn[p], this.rest[i], [0, 0, 0, 1]), start = this.place[i], arm = rot(this.turn[p], this.shift[i], [0, 0, 0]);
-          for (let k = 0; k < 3; k++) start[k] = this.place[p][k] + arm[k];
-          const s = this.sprung.get(i);
-          if (!s) { this.turn[i] = home; continue; }
-          const still = rot(home, s.toward, [0, 0, 0]);
-          if (!s.now || reset && steps === 30) { s.now = start.map((v, k) => v + still[k] * s.length); s.before = s.now.slice(); s.from = null; }
+        for (let n = 0; n < order.length; n++) {
+          const i = order[n], p = parent[i], start = place[i], from = place[p], s = sprung[n], own = turn[i];
+          mul(turn[p], rest[i], HOME);
+          rot(turn[p], shift[i], ARM);
+          for (let k = 0; k < 3; k++) start[k] = from[k] + ARM[k];
+          if (!s) { own[0] = HOME[0]; own[1] = HOME[1]; own[2] = HOME[2]; own[3] = HOME[3]; continue; }
+          rot(HOME, s.toward, STILL);
+          const length = s.length;
+          if (!s.now || reset && steps === 30) {
+            const now = s.now ||= [0, 0, 0];
+            for (let k = 0; k < 3; k++) s.before[k] = now[k] = start[k] + STILL[k] * length;
+            s.from = null;
+          }
           if (s.free) {
-            this.turn[i] = mul(between(still, this.sway(s, start, still, home, where, steps > 0)), home, [0, 0, 0, 1]);
+            mul(between(STILL, this.sway(s, start, STILL, HOME, where, steps > 0), BQ), HOME, own);
             continue;
           }
-          let tip = s.now;
+          const now = s.now, before = s.before;
           if (steps > 0) {
-            tip = s.now.map((v, k) => v + (v - s.before[k]) * (1 - s.drag) + still[k] * s.stiff * 1.7);
-            tip[1] -= .002;
-            s.before = s.now;
-          }
-          let way;
+            for (let k = 0; k < 3; k++) TIP[k] = now[k] + (now[k] - before[k]) * (1 - s.drag) + STILL[k] * s.stiff * 1.7;
+            TIP[1] -= .002;
+            for (let k = 0; k < 3; k++) before[k] = now[k];
+          } else for (let k = 0; k < 3; k++) TIP[k] = now[k];
           for (let round = 0; round < 2; round++) {
-            way = norm(tip.map((v, k) => v - start[k]));
-            const dot = way[0] * still[0] + way[1] * still[1] + way[2] * still[2];
-            if (dot < s.limit) way = rot(part(between(still, way), s.angle / Math.max(.001, Math.acos(Math.max(-1, Math.min(1, dot))))), still, [0, 0, 0]);
-            tip = start.map((v, k) => v + way[k] * s.length);
+            for (let k = 0; k < 3; k++) WAY[k] = TIP[k] - start[k];
+            norm(WAY);
+            const dot = WAY[0] * STILL[0] + WAY[1] * STILL[1] + WAY[2] * STILL[2];
+            if (dot < s.limit) rot(part(between(STILL, WAY, BQ), s.angle / Math.max(.001, Math.acos(Math.max(-1, Math.min(1, dot))))), STILL, WAY);
+            for (let k = 0; k < 3; k++) TIP[k] = start[k] + WAY[k] * length;
             if (round) break;
-            for (const hit of s.hits) {
-              const {centre, way:along, half} = where.get(hit);
+            const hits = s.hits, layers = s.skirt ? 2 : 1;
+            for (let h = 0; h < hits.length; h++) {
+              const hit = hits[h], ball = where.get(hit), centre = ball.centre, along = ball.way, half = ball.half;
               // Cloth has another skirt under it: keep clear of that as well, also half way up.
-              for (const [share, thick] of s.skirt ? [[.6, .6], [1, 1]] : [[1, .6]]) {
-                const spot = share === 1 ? tip : start.map((v, k) => v + (tip[k] - v) * share);
+              for (let layer = 0; layer < layers; layer++) {
+                const share = s.skirt && !layer ? .6 : 1, thick = s.skirt && layer ? 1 : .6;
+                let spot = TIP;
+                if (share !== 1) { spot = SPOT; for (let k = 0; k < 3; k++) SPOT[k] = start[k] + (TIP[k] - start[k]) * share; }
                 const t = half ? Math.max(-half, Math.min(half, (spot[0] - centre[0]) * along[0] + (spot[1] - centre[1]) * along[1] + (spot[2] - centre[2]) * along[2])) : 0;
-                const away = spot.map((v, k) => v - centre[k] - along[k] * t), far = Math.hypot(...away), need = hit.radius + s.radius * thick;
+                for (let k = 0; k < 3; k++) AWAY[k] = spot[k] - centre[k] - along[k] * t;
+                const far = hyp(AWAY), need = hit.radius + s.radius * thick;
                 if (coat && s.skirt && this.outer(s).includes(hit.i)) {
-                  const out = rot(lifts.get(hit.i), s.out, [0, 0, 0]), lean = out[0] * along[0] + out[1] * along[1] + out[2] * along[2];
-                  const flat = out.map((v, k) => v - along[k] * lean), size = Math.hypot(...flat);
+                  rot(lifts.get(hit.i), s.out, OUT);
+                  const lean = OUT[0] * along[0] + OUT[1] * along[1] + OUT[2] * along[2];
+                  for (let k = 0; k < 3; k++) FLAT[k] = OUT[k] - along[k] * lean;
+                  const size = hyp(FLAT);
                   if (size > .4) {
-                    const depth = (away[0] * flat[0] + away[1] * flat[1] + away[2] * flat[2]) / size, wide = Math.sqrt(Math.max(0, far * far - depth * depth));
+                    const depth = (AWAY[0] * FLAT[0] + AWAY[1] * FLAT[1] + AWAY[2] * FLAT[2]) / size, wide = Math.sqrt(Math.max(0, far * far - depth * depth));
                     // Broad and flat: between two strips the cloth is straight, and a leg may be right there.
                     const lack = wide < need * WIDE ? need * Math.sqrt(1 - (wide / need / WIDE) ** 4) - depth : 0;
-                    if (lack > 0) tip = tip.map((v, k) => v + flat[k] / size * lack / share);
+                    if (lack > 0) for (let k = 0; k < 3; k++) TIP[k] = TIP[k] + FLAT[k] / size * lack / share;
                     continue;
                   }
                 }
-                if (far < need && far > 1e-5) tip = tip.map((v, k) => v + away[k] / far * (need - far) / share);
+                if (far < need && far > 1e-5) for (let k = 0; k < 3; k++) TIP[k] = TIP[k] + AWAY[k] / far * (need - far) / share;
               }
             }
           }
           if (s.skirt && this.sheet) {
             // Between the legs the skirt below is stretched into one sheet. Stay outside it.
             const {across, ahead, legs} = this.sheet, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-            const side = s.side ||= dot(rot(this.rests[i].q, s.toward, [0, 0, 0]), [0, 0, 1]) * s.length + this.rests[i].p[2] > .02 ? 1 : -1, panel = this.sheet[side];
-            const ends = legs.map(([hip, knee]) => {
-              const leg = knee.map((v, k) => v - hip[k]), u = Math.max(0, Math.min(1, dot(tip.map((v, k) => v - hip[k]), leg) / dot(leg, leg)));
-              return hip.map((v, k) => v + leg[k] * u);
-            });
-            const wide = ends[0].map((v, k) => v - ends[1][k]), u = dot(tip.map((v, k) => v - ends[1][k]), wide) / Math.max(1e-4, dot(wide, wide));
+            const side = s.side ||= dot(rot(rests[i].q, s.toward, [0, 0, 0]), [0, 0, 1]) * length + rests[i].p[2] > .02 ? 1 : -1, panel = this.sheet[side];
+            for (let l = 0; l < 2; l++) {
+              const top = legs[l][0], knee = legs[l][1], end = l ? E1 : E0;
+              for (let k = 0; k < 3; k++) { LEG[k] = knee[k] - top[k]; V1[k] = TIP[k] - top[k]; }
+              const u = Math.max(0, Math.min(1, dot(V1, LEG) / dot(LEG, LEG)));
+              for (let k = 0; k < 3; k++) end[k] = top[k] + LEG[k] * u;
+            }
+            for (let k = 0; k < 3; k++) { ACROSS[k] = E0[k] - E1[k]; V1[k] = TIP[k] - E1[k]; }
+            const u = dot(V1, ACROSS) / Math.max(1e-4, dot(ACROSS, ACROSS));
             let edge = -Infinity;
-            if (u > 0 && u < 1) edge = side * dot(ends[1].map((v, k) => v + wide[k] * u), ahead) + .125;
-            const from = panel && tip.map((v, k) => v - panel.at[k]);
-            if (from && Math.abs(dot(from, across)) < .11) edge = Math.max(edge, side * (dot(panel.at, ahead) + panel.slope * Math.max(0, dot(from, panel.down))) + .03);
-            const lack = edge - side * dot(tip, ahead);
+            if (u > 0 && u < 1) {
+              for (let k = 0; k < 3; k++) V1[k] = E1[k] + ACROSS[k] * u;
+              edge = side * dot(V1, ahead) + .125;
+            }
+            if (panel) for (let k = 0; k < 3; k++) FROM[k] = TIP[k] - panel.at[k];
+            if (panel && Math.abs(dot(FROM, across)) < .11) edge = Math.max(edge, side * (dot(panel.at, ahead) + panel.slope * Math.max(0, dot(FROM, panel.down))) + .03);
+            const lack = edge - side * dot(TIP, ahead);
             if (lack > 0 && lack < .3) {
-              tip = tip.map((v, k) => v + ahead[k] * lack * side);
-              way = norm(tip.map((v, k) => v - start[k]));
-              tip = start.map((v, k) => v + way[k] * s.length);
+              for (let k = 0; k < 3; k++) TIP[k] = TIP[k] + ahead[k] * lack * side;
+              for (let k = 0; k < 3; k++) WAY[k] = TIP[k] - start[k];
+              norm(WAY);
+              for (let k = 0; k < 3; k++) TIP[k] = start[k] + WAY[k] * length;
             }
           }
-          s.now = tip;
-          this.turn[i] = mul(between(still, way), home, [0, 0, 0, 1]);
+          for (let k = 0; k < 3; k++) now[k] = TIP[k];
+          mul(between(STILL, WAY, BQ), HOME, own);
         }
         steps--;
       } while (steps > 0);
@@ -734,39 +790,48 @@
 
     // Hair, ribbons and the like by all that the game says about them: how far a tip is carried along when
     // its bone moves, a weight of its own, and how far it may turn to each side.
+    // The way it gives back is only good until the next call.
     sway(s, start, still, home, where, moves) {
-      let tip = s.now;
+      const now = s.now, before = s.before, length = s.length, tip = S_TIP, way = S_WAY;
       if (moves) {
-        const carried = s.from ? start.map((v, k) => (v - s.from[k]) * s.follow) : [0, 0, 0];
-        tip = s.now.map((v, k) => v + carried[k] + (v - s.before[k]) * (1 - s.drag) + still[k] * s.stiff);
+        if (s.from) for (let k = 0; k < 3; k++) S_CARRIED[k] = (start[k] - s.from[k]) * s.follow;
+        else S_CARRIED[0] = S_CARRIED[1] = S_CARRIED[2] = 0;
+        for (let k = 0; k < 3; k++) tip[k] = now[k] + S_CARRIED[k] + (now[k] - before[k]) * (1 - s.drag) + still[k] * s.stiff;
         tip[1] += s.gravity;
-        s.before = s.now.map((v, k) => v + carried[k]);
-        s.from = start.slice();
-      }
-      const way = [0, 0, 0], reach = () => {
+        for (let k = 0; k < 3; k++) before[k] = now[k] + S_CARRIED[k];
+        s.from = s.fromKept ||= [0, 0, 0];
+        for (let k = 0; k < 3; k++) s.from[k] = start[k];
+      } else for (let k = 0; k < 3; k++) tip[k] = now[k];
+      for (let k = 0; k < 3; k++) way[k] = tip[k] - start[k];
+      norm(way);
+      for (let k = 0; k < 3; k++) tip[k] = start[k] + way[k] * length;
+      const hits = s.hits;
+      for (let round = s.twice ? 2 : 1; round; round--) for (let h = 0; h < hits.length; h++) {
+        const hit = hits[h], ball = where.get(hit), centre = ball.centre, along = ball.way, half = ball.half;
+        for (let k = 0; k < 3; k++) S_FROM[k] = tip[k] - centre[k];
+        const t = S_FROM[0] * along[0] + S_FROM[1] * along[1] + S_FROM[2] * along[2], u = Math.max(-half, Math.min(half, t));
+        for (let k = 0; k < 3; k++) S_AWAY[k] = S_FROM[k] - along[k] * u;
+        const far = hyp(S_AWAY), need = hit.radius + s.radius;
+        if (far >= need || far < 1e-5) continue;
+        for (let k = 0; k < 3; k++) tip[k] = tip[k] + S_AWAY[k] / far * (need - far);
         for (let k = 0; k < 3; k++) way[k] = tip[k] - start[k];
         norm(way);
-        tip = start.map((v, k) => v + way[k] * s.length);
-      };
-      reach();
-      for (let round = s.twice ? 2 : 1; round; round--) for (const hit of s.hits) {
-        const {centre, way:along, half} = where.get(hit), from = tip.map((v, k) => v - centre[k]), t = from[0] * along[0] + from[1] * along[1] + from[2] * along[2];
-        const u = Math.max(-half, Math.min(half, t)), away = from.map((v, k) => v - along[k] * u), far = Math.hypot(...away), need = hit.radius + s.radius;
-        if (far >= need || far < 1e-5) continue;
-        tip = tip.map((v, k) => v + away[k] / far * (need - far));
-        reach();
+        for (let k = 0; k < 3; k++) tip[k] = start[k] + way[k] * length;
       }
       if (s.range) {
         // Bones point along x. The angles are those about y and z from the pose at rest, and count the other way round here.
-        const angles = v => [Math.atan2(v[2], v[0]), Math.asin(Math.max(-1, Math.min(1, -v[1])))];
-        const rest = s.zero ||= angles(s.toward), now = angles(rot(inv(home), way, [0, 0, 0]));
-        const [a, b] = now.map((v, k) => rest[k] + Math.max(s.range[k * 2] * Math.PI / 180, Math.min(s.range[k * 2 + 1] * Math.PI / 180, v - rest[k])));
-        if (Math.abs(a - now[0]) + Math.abs(b - now[1]) > 1e-6) {
-          rot(home, [Math.cos(b) * Math.cos(a), -Math.sin(b), Math.cos(b) * Math.sin(a)], way);
-          tip = start.map((v, k) => v + way[k] * s.length);
+        const rest = s.zero ||= [Math.atan2(s.toward[2], s.toward[0]), Math.asin(Math.max(-1, Math.min(1, -s.toward[1])))], range = s.range;
+        rot(turnBack(home, S_Q), way, S_V);
+        const now0 = Math.atan2(S_V[2], S_V[0]), now1 = Math.asin(Math.max(-1, Math.min(1, -S_V[1])));
+        const a = rest[0] + Math.max(range[0] * Math.PI / 180, Math.min(range[1] * Math.PI / 180, now0 - rest[0]));
+        const b = rest[1] + Math.max(range[2] * Math.PI / 180, Math.min(range[3] * Math.PI / 180, now1 - rest[1]));
+        if (Math.abs(a - now0) + Math.abs(b - now1) > 1e-6) {
+          S_GOAL[0] = Math.cos(b) * Math.cos(a); S_GOAL[1] = -Math.sin(b); S_GOAL[2] = Math.cos(b) * Math.sin(a);
+          rot(home, S_GOAL, way);
+          for (let k = 0; k < 3; k++) tip[k] = start[k] + way[k] * length;
         }
       }
-      s.now = tip;
+      for (let k = 0; k < 3; k++) now[k] = tip[k];
       return way;
     }
 
@@ -791,41 +856,67 @@
       this.left = reset ? 0 : Math.min(.1, (this.left || 0) + dt);
       let steps = reset ? 30 : Math.floor(this.left / STEP + .001);
       this.left -= reset ? 0 : steps * STEP;
-      const {at, bodies} = this.ropes, world = ({i}, v) => rot(this.turn[i], v, [0, 0, 0]).map((c, k) => c + this.place[i][k]);
-      const balls = bodies.map(b => { const from = world(b, b.from), line = world(b, b.to).map((v, k) => v - from[k]); return {from, line, long:line[0] ** 2 + line[1] ** 2 + line[2] ** 2, radius:b.radius}; });
+      const {at, bodies} = this.ropes, {turn, place, parent, rest, shift, rests} = this;
+      const balls = this.ropes.balls ||= bodies.map(b => ({from:[0, 0, 0], line:[0, 0, 0], long:0, radius:b.radius}));
+      for (let n = 0; n < bodies.length; n++) {
+        const b = bodies[n], ball = balls[n], {from, line} = ball, q = turn[b.i], c = place[b.i];
+        rot(q, b.from, from);
+        rot(q, b.to, line);
+        for (let k = 0; k < 3; k++) { from[k] = from[k] + c[k]; line[k] = line[k] + c[k] - from[k]; }
+        ball.long = line[0] ** 2 + line[1] ** 2 + line[2] ** 2;
+      }
       const ease = (v, a, b) => { const u = Math.max(0, Math.min(1, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
-      const upright = ease(rot(mul(this.turn[this.head], inv(this.rests[this.head].q), [0, 0, 0, 1]), [0, 1, 0], [0, 0, 0])[1], .6, .95);
+      const upright = ease(rot(mul(turn[this.head], turnBack(rests[this.head].q, Q1), Q2), UP, V1)[1], .6, .95);
+      const order = this.looseOrder, springs = this.ropes.loose ||= order.map(i => at.get(i));
       do {
-        for (const i of this.looseOrder) {
-          const p = this.parent[i], home = mul(this.turn[p], this.rest[i], [0, 0, 0, 1]), start = this.place[i], arm = rot(this.turn[p], this.shift[i], [0, 0, 0]), s = at.get(i);
-          for (let k = 0; k < 3; k++) start[k] = this.place[p][k] + arm[k];
-          if (!s) { this.turn[i] = home; continue; }
-          const still = rot(home, s.toward, [0, 0, 0]);
-          if (!s.now || reset && steps === 30) { s.now = start.map((v, k) => v + still[k] * s.length); s.speed = [0, 0, 0]; }
-          let way = s.now.map((v, k) => v - start[k]);
+        for (let n = 0; n < order.length; n++) {
+          const i = order[n], p = parent[i], start = place[i], above = place[p], s = springs[n], own = turn[i];
+          mul(turn[p], rest[i], HOME);
+          rot(turn[p], shift[i], ARM);
+          for (let k = 0; k < 3; k++) start[k] = above[k] + ARM[k];
+          if (!s) { own[0] = HOME[0]; own[1] = HOME[1]; own[2] = HOME[2]; own[3] = HOME[3]; continue; }
+          rot(HOME, s.toward, STILL);
+          const length = s.length, speed = s.speed;
+          if (!s.now || reset && steps === 30) {
+            const now = s.now ||= [0, 0, 0];
+            for (let k = 0; k < 3; k++) { now[k] = start[k] + STILL[k] * length; speed[k] = 0; }
+          }
+          const now = s.now;
+          for (let k = 0; k < 3; k++) WAY[k] = now[k] - start[k];
           if (steps > 0) {
             // The weight is held up in the pose the hair was drawn in, and pulls in any other.
-            const up = s.weight ? rot(mul(home, inv(this.rests[i].q), [0, 0, 0, 1]), [0, s.weight, 0], [0, 0, 0]) : [0, 0, 0];
+            if (s.weight) { V2[0] = 0; V2[1] = s.weight; V2[2] = 0; rot(mul(HOME, turnBack(rests[i].q, Q1), Q2), V2, V1); }
+            else V1[0] = V1[1] = V1[2] = 0;
             let push = s.stiff;
-            if (s.falls) { const to = norm(way.slice()); push *= 1 + s.falls * Math.min(1, 1 - (to[0] * still[0] + to[1] * still[1] + to[2] * still[2])); }
-            way = way.map((v, k) => v + s.speed[k] * s.keep + (still[k] + up[k] - (k === 1 ? s.weight : 0)) * push - (k === 1 ? s.gravity : 0));
+            if (s.falls) {
+              V3[0] = WAY[0]; V3[1] = WAY[1]; V3[2] = WAY[2];
+              norm(V3);
+              push *= 1 + s.falls * Math.min(1, 1 - (V3[0] * STILL[0] + V3[1] * STILL[1] + V3[2] * STILL[2]));
+            }
+            for (let k = 0; k < 3; k++) WAY[k] = WAY[k] + speed[k] * s.keep + (STILL[k] + V1[k] - (k === 1 ? s.weight : 0)) * push - (k === 1 ? s.gravity : 0);
           }
-          norm(way);
-          for (const [number, wall] of s.hits) {
-            const {from, line, long, radius} = balls[number], tip = way.map((v, k) => start[k] + v * s.length - from[k]);
-            const t = long > 1e-8 ? Math.max(0, Math.min(1, (tip[0] * line[0] + tip[1] * line[1] + tip[2] * line[2]) / long)) : 0;
-            const away = tip.map((v, k) => v - line[k] * t), far = Math.hypot(...away), wide = radius + s.radius;
+          norm(WAY);
+          const hits = s.hits;
+          for (let h = 0; h < hits.length; h++) {
+            const ball = balls[hits[h][0]], wall = hits[h][1], {from, line, long, radius} = ball;
+            for (let k = 0; k < 3; k++) TIP[k] = start[k] + WAY[k] * length - from[k];
+            const t = long > 1e-8 ? Math.max(0, Math.min(1, (TIP[0] * line[0] + TIP[1] * line[1] + TIP[2] * line[2]) / long)) : 0;
+            for (let k = 0; k < 3; k++) AWAY[k] = TIP[k] - line[k] * t;
+            const far = hyp(AWAY), wide = radius + s.radius;
             if (far >= wide || far < 1e-5) continue;
             const firm = wall ? upright * (1 - ease(wide - far, DEEP * .4, DEEP)) : 1;
-            way = norm(way.map((v, k) => v * s.length + away[k] / far * firm * (wide - far)));
+            for (let k = 0; k < 3; k++) WAY[k] = WAY[k] * length + AWAY[k] / far * firm * (wide - far);
+            norm(WAY);
           }
-          const tip = start.map((v, k) => v + way[k] * s.length);
+          for (let k = 0; k < 3; k++) TIP[k] = start[k] + WAY[k] * length;
           if (steps > 0) {
-            const speed = tip.map((v, k) => v - s.now[k]), size = Math.hypot(...speed);
-            s.speed = size > FAST ? speed.map(v => v * FAST / size) : speed;
+            for (let k = 0; k < 3; k++) V1[k] = TIP[k] - now[k];
+            const size = hyp(V1);
+            if (size > FAST) for (let k = 0; k < 3; k++) speed[k] = V1[k] * FAST / size;
+            else for (let k = 0; k < 3; k++) speed[k] = V1[k];
           }
-          s.now = tip;
-          this.turn[i] = mul(between(still, way), home, [0, 0, 0, 1]);
+          for (let k = 0; k < 3; k++) now[k] = TIP[k];
+          mul(between(STILL, WAY, BQ), HOME, own);
         }
         steps--;
       } while (steps > 0);

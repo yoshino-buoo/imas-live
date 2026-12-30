@@ -265,3 +265,5 @@
 }
 @keyframes more-in{from{transform:translateY(6px);opacity:0}}
 @media(prefers-reduced-motion:reduce){.dkMore{animation:none}#dock *{transition-duration:.01s!important}}
+/* As for the bars at the top (ui.css): no blurring behind the dock on a phone. */
+@media(pointer:coarse){.dkTray{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(17,18,28,.86)}}

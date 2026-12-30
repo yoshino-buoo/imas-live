@@ -286,7 +286,7 @@ for(let t=-7.2;t<=7.21;t+=1.2){
 // What never moves is drawn in one go.
 if(window.__venue)for(const [parts,material] of [[railPosts,ye],[railFeet,Ve0]]){const m=new THREE.Mesh(window.__venue.join(parts,true),material);newRail.push(m);P.add(m)}
 const backdropStart=P.children.length;
-const Ve=I(2301995);const _trusses=[-1.8,-6.6].map(t=>D(13.5,.28,.28,Ve,0,5.3,t)),_rearTruss=_trusses[1],_frontFrame=[_trusses[0],D(.28,5.3,.28,Ve,-6.75,2.65,-1.8),D(.28,5.3,.28,Ve,6.75,2.65,-1.8)];[-1,1].forEach(t=>{_stageSpk.push(D(1.1,1.9,1,I(789264),t*6.9,at+.95,-2.3),D(1.1,.9,1,I(1118230),t*6.9,.45,-2.3))});const ne=256,Mt=84,be=document.createElement("canvas"),_signScale=6;be.width=ne*_signScale,be.height=Mt*_signScale;const Cn=be.getContext("2d"),we=new THREE.CanvasTexture(be);Cn.scale(_signScale,_signScale);we.magFilter=THREE.LinearFilter,we.minFilter=THREE.LinearFilter;const _inGeoDef=new THREE.PlaneGeometry(11.6,3.85),_inGeoVid=new THREE.PlaneGeometry(9.6,5.4),_inMatDef=xt(16777215,{map:we,fog:!1}),_inMatHole=new THREE.MeshBasicMaterial({color:0,opacity:0,transparent:!0,blending:THREE.NoBlending,fog:!1});const In=new THREE.Mesh(_inGeoDef,_inMatDef);P.add(In);window.__biliOn=!1;window.__hideBand=!1;window.__biliScale=1;window.__biliYOff=0;window.__hideLights=!1;window.__hideStage=!1;
+const Ve=I(2301995);const _trusses=[-1.8,-6.6].map(t=>D(13.5,.28,.28,Ve,0,5.3,t)),_rearTruss=_trusses[1],_frontFrame=[_trusses[0],D(.28,5.3,.28,Ve,-6.75,2.65,-1.8),D(.28,5.3,.28,Ve,6.75,2.65,-1.8)];[-1,1].forEach(t=>{_stageSpk.push(D(1.1,1.9,1,I(789264),t*6.9,at+.95,-2.3),D(1.1,.9,1,I(1118230),t*6.9,.45,-2.3))});const ne=256,Mt=84,be=document.createElement("canvas"),_signScale=matchMedia("(pointer:coarse)").matches?3:6;be.width=ne*_signScale,be.height=Mt*_signScale;const Cn=be.getContext("2d"),we=new THREE.CanvasTexture(be);Cn.scale(_signScale,_signScale);we.magFilter=THREE.LinearFilter,we.minFilter=THREE.LinearFilter;const _inGeoDef=new THREE.PlaneGeometry(11.6,3.85),_inGeoVid=new THREE.PlaneGeometry(9.6,5.4),_inMatDef=xt(16777215,{map:we,fog:!1}),_inMatHole=new THREE.MeshBasicMaterial({color:0,opacity:0,transparent:!0,blending:THREE.NoBlending,fog:!1});const In=new THREE.Mesh(_inGeoDef,_inMatDef);P.add(In);window.__biliOn=!1;window.__hideBand=!1;window.__biliScale=1;window.__biliYOff=0;window.__hideLights=!1;window.__hideStage=!1;
 // With nobody on stage, the screen stands right behind the front edge. Its size
 // is worked out from the default view behind the player: the top clears the
 // toolbar, the bottom clears the player's head, and nothing is cropped.
@@ -3290,10 +3290,36 @@ renderSelect.value=renderScale;
 // The light setting, where it was chosen, is content with less. The size is kept from the
 // last change: asking the page for it makes the browser lay everything out again.
 const lightChosen=()=>detailSelect?.value==="light";
+// A phone that cannot keep up draws fewer pixels, in two steps, while the size is left to the page.
+// Pictures that come steadily at half the rate are held back by the phone itself, to save power:
+// one step is tried, and taken back for good if it changes nothing.
+const PACE=[1,.84,.7],pace={step:0,count:0,sum:0,even:0,slow:0,last:0,dropped:0,trial:false,rose:false,fixed:false};
+function paceRender(now){
+  const gap=now-pace.last;pace.last=now;
+  if(renderScale!=="auto"||!coarsePointer.matches||pace.fixed)return;
+  if(document.hidden||gap>250||gap<=0){pace.count=pace.sum=pace.even=0;return}
+  pace.count++;pace.sum+=gap;if(gap>29.5&&gap<37.5)pace.even++;
+  if(pace.count<120)return;
+  const mean=pace.sum/pace.count,capped=pace.even>pace.count*.85;
+  pace.count=pace.sum=pace.even=0;
+  const before=pace.step;
+  if(pace.trial){
+    // The step was only a question. Still half the rate: the phone holds it there.
+    pace.trial=false;
+    if(capped){pace.step--;pace.fixed=true}
+  }else if(mean>20){
+    if(++pace.slow>=2&&pace.step<PACE.length-1){pace.step++;pace.slow=0;pace.dropped=now;pace.trial=capped}
+  }else{
+    pace.slow=0;
+    // Once, after a good while without trouble, the sharper picture gets another chance.
+    if(pace.step&&!pace.rose&&mean<17.5&&now-pace.dropped>45000){pace.step--;pace.rose=true;pace.dropped=now}
+  }
+  if(pace.step!==before)showRenderSize();
+}
 window.__renderRatio=()=>{
   const [width,height]=viewSize;
   const wanted=renderScale==="auto"
-    ?Math.min(window.devicePixelRatio||1,lightChosen()?1.25:coarsePointer.matches?1.5:2,Math.max(1,Math.sqrt(2640000/(width*height))))
+    ?Math.max(1,Math.min(window.devicePixelRatio||1,lightChosen()?1.25:coarsePointer.matches?1.5:2,Math.max(1,Math.sqrt(2640000/(width*height))))*(coarsePointer.matches?PACE[pace.step]:1))
     :+renderScale;
   return Math.min(wanted,Math.min(8192,Yt.capabilities.maxTextureSize)/Math.max(width,height));
 };
@@ -3309,7 +3335,19 @@ renderSelect.addEventListener("change",()=>{
 for(const event of ["stageviewport","langchange"])addEventListener(event,showRenderSize);
 detailSelect?.addEventListener("change",showRenderSize);
 showRenderSize();
-let _ledT=-1;
+let _ledT=-1,_titleGlow=null,_titleArt=null;
+// The wordmark of the loading curtain, as a picture for the stage's screen.
+{const mark=document.querySelector(".ldLogo");if(mark){
+  const copy=mark.cloneNode(true),[, , wide,high]=mark.getAttribute("viewBox").split(/\s+/).map(Number);
+  copy.setAttribute("xmlns","http://www.w3.org/2000/svg");copy.setAttribute("width",wide*2);copy.setAttribute("height",high*2);
+  // Drawn onto a sheet of its own first: the glow then follows the letters. Around a picture
+  // taken straight from a drawing, Safari lights up the whole rectangle.
+  const picture=new Image();picture.onload=()=>{
+    const sheet=document.createElement("canvas");sheet.width=picture.width;sheet.height=picture.height;
+    sheet.getContext("2d").drawImage(picture,0,0);_titleArt=sheet;
+  };
+  picture.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(new XMLSerializer().serializeToString(copy));
+}}
 function Ui(t,e,a){
   const _now=performance.now();
   if(window.__biliOn||_now-_ledT<66)return;_ledT=_now;
@@ -3352,12 +3390,22 @@ function Ui(t,e,a){
   }
   Cn.save();
   Cn.textAlign="center";Cn.textBaseline="middle";
-  Cn.font="900 24px 'Trebuchet MS','Arial Black',sans-serif";
-  Cn.shadowColor="#ff8fa6";Cn.shadowBlur=(10+10*e)*_signScale;
-  Cn.globalAlpha=.88+.12*e;Cn.fillStyle="#eef8ff";
-  Cn.fillText("THE IDOLM@STER",ne/2,Mt/2-17);
-  Cn.shadowBlur=0;Cn.font="700 8px sans-serif";Cn.fillStyle="#ff8fa6";Cn.globalAlpha=.75;
-  Cn.fillText("765PRO ALLSTARS LIVE",ne/2,Mt/2+2);
+  // The project's own wordmark, glowing, is drawn once, with its smallest and its largest glow. Blurring it anew
+  // for every picture was the most costly thing on this screen. The beat fades one into the other.
+  if(_titleArt)_titleGlow??=[10,20].map(blur=>{
+    const sheet=document.createElement("canvas");sheet.width=be.width;sheet.height=be.height;
+    const pen=sheet.getContext("2d");pen.scale(_signScale,_signScale);
+    pen.shadowColor="#ff8fa6";pen.shadowBlur=blur*_signScale;pen.globalAlpha=.72; // Not as bright as on the curtain: it is a picture on a screen in a dark hall.
+    const wide=132,high=wide*_titleArt.height/_titleArt.width;
+    pen.drawImage(_titleArt,ne/2-wide/2,Mt/2-19-high/2,wide,high);
+    return sheet;
+  });
+  if(_titleGlow){
+    Cn.globalAlpha=.88+.12*e;Cn.drawImage(_titleGlow[0],0,0,ne,Mt);
+    Cn.globalAlpha=(.88+.12*e)*e;Cn.drawImage(_titleGlow[1],0,0,ne,Mt);
+  }
+  Cn.font="700 8px sans-serif";Cn.fillStyle="#ff8fa6";Cn.globalAlpha=.75;
+  Cn.fillText("THE IDOLM@STER LIVE",ne/2,Mt/2+2);
   Cn.restore();Cn.globalAlpha=1;
   we.needsUpdate=!0
 }// Colours chosen for the stage lights in the stick colour menu, two at a time as in the
@@ -4487,6 +4535,7 @@ function Wa(now){requestAnimationFrame(Wa);
 // On a fast screen, 100 pictures a second and more, the light setting leaves out every other one.
 if(lightChosen()&&now-lastPicture<10.5)return;
 lastPicture=now||0;
+paceRender(lastPicture);
 if(viewportDirty)Ia();
 const t=_();let e=Math.min(.05,t-Va);Va=t,Vt+=beatStep*Math.min(1,4*e),beatStep*=1-Math.min(1,4*e),Ki(e),autoStep(t,e),surfUi(),n.landOn&&(n.landT+=e,n.landT>=LAND_LEN&&(n.landOn=0,n.landZ=0,surfEmit(0)));const a=Math.max(1,Math.ceil(e/.008)),i=e/a;n.surf&&surfStep(e);for(let p=0;p<a;p++)if(n.surf!==1&&!n.ground){const g=t-e+i*(p+1),y=n.lock?g-n.launchT<n.lockT:n.simT!=null?g-n.launchT<n.simT:n.live,K=n.vy>0?y?ta:si:ri;n.vy-=K*i,n.y+=n.vy*i,n.y<=0&&(n.lastHold=n.lock?n.lockT:n.simT!=null?n.simT:n.relT!=null?n.relT-n.launchT:1/0,n.y=0,n.surf>=3&&surfEmit(3,n.surf===4),n.surf===3&&(n.landOn=1,n.landT=0,n.landZ=n.z),n.surf=0,n.crouch=Math.min(1,Math.abs(n.vy)/5.5),Fe(.2*n.crouch,.15+.4*n.crouch,70),n.vy=0,n.ground=!0,n.live=!1,li(g),n.tatePend?(n.tatePend=!1,n.nx=null,n.pre=null,st(!0)):n.lock?n.wLift||Ae(g,null):tn(g)||Xe(g))}if(n.shake=0,n.tate){const p=(t-n.tateT0)/(Nt()*2),g=te(p),y=g/.5,K=Math.floor(p)%2===0;n.bob=y<1?1.04*y*(1-y):0,n.pump=K?Math.sin(Math.PI*Math.min(1,y)):0,y>=1&&(n.crouch=Math.max(n.crouch,.28*Math.sin(Math.PI*(g-.5)/.5)))}else n.bob=0,n.pump=0;if(n.gl+=((n.tate&&(n.gLh||n.gLk)?1:0)-n.gl)*Math.min(1,e*16),n.gr+=((n.tate&&(n.gRh||n.gRk)?1:0)-n.gr)*Math.min(1,e*16),n.init==="charge")n.swipe||(n.charge=Math.min(1,(t-n.initT)/$e)),n.crouch=.55*n.charge;else if(n.init==="arch"){const p=(t-n.initT)/n.dur;n.crouch*=.8,n.arch=n.amp*Math.sin(Math.PI*Math.min(1,p)),p>=1&&(n.init=null,n.arch=0,tn(t)||Xe(t))}else n.init==="flip"?(n.crouch*=.8,n.flipT=t-n.initT,n.flipT>=Qe&&!n.flipHit&&(n.flipHit=!0,Fe(1,1,380)),n.flipT>=hi&&(n.init=null,tn(t)||Xe(t))):n.crouch+=(0-n.crouch)*Math.min(1,e*(n.ground?9:16));if(n.shakeOn&&n.ground&&(!n.init||n.init==="charge")&&!n.wLift&&!n.wBack&&n.sit<.08){const p=t*Math.PI*4/Nt();n.shake=Math.sin(p)*.035,n.crouch=Math.max(n.crouch,.2+.12*Math.sin(p))}if(n.kickT!=null&&!ca()&&(n.kickT=null),n.kickT!=null){const p=(t-n.kickT)/ra;p>=.5&&n.kickHit<n.kickT&&(n.kickHit=n.kickT+ra*.5,Fe(.9,.6,130)),p>=1?(n.kickT=n.kickOn?t:null,n.ku=n.kickT!=null?0:-1):n.ku=p}else n.ku=-1;{const p=t-n.kickHit;n.kshake=p>=0&&p<.6?-.055*Math.exp(-9*p)*Math.cos(38*p):0}n.shake+=n.kshake,qa.position.z=mt+n.shake,$a.position.z=mt+n.kshake*1.6,n.lift+=((n.wLift&&n.ground?1:0)-n.lift)*Math.min(1,e*4),n.sit+=((n.wSit?1:0)-n.sit)*Math.min(1,e*5),window.mygoWotagei?.refreshCircleLayout?.(),(n.surf||n.landOn)?0:stepAvatarSeat(n,ie,u.myPid,n.bamiX,(n.bamiZ||Ft)+(n.wBack?.32:0)+(n.wLift?.3:0)+(n.wSit?.42:0),e),n.grip+=((n.wBack?0:1)-n.grip)*Math.min(1,e*10),n.pl+=((n.wL?1:0)-n.pl)*Math.min(1,e*18),n.pr+=((n.wR?1:0)-n.pr)*Math.min(1,e*18),(function(){const eL=t-n.swTL,eR=t-n.swTR,aL=eL>=0&&eL<n.swDL+n.swHL&&!Wt(),aR=eR>=0&&eR<n.swDR+n.swHR&&!Wt();if(eL>=0&&eL<n.swDL){const u=eL/n.swDL;n.swVL=u<.28?nt(0,.28,u):1-nt(.28,1,u)}else n.swVL=0;if(eR>=0&&eR<n.swDR){const u=eR/n.swDR;n.swVR=u<.28?nt(0,.28,u):1-nt(.28,1,u)}else n.swVR=0;n.rL=aL;n.rR=aR;r("bUL").classList.toggle("up",aL&&eL<n.swDL*.45);r("bUR").classList.toggle("up",aR&&eR<n.swDR*.45)})(),n.ul+=((n.rL?1:0)-n.ul)*Math.min(1,e*(n.rL?22:11)),n.ur+=((n.rR?1:0)-n.ur)*Math.min(1,e*(n.rR?22:11)),(function(){const ok=!Wt()&&!n.init;const stepH=(st,h,q,t0,tR,u,p,k=1)=>{if(!ok)return[0,!1,!1,tR,0,0,!1];if(st===1){const hd=h||(t-t0>=0&&t-t0<.22/k);if(hd){u=Math.min(1,u+e*7.2*k);if(u>.72)p=Math.min(1,p+e*10.5*k)}else{st=2}}else if(st===2){p=Math.max(0,p-e*8.5*k);u=Math.max(0,u-e*7.2*k);if(u<=0&&p<=0){u=p=0;if(h||q){st=1;q=!1;t0=t}else{st=0;tR=t}}}return[st,q,t0,tR,u,p,st===1||st===2||(t-tR>=0&&t-tR<.5)]};let rL=stepH(n.hiStL,n.hiHL,n.hiQL,n.hiTL,n.hiRL,n.hiUL,n.hiPL,n.hiKL);n.hiStL=rL[0];n.hiQL=rL[1];n.hiTL=rL[2];n.hiRL=rL[3];n.hiUL=rL[4];n.hiPL=rL[5];let rR=stepH(n.hiStR,n.hiHR,n.hiQR,n.hiTR,n.hiRR,n.hiUR,n.hiPR,n.hiKR);n.hiStR=rR[0];n.hiQR=rR[1];n.hiTR=rR[2];n.hiRR=rR[3];n.hiUR=rR[4];n.hiPR=rR[5];n.hiL+=((rL[6]?1:0)-n.hiL)*Math.min(1,e*(rL[6]?22:5.9));n.hiR+=((rR[6]?1:0)-n.hiR)*Math.min(1,e*(rR[6]?22:5.9));if(!n.tate){r("bL").classList.toggle("on",n.hiStL===1||n.hiHL);r("bR").classList.toggle("on",n.hiStR===1||n.hiHR)}})(),n.aa+=((n.ai?1:0)-n.aa)*Math.min(1,e*10),(function(){const ec=t-n.clT,act=ec>=0&&ec<n.clD+.26&&!Wt()&&n.init!=="flip";if(ec>=0&&ec<n.clD){const u=ec/n.clD;n.clGap=u<.26?.72*(1-nt(0,.26,u)):nt(.26,1,u);u>=.24&&n.clHit<n.clT&&(n.clHit=n.clT,Fe(.16,.22,30))}else n.clGap=1;n.clap=act;r("cClap").classList.toggle("on",act&&ec<n.clD*.55)})(),n.cl+=((n.clap?1:0)-n.cl)*Math.min(1,e*(n.clap?34:11)),(_stepUoState(n,e,!0),_updFloorUos(t),((window._uoUiT=(window._uoUiT||0)+e)>=.1&&(window._uoUiT=0,_updUoUi())),n.uoV>0&&(n.uoV*=Math.exp(-(t-n.uoT<.15?.9:3.6)*e),n.uoV<1.5&&(n.uoV=0)),n.uoPh=(n.uoPh+n.uoV*e)%2e4,n.uo=n.uoV>1.8&&n.uoSt!==1),(()=>{if(n.uoV>0){const _dr=n.uoV*e/(Math.PI*2),_cl=(v,m)=>Math.max(-m,Math.min(m,v));n.uoRev+=_dr;const _sg=Math.floor(n.uoRev/4);if(_sg!==n.uoSeg){n.uoSeg=_sg;_uoPickWalk()}n.uoDriftA+=n.uoWalkA*_dr;n.uoDriftC=_cl(n.uoDriftC+n.uoWalkC*_dr,.18);n.uoDriftY=_cl(n.uoDriftY+n.uoWalkY*_dr,.26);n.uoDriftZ=_cl(n.uoDriftZ+n.uoWalkZ*_dr,.24);n.uoDriftR=Math.max(.8,Math.min(1.24,n.uoDriftR+n.uoWalkR*_dr));n.uoDriftOx=_cl(n.uoDriftOx+n.uoWalkOx*_dr,.055);n.uoDriftOy=_cl(n.uoDriftOy+n.uoWalkOy*_dr,.055);n.uoDriftOz=_cl(n.uoDriftOz+n.uoWalkOz*_dr,.048)}if(Wt()||n.init==="arch"||n.init==="flip"){n.prSt=0;n.prPh=0;n.prEnd=0;n.prV=0;n.prW=0;n.prAng=0}else if(n.prSt===1){const _rS=Math.min(10,Math.max(4.5,n.prV*.6));n.prW=Math.min(1,n.prW+e*_rS);n.prAng=Math.PI/6;if(n.prW>=1){n.prSt=2}}else if(n.prSt===2){n.prW=1;n.prPh+=n.prV*e;if(n.prPh>=n.prEnd){n.prPh=0;n.prEnd=0;n.prAng=Math.PI/6;n.prSt=3}else{n.prAng=(Math.PI/6)*(.5+.5*Math.cos(n.prPh))}}else if(n.prSt===3){n.prAng=Math.PI/6;n.prW=Math.max(0,n.prW-e*5.2);if(n.prW<=0){n.prW=0;n.prV=0;n.prSt=0}}else{n.prW=0;n.prAng=0;n.prV=0}r("cPress")&&r("cPress").classList.toggle("on",n.prSt===1||n.prSt===2);r("pgBar")&&(r("pgBar").style.width=(n.prSt===1||n.prSt===2?Math.round(Math.min(100,n.prV/.24)):0)+"%")})(),(function(){if(n.init){n.hbA=0;n.hbSt=0;n.hbH=n.hbP=!1;r("cHb").classList.remove("on");return}if(n.hbSt===1){const hold=n.hbH||(t-n.hbT>=0&&t-n.hbT<.22);if(hold){n.hbA=Math.min(1.4835,n.hbA+e*6.2)}else{n.hbSt=2}}else if(n.hbSt===2){n.hbA-=e*6.4;if(n.hbA<=0&&(n.hbH||n.hbP)){n.hbA=0;n.hbSt=1;n.hbP=!1;n.hbT=t}else if(n.hbA<=-.1745){n.hbA=-.1745;n.hbSt=3}}else if(n.hbSt===3){n.hbA=Math.min(0,n.hbA+e*1.45);if(n.hbA>=0){n.hbA=0;n.hbSt=0}}r("cHb").classList.toggle("on",n.hbSt===1||n.hbH)})(),(()=>{if(n.wLift||n.init){n.kataV=0;n.kataEnd=0;n.kataPh=0;n.kata=!1}else if(n.kataV>0&&n.kataPh<n.kataEnd){if(n.kataV>4.6){n.kataV=Math.max(4.6,n.kataV*Math.exp(-(t-n.kataT<.68?.42:2.2)*e))}n.kataPh+=n.kataV*e;if(n.kataPh>=n.kataEnd){n.kataPh=0;n.kataEnd=0;n.kataV=0;n.kata=!1}else{n.kata=!0}}else{n.kataV=0;n.kataEnd=0;n.kata=!1}})(),n.kg+=((n.kata?1:0)-n.kg)*Math.min(1,e*(n.kata?14:7)),(r("cKata").classList.toggle("on",n.kata||!!ie.circleSway),r("kgBar")&&(r("kgBar").style.width=Math.round(Math.min(100,(ie.circleSway?.speed??n.kataV)/.145))+"%")),n.ug+=((n.uo&&!Wt()?1:0)-n.ug)*Math.min(1,e*(n.uo?18:9)),(r("cUo").classList.toggle("on",n.uo),r("ugBar")&&(r("ugBar").style.width=(n.uoV>0?Math.round(Math.min(100,n.uoV/.58)):0)+"%")),(n.fanV>0&&(n.fanV*=Math.exp(-(t-n.fanT<(n.fanHold||.34)?.35:6.2)*e),n.fanV<1.2&&(n.fanV=0)),n.fanPh=(n.fanPh+n.fanV*e)%2e4,n.fan=n.fanV>1.25&&!Wt()),n.fg+=((n.fan?1:0)-n.fg)*Math.min(1,e*(n.fan?22:14)),r("cFan").classList.toggle("on",n.fan),(n.pkOn&&_photo.st===0&&!_photo.ejected?(n.pkDur=(n.pkDur||0)+e,n.pkDur>=5&&_peacockEject()):(n.pkDur=0)),n.uoLit+=((Wt()||(n.uoBri||0)<=2?0:Math.max(n.uo?Math.min(1.35,.55+n.uoV/48):0,n.uoSt===1&&n.uoIgn?1.1:0,(n.itemL===2?.58:0)+(n.itemR===2?.58:0))*(n.uoBri/350))-n.uoLit)*Math.min(1,e*12),V&&n.ground&&t-V.land>.42&&fi();
 const stage=window.mayo?.enabled?window.mayo.sample(U,_photo.st,Nt()):null,show=stage?.ownCamera;

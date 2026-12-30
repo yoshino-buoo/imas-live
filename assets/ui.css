@@ -528,3 +528,8 @@ html.chat-open #bar #autoTempo{width:38px;padding:0;justify-content:center;font-
 }
 @keyframes pop-in{from{transform:translateY(-6px);opacity:0}}
 @keyframes sheet-in{from{transform:translateY(24px);opacity:0}}
+/* Blurring what lies behind the bars means work on every picture of the stage. A phone gets darker glass instead. */
+@media(pointer:coarse){
+  #bar .grp,#topR{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(17,18,28,.86)}
+  #hero{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(8,9,16,.8)}
+}
