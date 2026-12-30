@@ -29,3 +29,6 @@ __pycache__/
 /dist/
 /.sites-livemas/
 /.sites-livemas.tar
+
+# Recorded basic calls baked on this machine (scripts/bake-cheers.py)
+/assets/local-cheers/

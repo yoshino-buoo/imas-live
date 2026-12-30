@@ -632,7 +632,15 @@ function callPose(motion, elapsed, releasedAfter, tempo, x, elevation, z) {
     const landing = clamp01(returnFor / landingTime);
     lift = 1.44 * flight * (1 - flight) * (1 - landing * landing);
   }
-  return projectPose(points, x, elevation + lift, z);
+  const pose = projectPose(points, x, elevation + lift, z);
+  // Keep the original twelve points for the simple figures and camera.
+  pose.cheer = {
+    id: motion.jump ? 'hop' : motion.repeatBeats === 1 ? 'quick' : 'strike',
+    beat: elapsed / beatMs - motion.reachBeat,
+    released: releasedAfter != null, beatMs,
+    phase: phase - motion.reachBeat + returnFor / beatMs
+  };
+  return pose;
 }
 
 function pose(now, x, elevation, z) {

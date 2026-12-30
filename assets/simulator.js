@@ -1223,6 +1223,10 @@ function kneeSide(hip,foot,chest,yaw,side){
   const out=side*.7*(1-k);
   jn.set(-s*y+c*out,s*x-c*z,c*y+s*out);
 }
+// The recorded basic calls go with the fine audience: one switch in the settings for both. Without
+// their file, or with the switch off, everybody moves as before.
+const fineSwitch=document.getElementById('crowdPeople');
+const fineMotions=()=>fineSwitch?.checked!==false&&!!window.createMotionClips?.loaded();
 function ea(t,e,a){
   const waveTime=e.wave&&window.RoomClock?.synced ? window.RoomClock.now()/1000 : t;
   const{torso:i,headM:o,hairM:c,limbs:s,hip:f,chest:h,pen:d}=a,k=a.aim,S=(t-Vt)/Nt(),p=!e.ground,wallPose=a.circlePose?.wall?a.circlePose:null,wallX=(wallPose?.armRaise??0)>.015,
@@ -1231,6 +1235,30 @@ function ea(t,e,a){
 const liveTorso=wallPose&&(liveUpperArm(e,-1)||liveUpperArm(e,1)||Math.abs(_hb)>.002);
 const artPose=wallX?wallPose:livePose??(liveTorso?null:wallPose);
 const legPose=wallPose??artPose;
+a.cheer = null;
+if (a.avatar && fineMotions() && !wallPose && !e.init && !e.wLift && !_kg && !e.sit && Math.abs(_hb)<.01) {
+  const allowHands = !artPose && e.cl<.05 && e.ug<.05 && e.fg<.05 && e.pr<.05 && !e.wave;
+  if (!allowHands) window.createMotionClips?.resetHands(e);
+  let motion = artPose?.cheer || (allowHands
+    ? window.createMotionClips?.hands(e,t,a===ie ? autoRuns : null,(t-Vt)/Nt(),bt) : null);
+  // Complete the current hit (including the landing) even for a short tap.
+  // A new gesture always takes priority over the end of a released call.
+  if (motion?.released) {
+    const end = motion.id==='hop' ? .57 : motion.id==='quick' ? .30 : .70;
+    const remaining = end - motion.phase;
+    a.cheerEnd = remaining > 0 ? {motion, t, remaining} : null;
+    motion = null;
+  } else if (motion || artPose || e.cl>.05 || e.ug>.05 || e.fg>.05) a.cheerEnd = null;
+  if (a.cheerEnd) {
+    const tail = a.cheerEnd, dt = (t-tail.t)*1000/tail.motion.beatMs;
+    if (dt < tail.remaining) motion = {...tail.motion, beat:tail.motion.beat+dt};
+    else a.cheerEnd = null;
+  }
+  if (motion) a.cheer = {...motion, x:e.x, y:g, z:y};
+} else {
+  window.createMotionClips?.resetHands(e);
+  a.cheerEnd = null;
+}
 a.chestTwist=artPose?.twist||0;
 // Techniques take half a step back from the rail. A circle has room already.
 const atRail=!!artPose&&!a.hadCircleSeat&&!a.circleActor&&e.z<1.7;
@@ -1444,6 +1472,8 @@ function autoCall(name,run,beat,length){
   run.start=null;
   const begin=run.beat!==null&&index>run.beat;
   run.beat=index;
+  // Beat zero is count one on the transport. Only start 裏打ち on 2 or 4.
+  if (name==='call-offbeat-strike' && fineMotions() && !(index&1)) return;
   if(begin&&calls.pressTechnique(name,(at-index)*length*1000))run.start=index;
 }
 // When a stroke has to begin so that it lands on the beat. Raising and lowering an arm
@@ -1596,7 +1626,8 @@ window.__autoBeat={
   callOf(pid,id){
     const run=u.peers.get(pid)?.auto?.get("technique:"+id);
     if(!run||!beatHeard())return null;
-    const at=(_()-Vt)/Nt()+window.mygoWotagei.callReach(id)-callPair;
+    const pair=id==='call-offbeat-strike'&&fineMotions()?1:callPair;
+    const at=(_()-Vt)/Nt()+window.mygoWotagei.callReach(id)-pair;
     // Begin with the next repeat, as the friend did.
     if(run.from==null||run.from-at>2)run.from=2*Math.ceil(at/2);
     return {beats:at<run.from?0:at-2*Math.floor(at/2),length:Nt()*1e3};

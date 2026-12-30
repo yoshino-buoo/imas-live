@@ -434,8 +434,8 @@ html{background:#050a14}
       <select id="sceneStyle"><option value="new" selected>新场景（默认）</option><option value="old">旧场景</option></select></div>
     <div class="row"><label for="sceneDetail">场景细节</label>
       <select id="sceneDetail"><option value="auto" selected>自动（推荐）</option><option value="full">精细</option><option value="light">轻量（省电）</option></select></div>
-    <div class="row" id="crowdPeopleRow" hidden><label for="crowdPeople">精细观众</label><input id="crowdPeople" type="checkbox" checked></div>
-    <p class="hint" id="crowdPeopleHint" hidden>开启时，周围的观众使用精细人物模型。关闭后改为简易观众，运行更流畅。选用简易人物时，始终显示简易观众。</p>
+    <div class="row" id="crowdPeopleRow" hidden><label for="crowdPeople">精细观众与动作</label><input id="crowdPeople" type="checkbox" checked></div>
+    <p class="hint" id="crowdPeopleHint" hidden>开启时，周围的观众使用精细人物模型，自己的基础应援动作也使用精细版本。关闭后改为简易观众和原来的动作，运行更流畅。选用简易人物时，始终显示简易观众。</p>
     <div class="row"><label for="biliQuality">B 站视频清晰度</label>
       <select id="biliQuality"><option value="720" selected>720P（默认）</option><option value="360">360P（省流量）</option></select></div>
     <p class="hint" id="biliQualityInfo" hidden></p>
@@ -758,7 +758,7 @@ html{background:#050a14}
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-47"></script>
+<script src="./assets/language-static.js?v=ui-48"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/venue.js?v=13"></script>
@@ -776,7 +776,7 @@ html{background:#050a14}
 <script src="./assets/gyro.js?v=1"></script>
 <script src="./assets/stage-dancers.js?v=9"></script>
 <script src="./assets/stage-show.js?v=13"></script>
-<script src="./assets/simulator.js?v=ui-98"></script>
+<script src="./assets/simulator.js?v=ui-104"></script>
 <script src="./assets/imas-colors.js?v=2026-12-28-2"></script>
 <script src="./assets/pen-menu.js?v=ui-4"></script>
 
@@ -785,7 +785,8 @@ html{background:#050a14}
 <script defer data-stage-export="buildMayoStage" src="./assets/mayoiuta-stage.js?v=stage-4"></script>
 <script defer data-stage-export="createMayoContacts" src="./assets/mayoiuta-contact.js?v=stage-3"></script>
 <script defer data-stage-export="createMayoMotion" src="./assets/mayoiuta-idle.js?v=3"></script>
-<script defer data-stage-export="createAudienceAvatars" src="./assets/audience-avatars.js?v=imas-40"></script>
+<script defer src="./assets/cheer-motion.js?v=14"></script>
+<script defer data-stage-export="createAudienceAvatars" src="./assets/audience-avatars.js?v=imas-45"></script>
 <script defer src="./assets/audience-people.js?v=20"></script>
 <script defer src="./assets/character-select.js?v=17"></script>
 <script defer src="./assets/fan-models.js?v=ui-24"></script>
@@ -804,7 +805,7 @@ html{background:#050a14}
 <script src="./assets/fullscreen.js?v=ui-1"></script>
 
 <script src="./assets/crowd-moves.js?v=18"></script>
-<script src="./assets/wotagei.js?v=ui-17"></script>
+<script src="./assets/wotagei.js?v=ui-18"></script>
 <script src="./assets/shortcuts.js?v=3"></script>
 <script type="module" src="./assets/dock.js?v=30"></script>
 </body>

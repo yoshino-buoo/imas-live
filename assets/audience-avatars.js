@@ -61,6 +61,8 @@ window.createAudienceAvatars = function (T, cast, options) {
     for (const bone of ['Arm','ForeArm','Hand','UpLeg','Leg','Foot']) joints.push(side + bone);
     for (const digit of digits) for (let i = 1; i <= 3; i++) joints.push(side + digit + i);
   }
+  const Clips = window.createMotionClips;
+  joints.push(...Clips.ADDED);
   // Loose cloth and hair, for the models that bring its bones. See swing().
   const CLOTHS = 56, bodyJoints = joints.length;
   for (let i=0; i<CLOTHS; i++) joints.push('Cloth'+i);
@@ -603,17 +605,22 @@ window.createAudienceAvatars = function (T, cast, options) {
     const c = cast[id], rest = {};
     c.mesh.updateMatrixWorld(true);
     for (const name of joints) if (c.byName[name]) rest[name] = V().setFromMatrixPosition(c.byName[name].matrixWorld);
+    const neck = c.neck || V(0,1.259,-.012);
+    const shoes = Clips.complete(rest,neck);
     const info = new T.InstancedBufferAttribute(new Float32Array(rows*4),4);
     info.setUsage(T.DynamicDrawUsage);
+    const skull = [];
     const meshes = c.skins.flatMap(skin => {
       const src = skin.geometry, attr = src.attributes;
       const g = new T.InstancedBufferGeometry();
       for (const key of ['position','normal','uv']) g.setAttribute(key, attr[key]);
       g.setIndex(src.index);
       const map = skin.skeleton.bones.map(joint);
-      const remap = Uint8Array.from(attr.skinIndex.array, j => map[j]);
+      const remap = Uint8Array.from(attr.skinIndex.array, j => map[j]), weights = Float32Array.from(attr.skinWeight.array);
+      Clips.articulate(rest,shoes,index,skin.name,attr.position.array,remap,weights);
+      Clips.skull(skull,rest,index.Head,attr.position.array,remap,weights);
       g.setAttribute('fanJoints',new T.BufferAttribute(remap,4));
-      g.setAttribute('fanWeights',attr.skinWeight);
+      g.setAttribute('fanWeights',new T.BufferAttribute(weights,4));
       g.setAttribute('fanInfo',info);
       if (attr.edge) g.setAttribute('fanEdge',attr.edge);
       if (attr.ink) g.setAttribute('fanInk',attr.ink);
@@ -648,7 +655,7 @@ window.createAudienceAvatars = function (T, cast, options) {
       });
     });
     // Pivot of the neck in bind space. The original five share one height.
-    return {rest, info, meshes, count:0, neck:c.neck || V(0,1.259,-.012), scale:c.scale || 1, grip:c.grip, cloth:c.cloth && strands(c.cloth,rest), cheer:c.cheer || [.12,.43]};
+    return {rest, shoes, head:Clips.headSize(skull), info, meshes, count:0, neck, scale:c.scale || 1, grip:c.grip, cloth:c.cloth && strands(c.cloth,rest), cheer:c.cheer || [.12,.43]};
   }
   const batches = Object.fromEntries(ids.filter(id => cast[id]).map(id => [id,batch(id)]));
   function add(id, actor) {
@@ -1268,6 +1275,116 @@ window.createAudienceAvatars = function (T, cast, options) {
     avatar.facing = facing || 0;
     tracked.add(avatar);
   }
+  // ---- Animation files, see cheer-motion.js -------------------------------------------
+  const clips = Clips(pose,joints), stand = V(), fromQ = Q(), toQ = Q(), fromAt = V(), toAt = V(), fromSize = V(), toSize = V(), colX = V(), colY = V(), colZ = V(), was = new T.Matrix4(), turnMatrix = new T.Matrix4(), stickQ = Q();
+  // Joints that only a file moves by themselves go along with the one they belong to.
+  function carry() { for (const [name,by] of Object.entries(Clips.CARRIED)) pose[name].copy(pose[by]); }
+  function takeApart(m, name, at, q, s) {
+    m.extractBasis(colX,colY,colZ);
+    s.set(colX.length(),colY.length(),colZ.length());
+    q.setFromRotationMatrix(turnMatrix.makeBasis(colX.divideScalar(s.x),colY.divideScalar(s.y),colZ.divideScalar(s.z)));
+    at.copy(rest[name]).applyMatrix4(m);
+  }
+  // From where a joint was to where it is now.
+  function goOver(name, from, share) {
+    takeApart(from,name,fromAt,fromQ,fromSize);
+    takeApart(pose[name],name,toAt,toQ,toSize);
+    pose[name].compose(offset.set(0,0,0),fromQ.slerp(toQ,share),fromSize.lerp(toSize,share));
+    pose[name].setPosition(offset.copy(fromAt.lerp(toAt,share)).sub(diff.copy(rest[name]).applyMatrix4(pose[name])));
+  }
+  const PLAIN = joints.filter(name => !/^Cloth|(Index|Middle|Ring|Pinky|Thumb)\d$/.test(name)), CHANGE = .11;
+  function putStick(rig, n, share, old) {
+    const side = sides[n], l = rig.limbs[n], pen = rig.pens[n], held = pen.visible ? pen : l.gripG.visible ? l.gripG : null;
+    fingers(side,l.s,!!held,false,false,false,held && hold?.bend);
+    if (!held) return;
+    stickQ.setFromUnitVectors(up,clips.sticks[n]);
+    if (share<1) stickQ.copy(old.q).slerp(toQ.setFromUnitVectors(up,clips.sticks[n]),share);
+    const at = palm.copy(clips.palms[n]);
+    if (share<1) at.lerpVectors(old.at,clips.palms[n],share);
+    rod.copy(up).applyQuaternion(stickQ);
+    pen.position.copy(at).addScaledVector(rod,.16); pen.quaternion.copy(stickQ);
+    rig.penGlows[n].position.copy(at).addScaledVector(rod,.175); rig.penGlows[n].quaternion.copy(stickQ);
+    for (const thing of [rig.uoRigs[n]?.g,l.gripG]) if (thing) { thing.position.copy(at); thing.quaternion.copy(stickQ); }
+    lights[n].center.copy(at).addScaledVector(rod,pen.visible?.155:.143);
+    lights[n].axis.copy(rod);
+  }
+
+  const olds = [0,1].map(() => ({q:Q(), at:V()}));
+  function animate(avatar, clock) {
+    const {rig,facing} = avatar, clip = Clips.get(rig.cheer), last = avatar.last ||= {pose:{}, clip:null, since:-9, at:V()};
+    if (clip) stand.set(rig.cheer.x,rig.cheer.y,rig.cheer.z); else stand.set(rig.hip.x,0,rig.hip.z);
+    for (const [n,l] of rig.limbs.entries()) {
+      const held = rig.pens[n].visible ? rig.pens[n] : l.gripG;
+      olds[n].q.copy(held.quaternion);
+      olds[n].at.copy(l.W);
+    }
+    const id = clip ? rig.cheer.id : null;
+    if (id!==last.clip) {
+      // Another movement begins: go over to it from what was seen last, within a moment.
+      const arms = rig.cheer?.arms, before = last.arms;
+      last.durations = [0,1].map(n => {
+        const next = arms?.[n], prior = before?.[n];
+        if (!arms && clip) return CHANGE;
+        if (!next) return prior ? Clips.settle : CHANGE;
+        if (prior && prior.raise===next.raise) return .04;
+        return next.prep > 0 ? next.prep : .15;
+      });
+      last.arms = arms;
+      last.duration = Math.max(...last.durations,CHANGE);
+      last.since = clock;
+      last.from = last.shown ? Object.fromEntries(PLAIN.map(name => [name,last.pose[name].clone()])) : null;
+      last.sticks = last.shown && last.held?.map(h => ({q:h.q.clone(),at:h.at.clone()}));
+      last.step = last.at.clone();
+      last.clip = id;
+    }
+    if (clip) {
+      clips.whole(clip,stand,facing);
+      if(rig.cheer.arms) for (const n of [0,1]) if (!rig.cheer.arms[n]) {
+        const pen=rig.pens[n];
+        clips.sticks[n].copy(up).applyQuaternion(olds[n].q);
+        clips.palms[n].copy(pen.visible?pen.position:olds[n].at).addScaledVector(clips.sticks[n],pen.visible?-.16:0);
+      }
+    }
+    const passed = (clock-last.since)/(last.duration||CHANGE);
+    if (last.from && passed<1) {
+      const share = T.MathUtils.smoothstep(passed,0,1);
+      const armShare = last.durations.map(d => T.MathUtils.smoothstep(clock-last.since,0,d));
+      for (const name of PLAIN) {
+        was.copy(last.from[name]);
+        was.elements[12] += stand.x-last.step.x; was.elements[13] += stand.y-last.step.y; was.elements[14] += stand.z-last.step.z;
+        goOver(name,was,/^[LR](Clav|Arm|Fore|Hand)/.test(name) ? armShare[+(name[0]==='R')] : share);
+      }
+      for (const n of [0,1]) {
+        const from = last.sticks?.[n] || olds[n], old = {q:from.q, at:from.at.clone().add(stand).sub(last.step)};
+        if (!clip) { clips.sticks[n].copy(up).applyQuaternion(olds[n].q); clips.palms[n].copy(olds[n].at); }
+        putStick(rig,n,armShare[n],old);
+      }
+    } else if (clip) for (const n of [0,1]) putStick(rig,n,1,null);
+    // Remember what is seen now.
+    for (const name of PLAIN) (last.pose[name] ||= new T.Matrix4()).copy(pose[name]);
+    last.held ||= [0,1].map(() => ({q:Q(), at:V()}));
+    for (const [n,l] of rig.limbs.entries()) {
+      const held = rig.pens[n].visible ? rig.pens[n] : l.gripG;
+      last.held[n].q.copy(held.quaternion);
+      last.held[n].at.copy(rig.pens[n].visible ? diff.copy(rig.pens[n].position).addScaledVector(rod.copy(up).applyQuaternion(held.quaternion),-.16) : l.W);
+    }
+    last.at.copy(stand);
+    last.shown = true;
+  }
+  const bounce = [0.0, 0.072352, 0.144704, 0.268738, 0.392772, 0.517899, 0.643025, 0.742179, 0.841334, 0.903875, 0.966417, 0.983209, 1.0, 0.969149, 0.938298, 0.861227, 0.784155, 0.667433, 0.550711, 0.411696, 0.27268, 0.160585, 0.048489, 0.023964];
+  function support(state) {
+    const arms=state?.arms?.filter(Boolean);
+    if(!arms?.length) return 0;
+    const gain=T.MathUtils.lerp(.041,.016,T.MathUtils.smoothstep(state.bpm,120,190));
+    return arms.reduce((sum,a)=>{
+      const at=(a.phase-Math.floor(a.phase))*24+12;
+      const i=Math.floor(at), v=T.MathUtils.lerp(bounce[i%24],bounce[(i+1)%24],at-i);
+      // A raise rides the recorded bounce. A stroke downwards takes the body down with the
+      // light and up again with it, on the light's own curve: the bounce alone started down
+      // a fifth of a beat before the light did.
+      return sum+(a.raise ? gain*(v-.62) : -.012*Clips.pulse(a.phase,.045,.24,.45));
+    },0)/arms.length;
+  }
   function drawPlayer(avatar, clock, scene) {
     const {rig,id,facing,seed} = avatar;
     if (!rig.torso.visible || !rig.torso.parent) return;
@@ -1286,13 +1403,21 @@ window.createAudienceAvatars = function (T, cast, options) {
     look.subVectors(rig.headM.position,rig.chest).normalize();
     step.set(0,0,0);
     for (const l of rig.limbs) step.add(l.K).sub(l.H);
-    body(rig.hip,rig.chest,look,facing,.051*Math.sin(clock*1.2+seed),-.067+.023*Math.sin(clock*2.3),step.normalize(),rig.chestTwist);
+    const dy=support(rig.cheer);
+    const hipAt=rig.hip.clone(), chestAt=rig.chest.clone();
+    const forward = new T.Vector3(-Math.sin(facing),0,-Math.cos(facing));
+    hipAt.y+=dy; chestAt.y+=dy;
+    hipAt.addScaledVector(forward,.20*dy);
+    chestAt.addScaledVector(forward,.25*dy);
+    body(hipAt,chestAt,look,facing,.051*Math.sin(clock*1.2+seed),-.067+.023*Math.sin(clock*2.3),step.normalize(),rig.chestTwist);
     for (const [i,l] of rig.limbs.entries()) {
       const side = sides[i];
       // The ankle sits above the sole, which faces wherever the shin points.
       step.subVectors(l.K,l.T).normalize();
       ankle.copy(l.T).addScaledVector(step.lerp(up,T.MathUtils.smoothstep(step.y,.1,.55)).normalize(),.058);
-      leg(side,l.K,ankle,footFrame.copy(yaw).multiply(rot.setFromAxisAngle(right,l.foot.rotation.x)));
+      const kneeAt=l.K.clone().addScaledVector(forward,-.86*dy);
+      kneeAt.y+=.63*dy;
+      leg(side,kneeAt,ankle,footFrame.copy(yaw).multiply(rot.setFromAxisAngle(right,l.foot.rotation.x)));
       shoulder.copy(rest[side+'Arm']).applyMatrix4(pose.Spine2);
       elbow.copy(l.E);
       const stick = rig.pens[i].visible ? rig.pens[i] :
@@ -1323,6 +1448,9 @@ window.createAudienceAvatars = function (T, cast, options) {
       }
       arm(side,l.s,goal,!!stick||l.gripG.visible,l.finger.visible,diff.subVectors(l.tip,l.W),axis,rail,l.uprightGrip && tilt<1.3,l.clap||0,l);
     }
+    carry();
+    clips.wear(batch,size);
+    animate(avatar,clock);
     if (batch.cloth) swing(avatar,batch);
     const raised = Math.max(rig.limbs[0].W.y,rig.limbs[1].W.y)-rig.chest.y;
     const cheer = batch.cheer[0]+(batch.cheer[1]-batch.cheer[0])*T.MathUtils.smoothstep(raised,-.2,.26);
@@ -1388,6 +1516,7 @@ window.createAudienceAvatars = function (T, cast, options) {
       arm(side,s,end,live,false,null,live?rod:null);
     }
     const cheer = held ? .28+.25*Math.sin(phase*3.6) : .11;
+    carry();
     emit(batch,.84+.098*o.ph-.019*Math.max(0,z-1.),true,null,clock,o.ph*8,cheer);
   }
   function draw(scene, camera, audience, clock, cues, renderer) {
