@@ -156,8 +156,9 @@ window.createMotionClips = (() => {
     const i = Math.min(clip.count-2, Math.floor(t));
     return {clip,i,u:t-i,mirror};
   }
-  // Phase zero is the accent. Automatic strokes play all four takes in order.
-  // Manual strokes can pause at the top, but always recover on the way down.
+  // Phase zero is the accent. Swing and raise play one stroke of their take, the first, by hand
+  // and with the beat alike: every one the same. Manual strokes can pause at the top, but always
+  // recover on the way down.
   const waveStarts = new WeakMap(), settle = .32;
   function manualWave(states,s,t,start,duration,active) {
     let prev = states[s];
@@ -185,7 +186,7 @@ window.createMotionClips = (() => {
       const side = n ? 'right' : 'left', wave = n ? e.ur : e.ul;
       if (e['hi'+s] > .04 && e['hi'+s] >= wave) {
         delete states[s];
-        if (runs?.has('arm-'+side)) return {raise:true, phase:beat};
+        if (runs?.has('arm-'+side)) return {raise:true, phase:beat-Math.floor(beat+.39), again:true};
         const state = e['hiSt'+s], pace = e['hiK'+s] || 1;
         const age = (t-e['hiT'+s])*pace;
         const release = state===2 ? (1-e['hiU'+s])/7.2 : .139+(t-e['hiR'+s])*pace;
@@ -251,6 +252,10 @@ window.createMotionClips = (() => {
       const track = sample(source,time,!both && !n);
       if (a.raise) {
         track.center = sample(source,both ? .90 : .78,track.mirror);
+        // With the beat the stroke begins again where it ends, at the chest. The take goes on
+        // into its next, slightly different stroke there, so the last of it is led back into
+        // its own beginning.
+        if (a.again && a.phase > .46) track.join = {...sample(source,time-2,track.mirror),share:smoothstep(a.phase,.46,.61)};
       } else {
         // Release the two wrists a fraction apart, with the same beat accent.
         const delay = both && n===0 ? .022 : 0;
@@ -319,6 +324,10 @@ window.createMotionClips = (() => {
         const key = source.mirror ? name.replace(/^[LR]/, s => s === 'L' ? 'R' : 'L') : name;
         const data = source.clip.turns[key];
         before.fromArray(data, 4 * source.i).slerp(after.fromArray(data, 4 * source.i + 4), source.u);
+        if (track?.join) {
+          blended.fromArray(data,4*track.join.i).slerp(after.fromArray(data,4*track.join.i+4),track.join.u);
+          before.slerp(blended,track.join.share);
+        }
         if (track?.center) {
           const mid = track.center;
           blended.fromArray(data,4*mid.i).slerp(after.fromArray(data,4*mid.i+4),mid.u);
