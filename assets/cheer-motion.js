@@ -151,13 +151,45 @@ window.createMotionClips = (() => {
   // The file is fetched with the page, and everything a call needs of it is made ready then:
   // the numbers packed, and what each take is measured for worked out. A first press only plays.
   let library;
+  // The game's clips hold thirty moments a second. Every second picture of the sixty is only the
+  // middle between its neighbours, so a hand goes along straight pieces with a corner thirty times
+  // a second. Here those in-between pictures are put on the curve through the recorded moments
+  // (the two before and the two after), which halves the pieces and takes the corners nearly out.
+  // `round`: the take ends where it began, so the curve goes on around.
+  function curved(row, width, round) {
+    const n = row.length/width, from = row.slice(), last = n-1;
+    if (n < 5 || last % 2) return row;
+    const at = f => round ? ((f % last) + last) % last : f;
+    for (let f = 1; f < last; f += 2) {
+      const b = at(f-1)*width, c = at(f+1)*width;
+      const a = !round && f < 3 ? -1 : at(f-3)*width, d = !round && f+3 > last ? -1 : at(f+3)*width;
+      let flipA = 1, flipC = 1, flipD = 1, size = 0;
+      if (width === 4) {
+        const dot = (i,j) => from[i]*from[j]+from[i+1]*from[j+1]+from[i+2]*from[j+2]+from[i+3]*from[j+3];
+        if (a >= 0 && dot(a,b) < 0) flipA = -1;
+        if (dot(c,b) < 0) flipC = -1;
+        if (d >= 0 && dot(d,c)*flipC < 0) flipD = -1;
+      }
+      for (let k = 0; k < width; k++) {
+        const B = from[b+k], C = flipC*from[c+k];
+        // Past an end there is no moment to go by: the piece stays straight there.
+        const A = a < 0 ? 2*B-C : flipA*from[a+k], D = d < 0 ? 2*C-B : flipD*from[d+k];
+        const v = (9*(B+C)-A-D)/16;
+        row[f*width+k] = v;
+        size += v*v;
+      }
+      if (width === 4) { size = Math.sqrt(size) || 1; for (let k = 0; k < 4; k++) row[f*width+k] /= size; }
+    }
+    return row;
+  }
   const ready = fetch('./assets/local-cheers/motions.json')
     .then(r => r.ok ? r.json() : null).then(data => {
       if (!data) return null;
       for (const clip of Object.values(data)) {
-        for (const joint in clip.turns) clip.turns[joint] = Float32Array.from(clip.turns[joint]);
-        clip.hips = Float32Array.from(clip.hips);
-        clip.feet = clip.feet.map(row => Float32Array.from(row));
+        const round = !clip.loop;
+        for (const joint in clip.turns) clip.turns[joint] = curved(Float32Array.from(clip.turns[joint]),4,round);
+        clip.hips = curved(Float32Array.from(clip.hips),3,round);
+        clip.feet = clip.feet.map(row => curved(Float32Array.from(row),3,round));
       }
       library = data;
       for (const [name,clip] of Object.entries(data)) {
