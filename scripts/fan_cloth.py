@@ -111,7 +111,9 @@ def thin(chains, most, even=False):
 # values of the Starlight Stage characters. Skirts go with the body, so that a jump does not lift them.
 USUAL = {"hair": {"stiffness": .012, "drag": .45, "follow": .3, "limit": 50}, "skirt": {"stiffness": .024, "drag": .45, "follow": .75, "limit": 26},
          "coat": {"stiffness": .02, "drag": .42, "follow": .6, "limit": 32}, "ribbon": {"stiffness": .014, "drag": .42, "follow": .3, "limit": 50},
-         "sleeve": {"stiffness": .004, "drag": .4, "gravity": .005, "limit": 180}}
+         "sleeve": {"stiffness": .004, "drag": .4, "gravity": .005, "limit": 180},
+         # Long ribbons over a skirt, and little things on a belt.
+         "streamer": {"stiffness": .016, "drag": .42, "gravity": .0012, "follow": .45, "limit": 60}, "charm": {"stiffness": .03, "drag": .35, "follow": .5, "limit": 45}}
 
 
 def legs(rig, folder, part):

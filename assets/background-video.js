@@ -639,7 +639,7 @@
     video.playsInline=true;
     video.preload="auto";
     video.dataset.roomNativeVideo=key;
-    // Lets automatic BPM hear it. Bilibili's file servers allow this.
+    // Lets the hall take its light from the picture. Bilibili's file servers allow this.
     video.crossOrigin="anonymous";
     video.src=src;
     return video;
@@ -976,8 +976,8 @@
   function fallbackNativeVideo(holder) {
     const media=nativeMedia(holder);
     if(!media||navigator.onLine!==false&&leaveNativeRoute(holder)||renewNativeVideo(holder))return;
-    if(holder.video.crossOrigin&&!holder.loaded&&!("tempo" in holder.video.dataset)){
-      // A server that refuses may still play it for a page that cannot listen.
+    if(holder.video.crossOrigin&&!holder.loaded){
+      // A server that refuses may still play it for a page that cannot look at it.
       holder.video.removeAttribute("crossorigin");
       playNativeSource(holder,media);
       return;
@@ -1819,6 +1819,14 @@
 
   // The room number of a Bilibili live on the screen, for the tempo detector.
   const isBiliLive = media => media?.type === "live" && !["douyu", "qie", "huya", "youtube"].includes(media.provider);
+  // The files automatic BPM can read the sound from: the one that plays, and a small version.
+  window.__stageVideoFile = async () => {
+    const holder=nativeStage,media=holder&&nativeMedia(holder);
+    if(!media)return null;
+    const playing=holder.source.src;
+    if(holder.source.quality==="360")return {small:playing,playing};
+    return {small:(await resolveNativeSource(media,false,holder.solo?"":room.code,"360"))?.src,playing};
+  };
   window.__biliLiveRoom = () => active && mode === "bili" && isBiliLive(currentMedia) ? String(currentMedia.room_id) : "";
   const roomBiliLive = () => active && mode === "bili" && !!currentFrame?.dataset.roomVideo && isBiliLive(currentMedia);
 

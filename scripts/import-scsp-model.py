@@ -105,7 +105,7 @@ def from_hips(bones, bone):
 KINDS = (("skirt", "sk[ia]rt"), ("coat", "coat|cardigan|jac?ket|jamper|outer"), ("sleeve", "^sode$"), ("ribbon", "ribbon|necktie|string|^sleeve$"), ("hair", "^hair"))
 
 
-def swinging(bones, cloth):
+def swinging(bones, cloth, kinds=KINDS):
     """The loose bones and the round parts of the body, for fan_cloth.py."""
     names, after = {}, {}
     for i, bone in enumerate(bones):
@@ -115,7 +115,7 @@ def swinging(bones, cloth):
     for item in cloth:
         data = item["data"]
         if item["script"] == "MagicaCloth":
-            kind = next((kind for kind, name in KINDS if re.search(name, item["on"].strip(), re.I)), None)
+            kind = next((kind for kind, name in kinds if re.search(name, item["on"].strip(), re.I)), None)
             cloth = data["serializeData"]
             limit = cloth["angleLimitConstraint"]
             for root in cloth["rootBones"] if kind else ():
@@ -397,14 +397,14 @@ def cloth(name, materials):
     return sorted(kinds)[-1 if name.startswith("sheer") else 0]
 
 
-def sort(rig, textures, without=()):
+def sort(rig, textures, without=(), kinds=KINDS):
     """The meshes of an exported rig as (mesh, materials) for body, hair and face, with their pictures and springs."""
     data = json.loads(rig.read_text(encoding="utf-8"))
     materials = json.loads((rig.parent / "materials.json").read_text(encoding="utf-8"))
     bones, costume = data["bones"], data["meshes"][0]["prefab"].split("_")[2:4]
     own = {key: value for key, value in materials.items() if "_".join(costume).lower() in key.lower()}
     springs = rig.parent / "cloth.json"  # Written by the exporter, see KINDS.
-    loose, solids = swinging(bones, json.loads(springs.read_text(encoding="utf-8"))) if springs.is_file() else ([], [])
+    loose, solids = swinging(bones, json.loads(springs.read_text(encoding="utf-8")), kinds) if springs.is_file() else ([], [])
     meshes, swaps = {}, {}
     for record in data["meshes"]:
         name, prefab = record["name"], record["prefab"]

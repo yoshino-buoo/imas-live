@@ -1014,6 +1014,60 @@
   }
 
   // version goes into every address, so a new export is never mixed with an old one.
+  // Shows whose files were made small by scripts/show_squeeze.py. What comes out is laid out as in the others.
+  const unfold = v => v & 1 ? -(v + 1 >> 1) : v >> 1;
+  function openModel(packed, {size, parts}) {
+    const from = new Uint8Array(packed), out = new ArrayBuffer(size);
+    let at = 0;
+    for (const [start, count, columns, step] of parts) {
+      const to = step ? new Float32Array(out, start, count) : new Uint16Array(out, start, count), rows = count / columns;
+      for (let c = 0, i = at; c < columns; c++) for (let r = 0, k = c, sum = 0; r < rows; r++, k += columns, i++) {
+        sum = sum + unfold(from[i] | from[i + count] << 8) << 16 >> 16;
+        to[k] = step ? sum * step : sum;
+      }
+      at += count * 2;
+    }
+    return out;
+  }
+  async function openDance(packed, frames, bones, {members, block, fine, place, kept}) {
+    const from = new Uint8Array(packed), count = frames / members, blocks = Math.ceil((count - 1) / block);
+    const moves = new Float32Array(frames * 7), turns = new Int16Array(frames * bones * 4), line = new Float32Array((blocks * block + 1) * 4);
+    let code = 0, at = members * bones * blocks, since = performance.now();
+    for (let m = 0; m < members; m++) for (let c = 0; c < 7; c++) for (let f = 0, pace = 0, sum = 0; f < count; f++, at++) {
+      pace = pace + unfold(from[at] | from[at + frames * 7] << 8) << 16 >> 16;
+      sum = sum + pace << 16 >> 16;
+      moves[(m * count + f) * 7 + c] = sum / place;
+    }
+    at += frames * 7;
+    for (let m = 0; m < members; m++) for (let b = 0; b < bones; b++, code += blocks) {
+      if (performance.now() - since > 30) { await new Promise(done => setTimeout(done)); since = performance.now(); } // Not all at once: the page goes on meanwhile.
+      for (let c = 0; c < 4; c++) {
+        let pace = 0, sum = 0, last = 0, seen = 0;
+        const next = () => {
+          pace = pace + unfold(from[at] | from[at + kept] << 8) << 16 >> 16;
+          at++;
+          return sum = sum + pace << 16 >> 16;
+        };
+        line[c] = last = next();
+        for (let k = 0; k < blocks; k++) {
+          // What was left out lies on the line between its neighbours, also across the edge of a block.
+          const step = 1 << from[code + k];
+          for (let f = step; f <= block; f += step) {
+            const now = next();
+            for (let i = 1; i <= step; i++) line[(seen + i) * 4 + c] = last + (now - last) * i / step;
+            seen += step;
+            last = now;
+          }
+        }
+      }
+      for (let f = 0; f < count; f++) {
+        const i = f * 4, to = ((m * count + f) * bones + b) * 4, by = 32767 / Math.hypot(line[i], line[i + 1], line[i + 2], line[i + 3]);
+        for (let c = 0; c < 4; c++) turns[to + c] = Math.round(line[i + c] * by);
+      }
+    }
+    return {moves, turns};
+  }
+
   window.loadStageDancers = async (folder, show, version, root, signal, tick = () => {}) => {
     const get = async file => {
       const response = await fetch(`${folder}${file}?v=${version}`, {signal});
@@ -1033,12 +1087,14 @@
     };
     const [data, ...members] = await Promise.all([get('dance.bin').then(r => r.arrayBuffer()), ...show.cast.map(id =>
       Promise.all([get(id + '.json').then(r => r.json()), get(id + '.bin').then(r => r.arrayBuffer())]))]);
-    const {frames, bones, fps, things} = show.dance, dance = {frames, bones, fps, moves:new Float32Array(data, 0, frames * 7), turns:new Int16Array(data, frames * 28, frames * bones.length * 4)};
+    const {frames, bones, fps, things, pack} = show.dance;
+    const dance = {frames, bones, fps, ...(pack ? await openDance(data, frames, bones.length, pack)
+      : {moves:new Float32Array(data, 0, frames * 7), turns:new Int16Array(data, frames * 28, frames * bones.length * 4)})};
     if (things) {
       const start = frames * (28 + bones.length * 8), count = things.frames * things.names.length;
       dance.things = {...things, grips:new Float32Array(data, start, count * 3), turns:new Int16Array(data, start + count * 12, count * 4)};
     }
-    const dancers = members.map(([about, buffer], i) => new Dancer(about, buffer, picture, dance, show.parts?.[i] || [[0, 0]], root, show.fixed && show.length));
+    const dancers = members.map(([about, buffer], i) => new Dancer(about, about.pack ? openModel(buffer, about.pack) : buffer, picture, dance, show.parts?.[i] || [[0, 0]], root, show.fixed && show.length));
     const dispose = () => { dancers.forEach(d => d.dispose()); pictures.forEach(map => map.dispose()); };
     try { await Promise.all(waiting); } catch (error) { dispose(); throw error; }
     if (signal?.aborted) { dispose(); throw new DOMException('Aborted', 'AbortError'); }

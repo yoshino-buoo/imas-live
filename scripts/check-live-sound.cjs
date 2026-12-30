@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 globalThis.window = globalThis;
 require('../assets/live-sound.js');
-const {soundTrack, soundFrames, follow} = window.__liveSound;
+const {soundTrack, soundFrames, follow, open} = window.__liveSound;
 
 const u32 = (...values) => Buffer.concat(values.map(value => { const b = Buffer.alloc(4); b.writeInt32BE(value | 0); return b; }));
 const box = (type, ...parts) => { const body = Buffer.concat(parts); return Buffer.concat([u32(body.length + 8), Buffer.from(type, 'latin1'), body]); };
@@ -19,6 +19,12 @@ const header = Buffer.concat([box('ftyp', Buffer.from('iso5')), box('moov',
 const info = soundTrack(buffer(header));
 assert.deepEqual(info, {track: 2, profile: 2, rate: 3, channels: 2, size: 0});
 assert.equal(soundTrack(buffer(box('moov', box('trak', tkhd(1))))), null);
+// HE-AAC as in Bilibili's 360P files: its frames are signed as plain AAC at the lower rate. A 5 in the bit rate is no tag.
+{
+  const small = box('esds', u32(0), Buffer.from([3, 0x80, 0x80, 0x80, 0x24, 0, 2, 0, 4, 0x80, 0x80, 0x80, 0x16, 0x40, 0x15, 0, 0, 0, 0, 5, 0xc2, 0xc2, 0, 0, 0xc2, 0xc2, 5, 0x80, 0x80, 0x80, 4, 0x2b, 0x11, 0x88, 0, 6, 0x80, 0x80, 0x80, 1, 2]));
+  const moov = box('moov', box('trak', tkhd(2), box('mdia', box('minf', box('stbl', box('stsd', u32(0, 1), box('mp4a', Buffer.alloc(28), small)))))));
+  assert.deepEqual(soundTrack(buffer(moov)), {track: 2, profile: 2, rate: 6, channels: 2, size: 0});
+}
 
 // Two fragments; sound lies behind the picture in each.
 function segment(first) {
@@ -41,8 +47,83 @@ for (const frame of frames) {
 }
 assert.deepEqual(soundFrames(buffer(segment(1)).slice(0, 200), info).length < 6, true, 'a cut segment is survived');
 
+// An MP4 file: its sound frames lie between pictures, two to a chunk and then one. Any piece can be asked for.
+const table = (type, ...values) => box(type, u32(0, ...values));
+const film = (() => {
+  const sizes = Array.from({length: 23}, (_, i) => 5 + i % 4), order = [], chunks = [];
+  for (let i = 0; i < sizes.length;) { const many = chunks.length < 8 ? 2 : 1; chunks.push([i, Math.min(many, sizes.length - i)]); i += many; }
+  const moov = first => {
+    let at = first;
+    const places = chunks.map(([i, many]) => { at += 30; const place = at; for (let k = 0; k < many; k++) at += sizes[i + k]; return place; });
+    return box('moov', box('mvhd', u32(0, 0, 0, 1000, 480)),
+      box('trak', tkhd(1), box('mdia', box('minf', box('stbl', box('stsd', u32(0, 1), box('avc1', Buffer.alloc(78))), table('stco', 1, 7))))),
+      box('trak', tkhd(2), box('edts', table('elst', 1, 480, 2048, 0x10000)), box('mdia', box('mdhd', u32(0, 0, 0, 48000, 0)), box('minf', box('stbl',
+        box('stsd', u32(0, 1), box('mp4a', Buffer.alloc(28), esds)), table('stts', 1, 23, 1024), table('stsc', 2, 1, 2, 1, 9, 1, 1),
+        table('stsz', 0, 23, ...sizes), table('stco', places.length, ...places))))));
+  };
+  const head = box('ftyp', Buffer.from('isom')), index = moov(head.length + moov(0).length + 8);
+  for (const [i, many] of chunks) { order.push(Buffer.alloc(30, 0xee)); for (let k = 0; k < many; k++) order.push(Buffer.alloc(sizes[i + k], i + k + 1)); }
+  return Buffer.concat([head, index, box('mdat', ...order)]);
+})();
+
 // Following a room: every segment once, in order, with the run-up cut off again.
 (async () => {
+  {
+    const asked = [];
+    globalThis.fetch = async (url, {headers}) => {
+      const [from, to] = headers.Range.match(/\d+/g).map(Number);
+      asked.push([from, to]);
+      return {status: 206, arrayBuffer: async () => buffer(film.subarray(from, to + 1))};
+    };
+    // Each frame becomes 1024 values that say which frame it was.
+    const context = {decodeAudioData: async data => {
+      const values = [], bytes = new Uint8Array(data);
+      for (let at = 0; at < bytes.length;) { const size = (bytes[at + 3] & 3) << 11 | bytes[at + 4] << 3 | bytes[at + 5] >> 5; for (let i = 0; i < 1024; i++) values.push(bytes[at + 7]); at += size; }
+      return {length: values.length, sampleRate: 48000, numberOfChannels: 1, getChannelData: () => Float32Array.from(values)};
+    }};
+    const file = await open('https://cdn.test/film.mp4', context, 5 * 1024 / 48000);
+    assert.equal(file.count, 5);
+    assert(Math.abs(file.span - 5 * 1024 / 48000) < 1e-9);
+    assert(Math.abs(file.start + 2048 / 48000) < 1e-9, 'the edit list cuts off the beginning');
+    for (const n of [3, 0, 4, 1]) {
+      const sound = await file.piece(n), frames = [];
+      for (let i = 0; i < sound.length; i += 1024) frames.push(sound[i]);
+      assert.deepEqual(frames, [1, 2, 3, 4, 5].map(k => n * 5 + k).filter(k => k <= 23), 'piece ' + n);
+    }
+    // An MP3: titles, a picture that looks like a frame, a frame that tells about the file, then frames of several lengths.
+    const RATES = [9, 11, 9, 13, 10], KILO = {9: 128, 10: 160, 11: 192, 13: 256}, one = (bits, fill) => {
+      const frame = Buffer.alloc(Math.floor(144 * KILO[bits] * 1000 / 44100), fill);
+      frame.set([0xff, 0xfb, bits << 4, 0x40]);
+      return frame;
+    };
+    const about = one(9, 0);
+    about.write('Info', 36);
+    about.writeUInt32BE(3, 40);
+    about.writeUInt32BE(22, 44);
+    const cover = Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0x40]), Buffer.alloc(120, 3)]);
+    const song = Buffer.concat([Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 10]), Buffer.alloc(10, 0xff), cover, about,
+      ...Array.from({length: 22}, (_, i) => one(RATES[i % 5], i + 1)), Buffer.from('TAG' + ' '.repeat(125))]);
+    globalThis.fetch = async (url, {headers}) => {
+      const [from, to] = headers.Range.match(/\d+/g).map(Number);
+      return from < song.length ? {status: 206, arrayBuffer: async () => buffer(song.subarray(from, to + 1))} : {status: 416};
+    };
+    context.decodeAudioData = async data => {
+      const values = [], bytes = new Uint8Array(data), said = [new DataView(data).getUint32(44), new DataView(data).getUint32(48)];
+      for (let at = Math.floor(144 * 128000 / 44100); at < bytes.length; at += Math.floor(144 * KILO[bytes[at + 2] >> 4] * 1000 / 44100)) for (let i = 0; i < 1152; i++) values.push(bytes[at + 7]);
+      assert.deepEqual(said, [values.length / 1152, bytes.length], 'each piece tells its own length');
+      return {length: values.length, sampleRate: 44100, numberOfChannels: 1, getChannelData: () => Float32Array.from(values)};
+    };
+    const tune = await open('blob:song', context, 5 * 1152 / 44100);
+    assert.equal(tune.count, 5);
+    assert.equal(tune.start, 0);
+    for (const n of [2, 0, 4]) {
+      const sound = await tune.piece(n), frames = [];
+      for (let i = 0; i < sound.length; i += 1152) frames.push(sound[i]);
+      assert.deepEqual(frames, [1, 2, 3, 4, 5].map(k => n * 5 + k).filter(k => k <= 22), 'piece ' + n + ' of the song');
+    }
+    globalThis.fetch = async () => ({status: 403});
+    await assert.rejects(open('https://cdn.test/gone.mp4', context), /403/);
+  }
   let newest = 11, asked = [];
   globalThis.fetch = async url => {
     asked.push(url = String(url));

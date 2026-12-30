@@ -28,6 +28,7 @@ import json
 import re
 import struct
 import subprocess
+import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -37,6 +38,8 @@ import UnityPy
 from PIL import Image, ImageEnhance
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import show_squeeze
 
 
 def script(name):
@@ -50,7 +53,9 @@ show, scsp, fan = script("export-mltd-show"), script("import-scsp-model"), scrip
 
 RATE = 60
 LATE = 8  # Pictures the lips' numbers come after the voice.
-SPRINGS, LOCKS = 84, 44  # Bones that swing, and how many of them may be hair.
+SPRINGS, LOCKS = 120, 44  # Bones that swing, and how many of them may be hair.
+# What a stage dress has besides what every costume has.
+LOOSE = (*scsp.KINDS, ("streamer", "^streamer|^spine_bow|^belt"), ("charm", "^bag|^chain|^key|^lace|^leg_pendant"))
 # The page moves these bones itself and knows them by the names of the first shows.
 NAMES = {"Hips": "BASE", "Head": "ATAMA"} | {f"{side}{a}": f"{b}_{side[0]}" for side in ("Left", "Right") for a, b in (("UpLeg", "MOMO"), ("Leg", "HIZA"), ("Foot", "TSUMASAKI"))}
 VOWELS = "AIUEO"
@@ -275,11 +280,15 @@ def helpers(rules, bones, local):
 
 
 # ---- Members -----------------------------------------------------------------
+# Columns of a table and how fine it is: a tenth of a millimetre, half a degree, a small part of a picture's dot.
+FINE = {"position": (3, .0001), "normal": (3, 1 / 127), "uv": (2, 1 / 16384), "uv2": (2, 1 / 4096), "joints": (4,), "weights": (4, "shares")}
+
+
 class Member(show.Member):
     def __init__(self, bones, wanted):
         """bones: of the rig. The ones no mesh and no rule asks for are left out."""
         super().__init__()
-        self.bodies, keep = [], {0}
+        self.bodies, self.arrays, keep = [], [], {0}
         for i in wanted:
             while i is not None and i not in keep:
                 keep.add(i)
@@ -302,6 +311,12 @@ class Member(show.Member):
             held, at = (np.array([0., 0, 0, 1]), np.zeros(3)) if slot == 0 else (self.turns[above], self.world[above][:3, 3])
             self.index[i] = len(self.bones)
             self.bones.append([NAMES.get(names[i], names[i]), slot, [round(float(v), 5) for v in show.point(turned(back(held), self.world[i][:3, 3] - at))], [round(float(v), 6) for v in show.turn(times(back(held), self.turns[i]))]])
+
+    def add(self, values, columns=1, step=None):
+        """step: how finely the numbers have to be told apart, nothing for whole ones."""
+        place = super().add(values)
+        self.arrays.append([place[0], values, columns, step])
+        return place
 
     def wear(self, name, meshes, look, shapes=()):
         """Meshes as import-scsp-model.py sorts them, made one, with the game's own shapes of the face."""
@@ -332,12 +347,12 @@ class Member(show.Member):
             start += len(mesh.pos)
         if start > 65535:
             raise SystemExit(f"{name} has too many vertices for the page")
-        about = {"name": name, "count": start, **{key: self.add(np.concatenate(values)) for key, values in tables.items() if key != "uv2" or name == "hair"}, "parts": []}
+        about = {"name": name, "count": start, **{key: self.add(np.concatenate(values), *FINE[key]) for key, values in tables.items() if key != "uv2" or name == "hair"}, "parts": []}
         for material, triangles in parts.items():
             about["parts"].append({**look[material], "index": self.add(np.concatenate(triangles).ravel().astype("<u2"))})
         for number, shape in enumerate(shapes):
             if moves[shape]:
-                self.faces[number] = [self.add(np.concatenate([hit for hit, _ in moves[shape]]).astype("<u2")), self.add(np.concatenate([moved for _, moved in moves[shape]]).astype("<f4"))]
+                self.faces[number] = [self.add(np.concatenate([hit for hit, _ in moves[shape]]).astype("<u2")), self.add(np.concatenate([moved for _, moved in moves[shape]]).astype("<f4"), 3, .00002)]
         if shapes:
             about["face"] = True
         self.meshes.append(about)
@@ -353,12 +368,11 @@ def look(folder, part, kind, member, out):
         files = {}
         for key, entry in (("map", "_BaseMap"), ("dark", "_ShadeMap")):
             image = Image.open(folder / f"{about['tex'][entry]['tex']}.png")
-            if max(image.size) > 2048 or kind == "face" and max(image.size) > 1024:
-                image.thumbnail((1024, 1024) if kind == "face" else (2048, 2048), Image.LANCZOS)
+            image.thumbnail((1024, 1024), Image.LANCZOS)  # As in the other shows. Nobody sees them from nearer.
             if key == "dark" and max(image.size) > 256:
                 image = image.resize((image.width // 2, image.height // 2), Image.LANCZOS)
             files[key] = f"{stem}_{key}.webp"
-            (image if clear and key == "map" else image.convert("RGB")).save(out / files[key], quality=90, method=6)
+            (image if clear and key == "map" else image.convert("RGB")).save(out / files[key], quality=86 if key == "map" else 80, method=6)
         eye = name.startswith("M_eye_")
         entry = {"map": files["map"], "kind": "eye" if eye or name == "M_mouth_inner" else "face" if kind == "face" else "skin" if "_skin_" in name or kind == "hair" and "hair" in name.lower() else "cloth",
                  "shade": [1, 1, 1], "cut": clear, "double": about["floats"]["_Cull"] == 0, "line": about.get("line", False)}
@@ -379,7 +393,7 @@ def look(folder, part, kind, member, out):
 
 def dressed(folder, out, name):
     """One member with bones, clothes and springs."""
-    parts, temporary = scsp.sort(folder / "rig.json", folder / "tex"), tempfile.TemporaryDirectory()
+    parts, temporary = scsp.sort(folder / "rig.json", folder / "tex", kinds=LOOSE), tempfile.TemporaryDirectory()
     helper = json.loads((folder / "helpers.json").read_text(encoding="utf-8"))
     human = Human(json.loads((folder / "avatar.json").read_text(encoding="utf-8")))
     with temporary as work:
@@ -547,9 +561,21 @@ def sound(path, target, key):
     with tempfile.NamedTemporaryFile(suffix=".wav") as wave:
         wave.write(hca.decode(bank[(begin + align - 1) // align * align:end], key, subkey))
         wave.flush()
-        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", wave.name, "-map_metadata", "-1", "-c:a", "libmp3lame", "-q:a", "2", str(target)], check=True)
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", wave.name, "-map_metadata", "-1", "-c:a", "libmp3lame", "-b:a", "192k", str(target)], check=True)
         told = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", wave.name], check=True, capture_output=True, text=True)
     return round(float(told.stdout), 3)
+
+
+def share(out):
+    """Costumes use some pictures more than once. Each travels one time."""
+    first, names = {}, {}
+    for path in sorted(out.glob("*.webp")):
+        known = first.setdefault(path.read_bytes(), path.name)
+        if known != path.name:
+            names[path.name] = known
+            path.unlink()
+    for path in out.glob("*.json"):
+        path.write_text(re.sub(r'"([^"]+\.webp)"', lambda found: json.dumps(names.get(found[1], found[1]), ensure_ascii=False), path.read_text(encoding="utf-8")), encoding="utf-8")
 
 
 def perform(folder, out, song, place, name, height, count, length, about):
@@ -569,8 +595,9 @@ def perform(folder, out, song, place, name, height, count, length, about):
     said = lips(folder / f"{song.split('_', 1)[-1]}_{name}.asset")
     text = {"id": name, "name": about["name"], "zh": about.get("zh"), "color": about.get("color"), "scale": height, "bones": member.bones, "meshes": member.meshes, "shapes": [],
             "springs": member.springs, "bodies": member.bodies, "morphs": member.faces, "looks": looks, "mouths": mouths, "channels": len(shapes)}
+    text["pack"], small = show_squeeze.model(member.blob, member.arrays)
     (out / f"{name}.json").write_text(json.dumps(text, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    (out / f"{name}.bin").write_bytes(member.blob)
+    (out / f"{name}.bin").write_bytes(small)
     note = f"{about['name']}: {sum(m['count'] for m in member.meshes)} vertices, {len(member.bones)} bones, {len(member.springs)} springs, {len(looks)} faces, {len(said)} changes of the lips"
     return (hold(moves), hold(turns)), list(local), timeline, said, note
 
@@ -603,12 +630,14 @@ def main():
         raise SystemExit("the members do not move the same bones")
     result = {"faces": timelines, "mouths": mouths, "cast": [name for name, _ in members]}
     moves, turns = (np.concatenate(part) for part in zip(*takes))
-    (out / "dance.bin").write_bytes(moves.astype("<f4").tobytes() + (turns * 32767).round().astype("<i2").tobytes())
+    pack, small = show_squeeze.dance(moves, turns, len(cast))
+    (out / "dance.bin").write_bytes(small)
+    share(out)
     hall = lights(args.folder / f"{args.song.split('_', 1)[-1]}.playable")
     screens(args.folder / "screen", out)
     colours = [about["color"] for about in cast]
     show.keep({"id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": args.wash, "file": f"{args.id}.mp3", "length": length, "fixed": False,
-               "dance": {"fps": RATE, "frames": len(moves), "bones": [NAMES.get(bone, bone) for bone in driven]},
+               "dance": {"fps": RATE, "frames": len(moves), "bones": [NAMES.get(bone, bone) for bone in driven], "pack": pack},
                "places": [[0, [[0, 0, 0]] * len(cast)]], "parts": [[[0, round(i * count / RATE, 4)]] for i in range(len(cast))], "lips": [[0, -1]], "singers": [[0, [1] * len(cast)]],
                "light": [hall["light"]] * len(cast), "rim": [hall["rim"]] * len(cast), "lamps": hall["lamps"], "screen": hall["screen"], "pictures": 2, "sticks": [[0, colours * 4]], "orange": [[0, 0]], **result}, out)
 

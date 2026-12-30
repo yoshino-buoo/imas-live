@@ -507,7 +507,7 @@ def unlock(data, target, key):
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-hca_lowkey", str(key & 0xffffffff), "-hca_highkey", str(key >> 32),
                         "-hca_subkey", str(subkey), "-i", raw.name, "-map_metadata", "-1",
                         "-af", f"atrim=start_sample={delay}:end_sample={blocks * 1024 - padding},asetpts=PTS-STARTPTS",
-                        "-c:a", "libmp3lame", "-q:a", "2", str(target)], check=True)
+                        "-c:a", "libmp3lame", "-b:a", "192k", str(target)], check=True)
     return round((blocks * 1024 - delay - padding) / 44100, 3)
 
 
