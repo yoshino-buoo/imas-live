@@ -1324,12 +1324,13 @@ window.createAudienceAvatars = function (T, cast, options) {
       const arms = rig.cheer?.arms, before = last.arms;
       last.durations = [0,1].map(n => {
         const next = arms?.[n], prior = before?.[n];
-        if (!arms && clip) return CHANGE;
-        if (!next) return prior ? Clips.settle : CHANGE;
+        if (!arms && clip) return clip.change ?? CHANGE;
+        if (!next) return prior ? Clips.settle : last.change ?? CHANGE;
         if (prior && prior.raise===next.raise) return .04;
         return next.prep > 0 ? next.prep : .15;
       });
       last.arms = arms;
+      last.change = clip?.change;
       last.duration = Math.max(...last.durations,CHANGE);
       last.since = clock;
       last.from = last.shown ? Object.fromEntries(PLAIN.map(name => [name,last.pose[name].clone()])) : null;

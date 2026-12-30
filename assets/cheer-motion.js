@@ -233,6 +233,18 @@ window.createMotionClips = (() => {
   function get(request) {
     if (!request || !library) return null;
     const {id,beat,arms} = request;
+    if (id==='ovation') {
+      // The cheer after a song, in seconds since it began: the raise once, then the round of
+      // waving again and again, its end led back into its beginning. One light in one hand
+      // plays the take recorded with one, turned over for the left.
+      const one = request.held===1 || request.held===2, take = library[one ? 'ovation_one' : 'ovation'];
+      if (!take) return null;
+      const [from,to] = take.loop, at = beat<to ? Math.max(0,beat) : from+(beat-from)%(to-from);
+      const still = seconds => { const t = seconds*take.rate, i = Math.min(take.count-2,Math.floor(t)); return {clip:take,i,u:t-i,mirror:request.held===1}; };
+      const body = still(at);
+      if (at > to-take.join) body.join = {...still(at-(to-from)),share:smoothstep(at,to-take.join,to)};
+      return {body,clear:null,change:.22};
+    }
     if (!arms) {
       // 裏打ち plays the recorded take whole: beat zero here is the hit, on 2/4.
       const base = library[id+'_'+BASES[id]] ? id+'_'+BASES[id] : id, take = library[base];
@@ -305,8 +317,8 @@ window.createMotionClips = (() => {
     const blended = Q(), extra = V();
     function bodyPoint(row,body,out) {
       mix3(row,body.i,body.u,out);
-      for (const part of [body.other,body.rest]) {
-        if (part) out.lerp(mix3(row,part.i,part.u,extra),part===body.rest ? body.damping : .5);
+      for (const part of [body.other,body.rest,body.join]) {
+        if (part) out.lerp(mix3(row,part.i,part.u,extra),part===body.rest ? body.damping : part===body.join ? part.share : .5);
       }
     }
     // The whole body at a beat. `root` is where the person stands, on the floor.
@@ -325,9 +337,10 @@ window.createMotionClips = (() => {
         const key = source.mirror ? name.replace(/^[LR]/, s => s === 'L' ? 'R' : 'L') : name;
         const data = source.clip.turns[key];
         before.fromArray(data, 4 * source.i).slerp(after.fromArray(data, 4 * source.i + 4), source.u);
-        if (track?.join) {
-          blended.fromArray(data,4*track.join.i).slerp(after.fromArray(data,4*track.join.i+4),track.join.u);
-          before.slerp(blended,track.join.share);
+        const join = track ? track.join : body.join;
+        if (join) {
+          blended.fromArray(data,4*join.i).slerp(after.fromArray(data,4*join.i+4),join.u);
+          before.slerp(blended,join.share);
         }
         if (track?.center) {
           const mid = track.center;

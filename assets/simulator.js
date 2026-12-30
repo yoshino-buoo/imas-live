@@ -1244,8 +1244,11 @@ if (a.avatar && fineMotions() && !wallPose && !e.init && !e.wLift && !_kg && !e.
   // Complete the current hit (including the landing) even for a short tap.
   // A new gesture always takes priority over the end of a released call.
   if (motion?.released) {
-    const end = motion.id==='hop' ? .57 : motion.id==='quick' ? .30 : .70;
-    const remaining = end - motion.phase;
+    // The cheer in its own time counts seconds: let a short tap get the lights up at least.
+    const end = motion.id==='ovation' ? 1.2 : motion.id==='hop' ? .57 : motion.id==='quick' ? .30 : .70;
+    // Let go after a long hold, the cheer waves on for a moment: until the arms beneath it,
+    // which the simple figures show, are down as well. It then goes over to standing.
+    const remaining = motion.id==='ovation' ? Math.max(end - motion.phase, .2) : end - motion.phase;
     a.cheerEnd = remaining > 0 ? {motion, t, remaining} : null;
     motion = null;
   } else if (motion || artPose || e.cl>.05 || e.ug>.05 || e.fg>.05) a.cheerEnd = null;
@@ -1254,7 +1257,7 @@ if (a.avatar && fineMotions() && !wallPose && !e.init && !e.wLift && !_kg && !e.
     if (dt < tail.remaining) motion = {...tail.motion, beat:tail.motion.beat+dt};
     else a.cheerEnd = null;
   }
-  if (motion) a.cheer = {...motion, x:e.x, y:g, z:y};
+  if (motion) a.cheer = {...motion, x:e.x, y:g, z:y, held:(e.itemL>0 ? 1 : 0)|(e.itemR>0 ? 2 : 0)};
 } else {
   window.createMotionClips?.resetHands(e);
   a.cheerEnd = null;
@@ -1396,7 +1399,7 @@ const AUTO_KEY="imas.autobeat.v1";
 }
 // Hands and head each action needs. Starting one stops whatever it overlaps.
 const autoParts={clap:"LR","uo-spin":"LR",shoulder:"LR",fan:"R","arm-press":"R","wave-left":"L","arm-left":"L","wave-right":"R","arm-right":"R",headbang:"H",
-  "technique:call-offbeat-strike":"LR","technique:call-offbeat-hop":"LR","technique:call-quick-swing":"LR"};
+  "technique:call-offbeat-strike":"LR","technique:call-offbeat-hop":"LR","technique:call-quick-swing":"LR","technique:call-ovation":"LR"};
 const autoCallName=id=>id.startsWith("technique:")?id.slice(10):"";
 // Spinning a pair of UO has a speed of its own, whatever the song: a little under
 // five turns a second.
@@ -1465,7 +1468,10 @@ function autoLift(id){id==="headbang"?setHb(false):setHi(id==="arm-left"?-1:1,fa
 // Calls that repeat while held. They begin on the next beat and are then moved
 // along with the clock, so the strike stays on the beat.
 function autoCall(name,run,beat,length){
-  const calls=window.mygoWotagei,at=beat+calls.callReach(name),index=Math.floor(at);
+  const calls=window.mygoWotagei;
+  // One in a time of its own is simply held: it has no beat to begin on or to be kept to.
+  if(calls.ownTime(name)){calls.pressTechnique(name);return}
+  const at=beat+calls.callReach(name),index=Math.floor(at);
   if(run.start!=null&&at<run.start)run.start=index; // The clock was set back.
   if(run.start!=null)callPair=run.start&1;
   if(run.start!=null&&calls.followCall(name,at-run.start,length*1000))return;
@@ -1625,7 +1631,7 @@ window.__autoBeat={
   // How far into its repeats a friend's held call is here, in beats, and how long one is.
   callOf(pid,id){
     const run=u.peers.get(pid)?.auto?.get("technique:"+id);
-    if(!run||!beatHeard())return null;
+    if(!run||!beatHeard()||window.mygoWotagei.ownTime(id))return null;
     const pair=id==='call-offbeat-strike'&&fineMotions()?1:callPair;
     const at=(_()-Vt)/Nt()+window.mygoWotagei.callReach(id)-pair;
     // Begin with the next repeat, as the friend did.

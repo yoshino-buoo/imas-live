@@ -37,6 +37,13 @@ const CALL_POSES = {
     repeatBeats: 1, reachBeat: .19, retractBeat: .25, restBeat: .54, returnMs: 125,
     ready: [.42, -.76, -.19, .33, -1.07, -.38], strike: [.38, -.93, -.38, .34, -1.17, -.76],
   },
+  // The cheer after a song: lights up and shaken for as long as it is held. It keeps a time
+  // of its own, whatever the song's tempo.
+  'call-ovation': {
+    label: '欢呼', labelJa: '歓声', category: 'call', clip: 'ovation', tempo: 225,
+    repeatBeats: 1, reachBeat: .5, retractBeat: .5, restBeat: 1, returnMs: 160,
+    ready: [.34, -1.20, -.22, .24, -1.58, -.40], strike: [.40, -1.20, -.22, .40, -1.60, -.40],
+  },
 };
 
 const actions = document.querySelector('#wotageiActions');
@@ -608,12 +615,14 @@ function techniquePose(motion, elapsed, x, elevation, z, turns = motion.turns) {
 function callPose(motion, elapsed, releasedAfter, tempo, x, elevation, z) {
   const heldFor = Math.min(elapsed, releasedAfter ?? elapsed);
   const returnFor = releasedAfter == null ? 0 : Math.max(0, elapsed - releasedAfter);
-  const beatMs = 60_000 / tempo;
+  const beatMs = 60_000 / (motion.tempo ?? tempo);
   const phase = (heldFor / beatMs) % motion.repeatBeats;
   const retract = smooth((phase - motion.retractBeat) / (motion.restBeat - motion.retractBeat));
-  const reach = smooth(phase / motion.reachBeat) * (1 - retract) * (1 - smooth(returnFor / motion.returnMs));
+  const reach = smooth(phase / motion.reachBeat) * (1 - retract) * (motion.tempo ? 1 : 1 - smooth(returnFor / motion.returnMs));
+  // A call in a time of its own shakes up there: the arms come up to it and go down from it.
+  const up = motion.tempo ? smooth(heldFor / 300) * (1 - smooth(returnFor / motion.returnMs)) : 1;
   const [elbowX, elbowY, elbowZ, wristX, wristY, wristZ] =
-    motion.ready.map((value, axis) => value + (motion.strike[axis] - value) * reach);
+    motion.ready.map((value, axis) => RETRACTED_ARMS[axis] + (value + (motion.strike[axis] - value) * reach - RETRACTED_ARMS[axis]) * up);
   // Match the normal avatar's standing hip and chest, with the feet anchored.
   const armOffset = -.663;
   const points = [
@@ -634,7 +643,10 @@ function callPose(motion, elapsed, releasedAfter, tempo, x, elevation, z) {
   }
   const pose = projectPose(points, x, elevation + lift, z);
   // Keep the original twelve points for the simple figures and camera.
-  pose.cheer = {
+  // One in a time of its own counts seconds since it began where the others count beats.
+  pose.cheer = motion.tempo ? {
+    id: motion.clip, beat: elapsed / 1000, released: releasedAfter != null, beatMs: 1000, phase: elapsed / 1000
+  } : {
     id: motion.jump ? 'hop' : motion.repeatBeats === 1 ? 'quick' : 'strike',
     beat: elapsed / beatMs - motion.reachBeat,
     released: releasedAfter != null, beatMs,
@@ -670,6 +682,7 @@ function pressTechnique(id, late = 0) {
 // Automatic calling keeps a held call on the song: `beats` is how far into its
 // repeats it should be now. The strike lands reachBeat after each repeat starts.
 const callReach = id => CALL_POSES[id].reachBeat;
+const ownTime = id => !!CALL_POSES[id]?.tempo;
 function followCall(id, beats, beatMs) {
   if (active?.category !== 'call' || active.id !== id || active.releasedAfter != null) return false;
   const now = performance.now();
@@ -2390,7 +2403,7 @@ window.__circle = circle;
 window.__session = session;
 window.mygoWotagei = {
   playerDeathwall, wallParticipating,
-  catalog, triggerTechnique, pressTechnique, releaseTechnique, callReach, followCall, tapBeat: acceptTap, stopTechnique, pose, peerPose, peerAct,
+  catalog, triggerTechnique, pressTechnique, releaseTechnique, callReach, ownTime, followCall, tapBeat: acceptTap, stopTechnique, pose, peerPose, peerAct,
   circleSeat, circleCenter, circleCameraOn, toggleCircleCamera, activateCircleButton, arriveCircle,
   crowdPlace, circleSway, toggleCircleSway, refreshCircleLayout: layoutCircle,
   beforeRender, roomRoster, roomPresence, roomDisconnected, leaveRoom, useServerCircle,
