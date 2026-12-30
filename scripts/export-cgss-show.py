@@ -35,6 +35,7 @@ shows trees over moving water on a sunny day, made from its pictures.
 
 The members are lit by the script's own colours, and its lamps come along: beams from the
 rig and the floor, one from above for each member, the strips and the spots on the boards.
+--sides-off leaves out the two lamps of our own hall in front of the stage, left and right.
 Cameras, props and what flies about are left out. Needs numpy, Pillow, UnityPy, lz4 and
 ffmpeg. The result goes to assets/local-shows/ID, which Git ignores. Keep it to yourself.
 """
@@ -479,6 +480,7 @@ def main():
     parser.add_argument("--lift", type=float, default=0, metavar="0 TO 1")
     parser.add_argument("--instead", nargs="+", default=[], metavar="MEMBER:FROM:TO:AHEAD:WHOSE")
     parser.add_argument("--wash", type=float, default=0, metavar="0 TO 1")
+    parser.add_argument("--sides-off", action="store_true")
     parser.add_argument("--screens", nargs="+", default=["A"], metavar="LETTER")
     parser.add_argument("--films", nargs="+", default=[], metavar="NUMBER=NAME")
     parser.add_argument("--view", metavar="STAGE")
@@ -527,6 +529,7 @@ def main():
     lead = [paint[entry[2]] for entry, *_ in cast if entry[1] in singers and paint.get(entry[2])]
     result = {
         "id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": args.wash, "file": f"{args.id}.mp3", "length": length, "fixed": args.fixed,
+        **({"sidesOff": True} if args.sides_off else {}),
         "dance": {"fps": RATE, "frames": round(count * len(cast)), "bones": bones},
         "places": [[0, [[*map(float, place.split(":")), 0] for place in args.stand or [f"0:{-args.back}"] * len(cast)]]],
         "parts": parts,

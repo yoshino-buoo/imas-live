@@ -466,6 +466,7 @@
     get tubes() { return lampsOn && stage.cue.tubes ? tubes : null; },
     // Shows with beams of their own leave little to those that swing about in this hall.
     get ownBeams() { return lampsOn && !!stage.lit; },
+    get sidesOff() { return lampsOn && !!stage.show.sidesOff; },
     // White light that stays on the boards when the lamps go out, in a show that is dark for long.
     get white() { return (stage?.show.lift || 0) * 2; },
     get sticks() { return sticks; }
