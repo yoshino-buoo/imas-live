@@ -237,7 +237,9 @@ function stickGlowMaterial(color){
       vAt=position.xy*vec2(.56,.56+2.*vHalf);
       p.xy+=vec2(y.y,-y.x)*vAt.x+y*vAt.y;
       p.z+=axis.z*clamp(vAt.y/max(.001,seen),-.135,.135);
-      p*=1.+(.034+.06*abs(axis.z))/p.z; // In front of the hand, along the line of sight.
+      // In front of the hand, along the line of sight. Level with the camera there is no such line: a stick
+      // beside it would be thrown across the whole picture as one huge sheet.
+      p*=1.+(.034+.06*abs(axis.z))/min(p.z,-.15);
       gl_Position=projectionMatrix*vec4(p,1.);
     }`,
     fragmentShader:`uniform vec3 tint;varying vec2 vAt;varying float vHalf;
