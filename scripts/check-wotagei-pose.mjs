@@ -102,7 +102,7 @@ const hop = 'call-offbeat-hop';
 const quick = 'call-quick-swing';
 const presets = window.mygoWotagei.catalog().filter(action => action.category === 'call');
 assert.deepEqual(Array.from(presets, action => [action.id, action.label, action.hold]), [
-  [offbeat, '里打', true], [hop, '里跳', true], [quick, '快挥', true],
+  [offbeat, '里打', true], [hop, '里跳', true], [quick, '快挥', true], ['call-ovation', '欢呼', true],
 ]);
 assert.ok(menuIds.includes('extra-村正式诸刃'), 'extra techniques remain in the menu');
 for (const { id } of presets) {
@@ -115,7 +115,7 @@ const localized = window.mygoWotagei.catalog();
 assert.deepEqual(localized.map(({id})=>id), initial.map(({id})=>id));
 assert.ok(localized.every(action=>action.label===action.ja && action.label!==action.zh));
 assert.deepEqual(Array.from(localized.filter(action => action.category === 'call'),
-  action => action.label), ['裏打ち', '裏跳び', '速振り']);
+  action => action.label), ['裏打ち', '裏跳び', '速振り', '歓声']);
 assert.deepEqual(['extra-二步','extra-电波蛇','extra-功夫蛇'].map(id=>localized.find(action=>action.id===id).label),
   ['ツーステップ','電波スネーク','カンフースネーク']);
 document.documentElement.lang = 'zh';
@@ -124,9 +124,12 @@ assert.deepEqual(window.mygoWotagei.catalog(), initial);
 console.log('Japanese technique names, call presets and stable action IDs passed');
 
 const actions = window.mygoWotagei;
-const self = () => actions.pose(elapsedMs, 0, 0, 0);
+// A call's pose also says how far into its beat it is, for the recorded motions. That runs on
+// while the drawn pose repeats, so the poses are compared without it.
+const drawn = pose => { if (!pose) return pose; const {cheer, ...rest} = pose; return rest; };
+const self = () => drawn(actions.pose(elapsedMs, 0, 0, 0));
 const feet = () => self().points[10][1];
-const peer = (id = 'player') => actions.peerPose(id, 0, 0, 0);
+const peer = (id = 'player') => drawn(actions.peerPose(id, 0, 0, 0));
 const relay = (motion, sourceOffset = 0, playerId = 'player') => {
   const skew = 3000;
   actions.peerAct(playerId, 'wmotion', {
@@ -173,7 +176,7 @@ for (const [id, hitAfter] of [[offbeat, 200], [quick, 100]]) {
   assert.ok(returning.points[4][2] > hit.points[4][2], id + ' returns on release');
   assert.deepEqual(peer(), returning, id + ' an older presence cannot restore the hold');
   const origin = { x: 0, z: 0, phase: .17 };
-  assert.deepEqual(ownerNpc(released, origin), returning,
+  assert.deepEqual(drawn(ownerNpc(released, origin)), returning,
     id + ' circle NPC uses the same transition without a BPM offset');
   elapsedMs += 200;
   assert.equal(self(), null);
