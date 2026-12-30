@@ -186,7 +186,8 @@ window.createMotionClips = (() => {
       const side = n ? 'right' : 'left', wave = n ? e.ur : e.ul;
       if (e['hi'+s] > .04 && e['hi'+s] >= wave) {
         delete states[s];
-        if (runs?.has('arm-'+side)) return {raise:true, phase:beat-Math.floor(beat+.39), again:true};
+        // With the beat a raise takes two beats, as long as it was recorded, up on one and three.
+        if (runs?.has('arm-'+side)) return {raise:true, phase:beat/2-Math.floor(beat/2+.39), again:true};
         const state = e['hiSt'+s], pace = e['hiK'+s] || 1;
         const age = (t-e['hiT'+s])*pace;
         const release = state===2 ? (1-e['hiU'+s])/7.2 : .139+(t-e['hiR'+s])*pace;
