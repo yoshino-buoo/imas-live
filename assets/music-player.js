@@ -457,13 +457,7 @@
     return pendingRoomSong && performance.now() < pendingRoomSong.expires ? pendingRoomSong : null;
   }
 
-  // A song with dancers is kept to a tenth of a second for everybody, whatever is set for the rest: its file is
-  // small and there at once. A jump stops the player for a moment, in Safari for almost half a second. How long is
-  // learnt from the last one and kept, so that the next jump lands where it should. Changing the pace stops it as well.
-  const STAGE_TOLERANCE = .1, JUMP_KEY = "imas.jumptakes.v1";
-  const staged = () => !!(curTrack?.show || curTrack?.performance);
-  let songMovedAt = -Infinity, jumpTakes = .2, jumpOpen = false;
-  try { jumpTakes = Math.max(0, Math.min(.6, parseFloat(localStorage.getItem(JUMP_KEY) ?? .2))) || 0; } catch {}
+  let songMovedAt = -Infinity;
   function syncRoomPlayback(forceSeek = false) {
     const song = roomSong;
     if (!song || roomLoadError || roomClock() < song.at) return;
@@ -476,22 +470,7 @@
     }
     // Not again and again on a device that is slow to start after a jump.
     const now = performance.now();
-    if (staged() && song.playing && !ended) {
-      let late = position - audio.currentTime;
-      if (song.loop && duration > 0) late -= Math.round(late / duration) * duration; // One is round already, the other not yet.
-      const running = !audio.paused && audio.readyState > 2 && !audio.seeking;
-      if (running && jumpOpen && now - songMovedAt > 700) {
-        jumpOpen = false;
-        if (Math.abs(late) < .6) jumpTakes = Math.max(0, Math.min(.6, jumpTakes + late));
-        try { localStorage.setItem(JUMP_KEY, jumpTakes.toFixed(3)); } catch {}
-      }
-      if (audio.readyState > 0 && !seeking && !audio.seeking && Math.abs(late) > STAGE_TOLERANCE
-          && (audio.paused || running && now - songMovedAt > 1500)) {
-        songMovedAt = now;
-        jumpOpen = !audio.paused;
-        audio.currentTime = position + (audio.paused ? 0 : jumpTakes);
-      }
-    } else if (audio.readyState > 0 && !seeking && (forceSeek || Math.abs(audio.currentTime - position) > window.RoomMedia.tolerance && now - songMovedAt > 5000)) {
+    if (audio.readyState > 0 && !seeking && (forceSeek || Math.abs(audio.currentTime - position) > window.RoomMedia.tolerance && now - songMovedAt > 5000)) {
       songMovedAt = now;
       audio.currentTime = position;
     }
@@ -518,32 +497,6 @@
       state = "playing";
     }
     updStatusText();
-  }
-
-  // A player takes a moment until it is heard. While everybody waits for the start it is tried
-  // without sound, and then begun by that much earlier, so no jump is needed in the first bar.
-  async function rehearse(song) {
-    const waiting = () => roomSong === song && state === "countdown" && roomClock() < song.at;
-    const begun = async () => {
-      const from = performance.now(), at = audio.currentTime;
-      await audio.play();
-      while (waiting() && audio.currentTime <= at) await new Promise(resolve => setTimeout(resolve, 5));
-      return performance.now() - from - (audio.currentTime - at) * 1000;
-    };
-    if (audio.readyState < 1 || !audio.paused) return;
-    audio.muted = true;
-    try {
-      if (audio.currentTime) audio.currentTime = 0;
-      while (waiting() && audio.seeking) await new Promise(resolve => setTimeout(resolve, 5));
-      const takes = await begun();
-      if (!waiting()) return;
-      audio.pause(); // Some hundredths of a second in. Going back would make the start uncertain again,
-      // which comes up to a tenth of a second late as it is: aim at the middle of that.
-      await new Promise(resolve => setTimeout(resolve, Math.max(0, song.at - roomClock() + audio.currentTime * 1000 - takes - 60)));
-      if (!waiting()) return;
-      audio.muted = false;
-      await audio.play();
-    } catch {} finally { audio.muted = false; } // Not allowed yet: the start itself asks for a tap.
   }
 
   function startRoomSchedule(song) {
@@ -577,11 +530,6 @@
       btn.setAttribute("aria-expanded", "false");
       if (!curTrack.show) cdWrap.classList.add("show");
       cdTimer = setInterval(countdown, 50);
-      if (staged()) {
-        // The dancers begin together: at the moment itself, not at the next look at the clock.
-        setTimeout(() => { if (roomSong === song && state === "countdown") countdown(); }, Math.max(0, song.at - roomClock()) + 1);
-        if (song.position === 0) rehearse(song);
-      }
       countdown();
     } else {
       syncRoomPlayback(true);
