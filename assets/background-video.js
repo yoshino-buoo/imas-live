@@ -979,8 +979,8 @@
     return true;
   }
 
-  // A file that will not play is tried on other servers, then once more, then at 360P. One that has
-  // played before is good, so the network is to blame and 360P would not help.
+  // A file that will not play is tried on other servers, then once more, then a size smaller. One that
+  // has played before is good, so the network is to blame and a smaller one would not help.
   function fallbackNativeVideo(holder) {
     const media=nativeMedia(holder);
     if(!media||navigator.onLine!==false&&leaveNativeRoute(holder)||renewNativeVideo(holder))return;
@@ -992,7 +992,7 @@
     }
     const {quality}=holder.source;
     nativeSources.delete(holder.key+"@"+quality);
-    if(quality!=="360"&&(holder.played!==quality||holder.video.error?.code===3)){refreshNativeVideo(holder,"360");return}
+    if(quality!=="360"&&(holder.played!==quality||holder.video.error?.code===3)){refreshNativeVideo(holder,quality==="1080"&&holder.source.given>64?"720":"360");return}
     block(holder.key,()=>{
       if(!nativeMedia(holder))return;
       holder.tried.clear();
@@ -1930,7 +1930,7 @@
     if(!media||(joined&&media.at>room.now()))return;
     const part=nativeKey(media);
     sitePlayerFor="";
-    if(part)for(const quality of ["720","360"])nativeSources.delete(part+"@"+quality);
+    if(part)for(const quality of ["1080","720","360"])nativeSources.delete(part+"@"+quality);
     if(nativeStage&&nativeMedia(nativeStage)){
       // A press may start sound that the browser refused before.
       if(!ejectVideoMuted){nativeStage.video.muted=false;nativeStage.silenced=false}

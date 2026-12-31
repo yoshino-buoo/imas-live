@@ -214,7 +214,7 @@ class BilibiliVodResolverTests(unittest.IsolatedAsyncioTestCase):
         async with self.client.get("/bilibili/vod/BV1B7411m7LV/2/source?room=room01") as response:
             self.assertEqual(response.status, 200)
             self.assertEqual(response.headers.get("Cache-Control"), "no-store")
-            self.assertEqual(await response.json(), {"src": self.video_url, "duration": 62})
+            self.assertEqual(await response.json(), {"src": self.video_url, "given": 64, "duration": 62})
         self.assertEqual(self.playback_requests, [{
             "bvid": "BV1B7411m7LV", "cid": "200", "qn": "64", "fnval": "1", "platform": "html5",
         }])
@@ -230,6 +230,33 @@ class BilibiliVodResolverTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([entry["qn"] for entry in self.playback_requests], ["64", "16"])
         async with self.client.get("/bilibili/vod/BV1B7411m7LV/2/source?room=room01&q=9999") as response:
             self.assertEqual(response.status, 404)
+
+    async def test_source_takes_the_best_size_there_is(self):
+        def answer(given):
+            return {"code": 0, "data": {"format": "mp4", "quality": given, "durl": [
+                {"url": self.video_url.replace("video.mp4", f"{given}.mp4")}]}}
+        refused = {"code": -403}
+        cases = (  # What Bilibili answers when asked for 1080P, 720P and 360P; what is played; what was asked.
+            ((80, 16, 16), 80, ["80"]),
+            ((64, 64, 16), 64, ["80"]),
+            ((16, 64, 16), 64, ["80", "64"]),
+            ((refused, 64, 16), 64, ["80", "64"]),
+            ((16, refused, 16), 16, ["80", "64", "16"]),
+            ((16, 16, 16), 16, ["80", "64"]),
+            ((refused, refused, 16), 16, ["80", "64", "16"]),
+            ((16, refused, refused), 16, ["80", "64", "16"]),
+        )
+        for number, (answers, want, asked) in enumerate(cases, 10):
+            with self.subTest(answers=answers):
+                self.playback_requests.clear()
+                self.metadata["data"].append({"page": number, "duration": 62, "cid": number})
+                self.playback_by_quality.update(
+                    (code, given if given is refused else answer(given)) for code, given in zip(("80", "64", "16"), answers))
+                async with self.client.get(f"/bilibili/vod/BV1B7411m7LV/{number}/solo?q=1080") as response:
+                    self.assertEqual(response.status, 200)
+                    source = await response.json()
+                self.assertEqual((source["given"], source["src"].rsplit("/", 1)[1].split("?")[0]), (want, f"{want}.mp4"))
+                self.assertEqual([entry["qn"] for entry in self.playback_requests], asked)
 
     async def test_source_falls_back_to_360p(self):
         for refused in ({"code": -403}, {"code": 0, "data": {"format": "flv720", "durl": []}}):
@@ -252,7 +279,7 @@ class BilibiliVodResolverTests(unittest.IsolatedAsyncioTestCase):
         for headers in ({"Sec-Fetch-Site": "same-origin"}, {}):
             async with self.client.get(path, headers=headers) as response:
                 self.assertEqual(response.status, 200)
-                self.assertEqual(await response.json(), {"src": self.video_url, "duration": 62})
+                self.assertEqual(await response.json(), {"src": self.video_url, "given": 64, "duration": 62})
         async with self.client.get("/bilibili/vod/bad/2/solo") as response:
             self.assertEqual(response.status, 404)
 
@@ -298,7 +325,7 @@ class BilibiliVodResolverTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.status, 200)
                 return await response.json()
 
-        want = {"src": self.video_url, "duration": 62}
+        want = {"src": self.video_url, "given": 64, "duration": 62}
         self.assertEqual(await asyncio.gather(*(requested_source() for _ in range(8))), [want] * 8)
         self.assertEqual(await requested_source(), want)
         self.assertEqual(self.bvids, ["BV1B7411m7LV"])

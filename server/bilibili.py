@@ -23,8 +23,8 @@ MAX_EVENT_FEEDS = 16
 MAX_SOURCE_QUERIES = 4
 MAX_SOURCE_CACHE_ENTRIES = 64
 SOURCE_CACHE_SECONDS = 15
-# Provider quality codes to try, best first. Both are served without signing in.
-VOD_QUALITIES = {"720": (64, 16), "360": (16,)}
+# Provider quality codes to try, best first: 1080P, 720P and 360P, all served without signing in.
+VOD_QUALITIES = {"1080": (80, 64, 16), "720": (64, 16), "360": (16,)}
 DEFAULT_VOD_QUALITY = "720"
 VOD_FORMATS = ("mp4", "mp4720")
 # File servers that take a file signed for another one, near and far from China. Akamai and
@@ -231,14 +231,22 @@ async def _lookup_vod_source(request):
     if type(cid) is not int or cid <= 0:
         raise web.HTTPBadGateway()
     codes = VOD_QUALITIES[_vod_quality(request)]
-    for code in codes:
+    best = None
+    for code, lower in zip(codes, (*codes[1:], 0)):
         try:
-            source, deadline = await _playback_address(request, cid, code)
+            found = await _playback_address(request, cid, code)
         except web.HTTPBadGateway:
-            if code == codes[-1]:
+            if best is None and not lower:
                 raise
-        else:
-            return {**source, "duration": part["duration"]}, deadline
+            continue
+        if best is None or found[0]["given"] > best[0]["given"]:
+            best = found
+        # Bilibili answers with another size where it lacks the one asked for. Many videos have
+        # 1080P and 360P only, others 720P and 360P, so a small answer does not settle the matter.
+        if best[0]["given"] >= lower:
+            break
+    source, deadline = best
+    return {**source, "duration": part["duration"]}, deadline
 
 
 def _vod_quality(request):
@@ -280,7 +288,8 @@ async def _playback_address(request, cid, code):
         raise web.HTTPBadGateway() from None
     if deadline is not None and deadline <= time.time():
         raise web.HTTPBadGateway()
-    source = {"src": src}
+    given = playback.get("quality")
+    source = {"src": src, "given": given if type(given) is int else code}
     mirror = os.environ.get("MYGO_BILIBILI_CDN_HOST", "").strip().lower()
     if (
         mirror
