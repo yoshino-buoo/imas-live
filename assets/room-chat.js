@@ -149,7 +149,10 @@ window.createRoomChat = function ({sender, inRoom, connected, submit, tell, queu
     peer.bubT = setTimeout(() => peer.bubEl?.classList.remove('show'), 4500);
   }
 
+  // Where the chat takes the whole screen (room-layout.css), it is a panel like the others: one at a time.
+  const phone = matchMedia('(max-width:699px), (max-width:899px) and (max-height:480px)');
   function openChat(on) {
+    if (on && phone.matches) window.panels?.closeOthers();
     box.classList.toggle('open', on);
     document.documentElement.classList.toggle('chat-open', on);
     toggle.classList.toggle('on', on);
