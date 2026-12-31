@@ -90,6 +90,9 @@ window.createRoomDirectory = function ({ canJoin, join, toast }) {
       mode: "same-origin",
       redirect: "error",
       cache: "no-store",
+      // The page names itself to nobody, and Safari then leaves its origin out even here,
+      // where the server asks for it.
+      referrerPolicy: "same-origin",
       signal: controller.signal,
     };
     if (payload) {
