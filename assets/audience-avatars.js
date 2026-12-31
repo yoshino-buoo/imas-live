@@ -600,6 +600,29 @@ window.createAudienceAvatars = function (T, cast, options) {
     return mat;
   }
 
+  // How far a hanging arm has to open so that it only brushes the skirt on its side: every point of the
+  // figure below the elbow, near the way of the arm and within its reach, asks for its own angle.
+  // Hair lies over the arm and sleeves go with it: they ask for nothing.
+  // Past WIDEST it looks like spread wings: a big tail or bag is touched instead.
+  const HANG = Math.atan(.2), BRUSH = .02, WIDEST = .5;
+  function besideArm(cloth) {
+    const names = new Set(['Spine2','Spine','Hips','LUpLeg','RUpLeg','LLeg','RLeg']);
+    for (const s of cloth?.springs || []) if (names.has(s.parent)) names.add(s.joint);
+    return joints.map(name => names.has(name));
+  }
+  function armRoom(room, rest, beside, at, joint, weight) {
+    const upper = rest.LArm.distanceTo(rest.LForeArm), reach = upper+rest.LForeArm.distanceTo(rest.LHand)+.1;
+    const centre = (rest.LArm.x+rest.RArm.x)/2, half = rest.LArm.x-centre, {y,z} = rest.LArm;
+    for (let i=0; i<at.length/3; i++) {
+      const x = (at[3*i]-centre)*Math.sign(half), out = Math.abs(x)-Math.abs(half), down = y-at[3*i+1], far = Math.hypot(out,down);
+      if (far<upper || far>reach || Math.abs(at[3*i+2]-z+.133*upper-.114*(far-upper))>.07) continue;
+      let worn = 0;
+      for (let k=4*i; k<4*i+4; k++) if (beside[joint[k]]) worn += weight[k];
+      const side = x>0 ? 'L' : 'R';
+      if (worn>.5) room[side] = Math.min(WIDEST,Math.max(room[side],Math.atan2(out,down)+BRUSH/far-HANG));
+    }
+  }
+
   // Read the T pose once, before the first performance sample. Never modify the cast.
   // A step for each part of the figure, so that it need not all be done at once.
   function* build(id, c, hidden, meshes) {
@@ -610,7 +633,8 @@ window.createAudienceAvatars = function (T, cast, options) {
     const shoes = Clips.complete(rest,neck);
     const info = new T.InstancedBufferAttribute(new Float32Array(rows*4),4);
     info.setUsage(T.DynamicDrawUsage);
-    const skull = [];
+    const skull = [], beside = besideArm(c.cloth);
+    const room = {L:0,R:0};
     for (const skin of c.skins) {
       const src = skin.geometry, attr = src.attributes;
       const g = new T.InstancedBufferGeometry();
@@ -620,6 +644,7 @@ window.createAudienceAvatars = function (T, cast, options) {
       const remap = Uint8Array.from(attr.skinIndex.array, j => map[j]), weights = Float32Array.from(attr.skinWeight.array);
       Clips.articulate(rest,shoes,index,skin.name,attr.position.array,remap,weights);
       Clips.skull(skull,rest,index.Head,attr.position.array,remap,weights);
+      armRoom(room,rest,beside,attr.position.array,remap,weights);
       g.setAttribute('fanJoints',new T.BufferAttribute(remap,4));
       g.setAttribute('fanWeights',new T.BufferAttribute(weights,4));
       g.setAttribute('fanInfo',info);
@@ -658,7 +683,7 @@ window.createAudienceAvatars = function (T, cast, options) {
       yield;
     }
     // Pivot of the neck in bind space. The original five share one height.
-    return {rest, shoes, head:Clips.headSize(skull), info, meshes, count:0, neck, scale:c.scale || 1, grip:c.grip, cloth:c.cloth && strands(c.cloth,rest), cheer:c.cheer || [.12,.43]};
+    return {rest, shoes, head:Clips.headSize(skull), room, info, meshes, count:0, neck, scale:c.scale || 1, grip:c.grip, cloth:c.cloth && strands(c.cloth,rest), cheer:c.cheer || [.12,.43]};
   }
   function batch(id) {
     const steps = build(id,cast[id],false,[]);
@@ -1337,6 +1362,7 @@ window.createAudienceAvatars = function (T, cast, options) {
   }
 
   const olds = [0,1].map(() => ({q:Q(), at:V()}));
+  const middle = V(), aside = V(), APART = .092; // From the middle of the body to a fist before the chest.
   function animate(avatar, clock) {
     const {rig,facing} = avatar, clip = Clips.get(rig.cheer), last = avatar.last ||= {pose:{}, clip:null, since:-9, at:V()};
     if (clip) stand.set(rig.cheer.x,rig.cheer.y,rig.cheer.z); else stand.set(rig.hip.x,0,rig.hip.z);
@@ -1468,6 +1494,20 @@ window.createAudienceAvatars = function (T, cast, options) {
       const rail = stick || l.finger.visible || l.gripG.visible ? 0 :
         1-T.MathUtils.smoothstep(Math.hypot(l.W.y-1.13,l.W.z-.22),.024,.136);
       const goal = l.bumpWeight ? bump(l,side) : shareArm(side,l,l.W,!stick && !l.gripG.visible);
+      if (l.rest>.001) {
+        // At rest the arm lies as it does on a real fan, with this figure's own lengths.
+        const a = rest[side+'Arm'].distanceTo(rest[side+'ForeArm'])*size, b = rest[side+'ForeArm'].distanceTo(rest[side+'Hand'])*size+.05*size;
+        middle.copy(rest.LArm).add(rest.RArm).multiplyScalar(.5).applyMatrix4(pose.Spine2);
+        aside.subVectors(shoulder,middle).setY(0).normalize();
+        // One that hangs opens as far as the skirt beside it asks.
+        turnQ.setFromAxisAngle(diff.crossVectors(aside,up),l.restFore.y<0 ? batch.room[side] : 0);
+        step.copy(l.restUpper).applyQuaternion(turnQ).multiplyScalar(a).add(shoulder);
+        elbow.lerp(step,l.rest);
+        step.addScaledVector(diff.copy(l.restFore).applyQuaternion(turnQ),b);
+        // Narrow shoulders would bring one fist into the other.
+        step.addScaledVector(aside,Math.max(0,APART-aside.dot(diff.subVectors(step,middle))));
+        goal.lerp(step,l.rest);
+      }
       if (stick && !l.bumpWeight) {
         // What the hand holds comes along when it stops short.
         step.subVectors(goal,l.W);
