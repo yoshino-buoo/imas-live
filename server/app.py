@@ -18,6 +18,7 @@ from .dashboard import create_dashboard_app
 from .dashboard_tls import load_dashboard_tls
 from .deployment import DeploymentStatus
 from .douyu import ALIAS_SLOTS
+from .gate import Gate
 from .lookups import LOOKUP_ROUTES, lookup_middleware
 from .mayoiuta import register_concerts
 from .realtime import DEFAULT_MAX_ROOM_PLAYERS, ROOM_CODE, RoomRelay
@@ -25,6 +26,7 @@ from .shows import register_shows
 
 
 SITE_ROOT = Path(__file__).resolve().parents[1]
+ADMIN_AGE = 30 * 24 * 60 * 60  # Of a sign-in on the page. The dashboard keeps its eight hours.
 # In a working copy files change without a new version in their address.
 WORKING_COPY = (SITE_ROOT / ".git").exists() and os.environ.get("MYGO_IMMUTABLE_ASSETS") != "1"
 
@@ -131,7 +133,10 @@ def create_app(
     else:
         song_files |= register_shows(app, music / "playlist.js", SITE_ROOT / "assets/local-shows")
     fixed_rooms = FixedRooms(fixed_rooms_path)
-    admin = AdminAccess(admin_key if fixed_rooms.enabled else None, shared_key=shared_admin_key)
+    admin = AdminAccess(
+        admin_key if fixed_rooms.enabled else None, shared_key=shared_admin_key, age=ADMIN_AGE,
+        sessions_path=Path(fixed_rooms_path).with_name("admin-sessions.json") if fixed_rooms_path else None,
+    )
     if chat_db_path is None and fixed_rooms_path:
         chat_db_path = Path(fixed_rooms_path).with_name("room-chat.sqlite3")
     chat_store = ChatStore(chat_db_path, fixed_rooms.rooms.keys())
@@ -139,6 +144,8 @@ def create_app(
         max_room_players, song_files=song_files, fixed_rooms=fixed_rooms.rooms,
         admin=admin, chat_store=chat_store,
     )
+    gate = Gate(Path(fixed_rooms_path).with_name("gate.json") if admin.enabled else None, admin, relay.is_playing)
+    app.middlewares.append(gate.guard)
 
     async def chat_database(_app):
         try:
@@ -255,6 +262,9 @@ def create_app(
     app.router.add_get("/robots.txt", robots)
     app.router.add_get("/rooms", room_directory)
     app.router.add_get("/rooms/{code}/video", room_video, allow_head=False)
+    app.router.add_post("/gate", gate.enter)
+    app.router.add_get("/admin/gate", gate.status, allow_head=False)
+    app.router.add_post("/admin/gate", gate.change)
     app.router.add_get("/admin/session", admin.status, allow_head=False)
     app.router.add_post("/admin/session", admin_login)
     app.router.add_delete("/admin/session", admin_logout)

@@ -341,7 +341,7 @@ body.hud2 #biliStage.on:not(.projected) ~ #stageRetry {
 #roomAdmin [hidden] {
   display: none;
 }
-#roomAdmin form input {
+#roomAdmin form input:not([type=checkbox]) {
   min-width: 0;
   flex: 1;
 }

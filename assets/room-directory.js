@@ -6,6 +6,14 @@ window.__I18N?.register?.({
   "房间号已被占用": "そのルーム番号は使用中です",
   "无法完成操作，请重试": "操作できませんでした。もう一度お試しください",
   "固定房间已创建": "固定ルームを作成しました",
+  "设置口令（至少 8 个字）": "合言葉を設定（8文字以上）",
+  "更换口令（至少 8 个字）": "合言葉を変更（8文字以上）",
+  "口令至少 8 个字": "合言葉は8文字以上にしてください",
+  "口令已保存，打开开关后生效": "合言葉を保存しました。スイッチを入れると有効になります",
+  "口令和原来一样，没有变化": "合言葉は以前と同じです",
+  "口令已更换，旧口令已失效": "合言葉を変更しました。以前の合言葉は使えません",
+  "已开启，新来的人需要输入口令": "有効にしました。新しく来る人は合言葉が必要です",
+  "已关闭，任何人都可以进入": "無効にしました。誰でも入れます",
   "固定房间": "固定ルーム",
   "已满": "満員",
   "加入": "参加",
@@ -30,6 +38,10 @@ window.createRoomDirectory = function ({ canJoin, join, toast }) {
   const fixedRoomCode = r("fixedRoomCode");
   const fixedRoomName = r("fixedRoomName");
   const ADMIN_SESSION_PATH = "/admin/session";
+  const SITE_GATE_PATH = "/admin/gate";
+  const siteGateOn = r("siteGateOn");
+  const siteGateCode = r("siteGateCode");
+  let siteGate = { on: false, set: false };
   let roomAdminSession = { enabled: false, authenticated: false };
   let roomAdminBusy = false;
   let adminStatus = "";
@@ -63,10 +75,15 @@ window.createRoomDirectory = function ({ canJoin, join, toast }) {
     r("roomAdminLoginBtn").textContent = __T("登录");
     r("roomAdminLogout").textContent = __T("退出管理");
     r("fixedRoomCreateBtn").textContent = __T("创建固定房间");
+    r("siteGateLabel").textContent = __T("进站需要口令");
+    r("siteGateSave").textContent = __T("保存口令");
+    siteGateOn.checked = siteGate.on;
+    siteGateOn.disabled = roomAdminBusy || !siteGate.set;
     for (const [input, label] of [
       [adminKey, "管理员密钥"],
       [fixedRoomCode, "房间号（4–12 位）"],
       [fixedRoomName, "房间名（可选）"],
+      [siteGateCode, siteGate.set ? "更换口令（至少 8 个字）" : "设置口令（至少 8 个字）"],
     ]) {
       input.placeholder = __T(label);
       input.setAttribute("aria-label", input.placeholder);
@@ -107,7 +124,8 @@ window.createRoomDirectory = function ({ canJoin, join, toast }) {
           enabled: data.enabled === true,
           authenticated: data.enabled === true && data.authenticated === true,
         };
-      }
+        if (roomAdminSession.authenticated) await requestRoomAdmin(SITE_GATE_PATH);
+      } else if (response.ok && path === SITE_GATE_PATH) siteGate = await response.json();
       return response;
     } finally {
       clearTimeout(timeout);
@@ -181,6 +199,22 @@ window.createRoomDirectory = function ({ canJoin, join, toast }) {
     adminCreate.reset();
     displayRoomAdminStatus("固定房间已创建");
     refreshRoomDirectoryAfterChange();
+  });
+
+  async function changeSiteGate(wish, done) {
+    const changed = await changeRoomAdmin(SITE_GATE_PATH, "POST", wish);
+    if (changed) displayRoomAdminStatus(siteGate.same ? "口令和原来一样，没有变化" : done);
+    return changed;
+  }
+  siteGateOn.addEventListener("change", () =>
+    changeSiteGate({ on: siteGateOn.checked }, siteGateOn.checked ? "已开启，新来的人需要输入口令" : "已关闭，任何人都可以进入"),
+  );
+  r("siteGate").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const code = siteGateCode.value.normalize("NFKC").trim();
+    if ([...code].length < 8) return displayRoomAdminStatus("口令至少 8 个字");
+    const done = !siteGate.on ? "口令已保存，打开开关后生效" : "口令已更换，旧口令已失效";
+    if (await changeSiteGate({ code }, done)) siteGateCode.value = "";
   });
 
   function renderRoomDirectory() {

@@ -52,13 +52,14 @@ class LookupLimit:
     """Lookups make this server call Bilibili or Douyu. Keep one visitor from
     using them up, or getting the server blocked there."""
 
-    def __init__(self):
+    def __init__(self, per_minute=LOOKUPS_PER_MINUTE):
+        self._per_minute = per_minute
         self._clients = OrderedDict()
 
     def check(self, client):
         now = time.monotonic()
-        left, seen = self._clients.pop(client, (LOOKUPS_PER_MINUTE, now))
-        left = min(LOOKUPS_PER_MINUTE, left + (now - seen) * LOOKUPS_PER_MINUTE / 60)
+        left, seen = self._clients.pop(client, (self._per_minute, now))
+        left = min(self._per_minute, left + (now - seen) * self._per_minute / 60)
         self._clients[client] = (max(0, left - 1), now)
         if len(self._clients) > MAX_LOOKUP_CLIENTS:
             self._clients.popitem(last=False)

@@ -185,7 +185,7 @@ class FixedRoomTests(unittest.IsolatedAsyncioTestCase):
         await self.client.close()
         await self.start_server()
         await self.visible_room(0)
-        self.assertFalse((await self.session(cookie))["authenticated"])
+        self.assertTrue((await self.session(cookie))["authenticated"])
         late = await self.join("late")
         self.assertIsNone((await self.event(late, "room_media_state"))["host_id"])
 

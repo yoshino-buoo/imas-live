@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>LiveM@s</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#050a14">
+<link rel="icon" type="image/svg+xml" href="/assets/icon.svg?v=2">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=2">
+<!-- curtain style -->
+<style>
+html{background:#050a14;color:#f5f5fa;font:500 14px/1.5 system-ui,sans-serif}
+#loader{overflow:auto;padding:24px 20px;box-sizing:border-box;justify-content:safe center}
+form{width:min(340px,100%);display:flex;flex-direction:column;gap:12px}
+.line{display:flex;gap:8px}
+input,button{height:46px;box-sizing:border-box;border-radius:12px;font:inherit;font-size:16px}
+input{flex:1;min-width:0;padding:0 14px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:inherit;outline:none}
+input::placeholder{color:#9a9eb3}
+input:focus{border-color:#f54b68}
+button{flex:none;padding:0 20px;border:0;background:#f54b68;color:#fff;font-weight:600;cursor:pointer}
+button:disabled{opacity:.6}
+#said{min-height:21px;margin:0;text-align:center;color:#ff8c9e}
+.note{width:min(340px,100%);margin:-14px 0 0;text-align:center;font-size:13px;line-height:1.7;color:#b4b8ca}
+.note a{color:#f5f5fa;white-space:nowrap}
+#why{display:block;white-space:pre-line}
+#less{opacity:.75}
+@media(max-height:480px){.ldSticks{display:none}}
+</style>
+</head>
+<body>
+<main id="loader">
+<!-- curtain picture -->
+<form id="gate">
+  <div class="line">
+    <!-- Not a password field: those do not let anybody type Chinese or Japanese. -->
+    <input id="code" type="text" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" required autofocus>
+    <button id="go" type="submit"></button>
+  </div>
+  <p id="said" role="alert"></p>
+</form>
+<p class="note"><span id="why"></span><span id="own"></span><a href="https://github.com/yoshino-buoo/imas-live" target="_blank" rel="noopener noreferrer">yoshino-buoo/imas-live</a><br><span id="less"></span></p>
+</main>
+<script>
+(() => {
+  const zh = {code:'访问口令', go:'进入', why:'服务器流量有限，目前只对有口令的制作人开放。', own:'也可以自己部署一份：', less:'不含角色模型和演出资源',
+    wrong:'口令不正确', often:'尝试次数过多，请稍后再试', failed:'无法连接服务器，请重试'};
+  const ja = {code:'合言葉', go:'入場', why:'通信量の都合により、合言葉をお持ちの\nプロデューサーさん限定で公開しています。', own:'ご自身で設置することもできます：', less:'キャラクターモデルとステージ演出は含まれません',
+    wrong:'合言葉が違います', often:'試行回数が上限に達しました。しばらくしてからお試しください', failed:'サーバーに接続できません。もう一度お試しください'};
+  let lang = new URLSearchParams(location.search).get('lang');
+  try { lang ||= localStorage.getItem('masai.lang.v1'); } catch {}
+  const T = lang === 'ja' ? ja : zh, $ = id => document.getElementById(id);
+  if (T === ja) document.documentElement.lang = 'ja';
+  for (const id of ['go', 'why', 'own', 'less']) $(id).textContent = T[id];
+  $('code').placeholder = T.code;
+  $('code').setAttribute('aria-label', T.code);
+  $('gate').addEventListener('submit', async event => {
+    event.preventDefault();
+    $('go').disabled = true;
+    $('said').textContent = '';
+    let status = 0;
+    try { status = (await fetch('/gate', {method:'POST', body:$('code').value})).status; } catch {}
+    // The same address again, now with the page behind it: a link to a room still leads there.
+    if (status === 204) return location.reload();
+    $('go').disabled = false;
+    $('said').textContent = status === 401 ? T.wrong : status === 429 ? T.often : T.failed;
+    $('code').select();
+  });
+})();
+</script>
+</body>
+</html>

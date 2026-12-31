@@ -112,7 +112,7 @@
     let timer = setTimeout(end, QUIET);
     const alive = () => { clearTimeout(timer); timer = setTimeout(end, QUIET); };
     try {
-      const response = await fetch(url, {...options, signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer'}), parts = [];
+      const response = await fetch(url, {...options, signal: stop.signal, credentials: 'same-origin', referrerPolicy: 'no-referrer'}), parts = [];
       if (response.ok) for (const reader = response.body.getReader();;) {
         alive();
         const {done, value} = await reader.read();

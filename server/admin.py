@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -21,6 +22,7 @@ ROOM_CODE = re.compile(r"[a-z0-9]{4,12}")
 MAX_FIXED_ROOMS = 32
 MAX_ROOM_NAME = 32
 _MAX_ROOM_FILE = 32 * 1024
+LOGGER = logging.getLogger(__name__)
 _COOKIE = "__Host-mygo-admin"
 _SESSION_AGE = 8 * 60 * 60
 _MAX_SESSIONS = 32
@@ -50,6 +52,15 @@ def _admin_origin(request: web.Request) -> bool:
         return False
 
 
+def save_private(path: Path, data) -> None:
+    """Writes a small file as a whole, readable by the service alone."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fresh = path.with_suffix(".new")
+    fresh.touch(0o600)
+    fresh.write_text(json.dumps(data), "utf-8")
+    os.replace(fresh, path)
+
+
 class AdminAccess:
     def __init__(
         self,
@@ -58,6 +69,8 @@ class AdminAccess:
         cookie_name: str = _COOKIE,
         key_name: str = "MYGO_ADMIN_KEY",
         shared_key: str | None = None,
+        age: int = _SESSION_AGE,
+        sessions_path: Path | None = None,
     ):
         if key and not re.fullmatch(r"[!-~]{32,128}", key):
             raise ValueError(f"{key_name} must contain 32–128 printable ASCII characters without spaces")
@@ -66,15 +79,33 @@ class AdminAccess:
         keys = (key, shared_key) if key else ()
         self._key_digests = tuple(hashlib.sha256(value.encode("ascii")).digest() for value in keys if value is not None)
         self._cookie_name = cookie_name
-        self._sessions: dict[str, float] = {}
+        self._age = age
+        # With a file, whoever is signed in stays so over a restart, as long as the keys are the same.
+        self._sessions_path = sessions_path
+        self._keys_mark = hashlib.sha256(b"".join(self._key_digests)).hexdigest()
+        self._sessions: dict[str, float] = self._saved_sessions()
         self._login_attempts: deque[float] = deque()
+
+    def _saved_sessions(self) -> dict[str, float]:
+        try:
+            saved = json.loads(self._sessions_path.read_text("utf-8")) if self._sessions_path else {}
+            return {str(k): float(v) for k, v in saved["sessions"].items()} if saved.get("keys") == self._keys_mark else {}
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            return {}  # Signing in again is all it takes.
+
+    def _save_sessions(self) -> None:
+        if self._sessions_path:
+            try:
+                save_private(self._sessions_path, {"keys": self._keys_mark, "sessions": self._sessions})
+            except OSError:
+                LOGGER.warning("administrator sessions could not be saved")
 
     @property
     def enabled(self) -> bool:
         return bool(self._key_digests)
 
     def is_active(self, session: str | None) -> bool:
-        return session is not None and self._sessions.get(session, 0) > time.monotonic()
+        return session is not None and self._sessions.get(session, 0) > time.time()
 
     def session(self, request: web.Request) -> str | None:
         session = request.cookies.get(self._cookie_name)
@@ -92,6 +123,15 @@ class AdminAccess:
 
     async def status(self, request: web.Request) -> web.Response:
         return self._status(self.is_admin(request))
+
+    def knows(self, key) -> bool:
+        if not isinstance(key, str) or not re.fullmatch(r"[!-~]{32,128}", key):
+            return False
+        key_digest = hashlib.sha256(key.encode("ascii")).digest()
+        matched = False
+        for digest in self._key_digests:
+            matched |= secrets.compare_digest(key_digest, digest)
+        return matched
 
     async def login(self, request: web.Request) -> web.Response:
         if not self.enabled:
@@ -125,17 +165,10 @@ class AdminAccess:
         except (ValueError, RecursionError):
             raise web.HTTPBadRequest(headers=_NO_STORE) from None
 
-        key = payload.get("key") if isinstance(payload, dict) else None
-        if not isinstance(key, str) or not re.fullmatch(r"[!-~]{32,128}", key):
-            raise web.HTTPUnauthorized(headers=_NO_STORE)
-        key_digest = hashlib.sha256(key.encode("ascii")).digest()
-        matched = False
-        for digest in self._key_digests:
-            matched |= secrets.compare_digest(key_digest, digest)
-        if not matched:
+        if not self.knows(payload.get("key") if isinstance(payload, dict) else None):
             raise web.HTTPUnauthorized(headers=_NO_STORE)
 
-        now = time.monotonic()
+        now = time.time()
         previous_session = request.cookies.get(self._cookie_name)
         self._sessions = {
             session: expiry for session, expiry in self._sessions.items()
@@ -144,17 +177,19 @@ class AdminAccess:
         if len(self._sessions) >= _MAX_SESSIONS:
             del self._sessions[next(iter(self._sessions))]
         session = secrets.token_urlsafe(32)
-        self._sessions[session] = now + _SESSION_AGE
+        self._sessions[session] = now + self._age
+        self._save_sessions()
         response = self._status(True)
         response.set_cookie(
-            self._cookie_name, session, max_age=_SESSION_AGE, path="/", secure=True, httponly=True, samesite="Strict",
+            self._cookie_name, session, max_age=self._age, path="/", secure=True, httponly=True, samesite="Strict",
         )
         return response
 
     async def logout(self, request: web.Request) -> web.Response:
         if not _admin_origin(request):
             raise web.HTTPForbidden(headers=_NO_STORE)
-        self._sessions.pop(request.cookies.get(self._cookie_name), None)
+        if self._sessions.pop(request.cookies.get(self._cookie_name), None):
+            self._save_sessions()
         response = self._status(False)
         response.set_cookie(self._cookie_name, "", max_age=0, path="/", secure=True, httponly=True, samesite="Strict")
         return response

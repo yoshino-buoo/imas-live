@@ -17,6 +17,7 @@ from aiohttp import WSCloseCode, WSMsgType, web
 from . import circle_rules as rules
 from .admin import ROOM_CODE, AdminAccess
 from .chat_store import ChatStore
+from .lookups import client_address
 from .media import (
     DOUYU_CAPABILITY, HUYA_CAPABILITY, MEDIA_CAPABILITY, QIE_CAPABILITY, YOUTUBE_CAPABILITY, RoomMedia, now_ms,
 )
@@ -97,6 +98,7 @@ class _Peer:
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     presence: dict | None = None
     admin_session: str | None = None
+    address: str = ""
 
     def abort(self) -> None:
         if self.transport is not None:
@@ -452,6 +454,10 @@ class RoomRelay:
             for room in self._rooms.values() for peer in room.peers.values()
             if peer.admin_session == session
         ), return_exceptions=True)
+
+    def is_playing(self, address: str) -> bool:
+        """Whether somebody at this address is in a room."""
+        return any(peer.address == address for room in self._rooms.values() for peer in room.peers.values())
 
     def room_video_state(self, code: str) -> dict | None:
         room = self._rooms.get(f"{TOPIC_PREFIX}{code}")
@@ -1232,7 +1238,7 @@ class RoomRelay:
             admin_session = self._admin.session(request) if self._admin is not None else None
             peer = _Peer(
                 socket, request.transport, capabilities=capabilities, batch_prefix=batch_prefix,
-                admin_session=admin_session,
+                admin_session=admin_session, address=client_address(request),
             )
             room.peers[pid] = peer
             LOGGER.info("room=%s join pid=%s players=%d fixed=%s", room_code, pid, len(room.peers), persistent)

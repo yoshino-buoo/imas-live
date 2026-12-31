@@ -27,7 +27,7 @@ function check(source, filename, module, lineOffset = 0) {
     throw error;
   }
 }
-for (const [page, folder] of [['index.html', ''], ['server/dashboard_ui/index.html', 'server/dashboard_ui/']]) {
+for (const [page, folder] of [['index.html', ''], ['server/dashboard_ui/index.html', 'server/dashboard_ui/'], ['server/gate.html', '']]) {
   const html = read(page);
   for (const [, url] of html.matchAll(/<link\b[^>]*\bhref=["']([^"'?#]+\.css)(?:[?#][^"']*)?["']/gi)) {
     if (/^(?:[a-z]+:|\/\/)/i.test(url)) continue;
