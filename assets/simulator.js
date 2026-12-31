@@ -4705,7 +4705,7 @@ surfBtn.addEventListener('click', ev => {
 let lastJump=0, cameraGain=0, aimGain=0;
 // Pictures are sent to the graphics card before it begins to draw. One that comes in the
 // middle makes it stop, put everything away and take it out again.
-P.onBeforeRender=renderer=>{renderer.initTexture(we);window.stageShow?.prepare(renderer)};
+P.onBeforeRender=(renderer,scene,camera)=>{renderer.initTexture(we);window.stageShow?.prepare(renderer,camera)};
 let lastPicture=0;
 function Wa(now){requestAnimationFrame(Wa);
 // On a fast screen, 100 pictures a second and more, the light setting leaves out every other one.

@@ -94,6 +94,9 @@
     #ifdef LINE
       uniform float width;
     #endif
+    #ifdef MASKED
+      uniform sampler2D mask;
+    #endif
     #if defined(SHEEN)||defined(HALO)
       attribute vec2 uv2;varying vec2 at2;
     #endif
@@ -111,8 +114,24 @@
       high=transformed.y;
       vec4 p=modelViewMatrix*vec4(transformed,1.);
       seen=p.xyz;
+      #ifdef WIDE
+        // Song for Prism: hair, face and clothes have lines of different widths, and a picture says where
+        // they are thinner. WIDE is the game's own width against that of its clothes, which get the line
+        // everybody has here. On top the game has a number for each member that its program works out
+        // anew all the time and that is higher from afar; how is not known.
+        // The line goes out across the picture only and lies behind by up to a centimetre, so an arm
+        // keeps its line before the body.
+        float wide=WIDE*width*min(-p.z,4.)/projectionMatrix[1][1];
+        #ifdef MASKED
+          wide*=texture2D(mask,uv).r;
+        #endif
+        p.xy+=side.xy*wide;
+        vec4 behind=projectionMatrix*vec4(p.xy,p.z+min(side.z,0.)*.01,1.);
+      #endif
       gl_Position=projectionMatrix*p;
-      #ifdef LINE
+      #ifdef WIDE
+        gl_Position.z=behind.z/behind.w*gl_Position.w;
+      #elif defined(LINE)
         vec2 out2=side.xy*vec2(projectionMatrix[0][0]/projectionMatrix[1][1],1.)/max(length(side.xy),.3);
         gl_Position.xy+=out2*width*min(gl_Position.w,4.);
         gl_Position.z+=.0006*gl_Position.w;
@@ -265,33 +284,25 @@
       #endif
     }`;
 
-  // ---- On the floor: a mirrored figure from the same moving mesh.
-  // A point of the mirrored figure is drawn where the eye sees it in the floor, so the
-  // usual depth test hides it behind anything that stands there.
+  // ---- On the floor: a mirrored figure from the same moving mesh. stage-show.js draws them all
+  // into a picture of their own, which lies on the boards.
   const FLOOR = `
     #include <common>
     #include <skinning_pars_vertex>
-    varying vec2 at;varying vec3 spot;varying float high;
-    uniform float deck;uniform vec3 eye;
+    varying vec2 at;varying float high;
+    uniform float deck;
     void main(){
       at=uv;
       #include <skinbase_vertex>
       #include <begin_vertex>
       #include <skinning_vertex>
       high=max(0.,transformed.y-deck);
-      vec3 under=vec3(transformed.x,deck-high,transformed.z),way=under-eye;
-      float drop=eye.y-deck;
-      spot=eye+way*(drop/(drop+high));
-      // A little towards the eye, nearer parts more: they hide the ones behind them.
-      vec3 lifted=spot-normalize(way)*(.008+.02*clamp(1.-length(way)/16.,0.,1.));
-      gl_Position=drop<.08?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(lifted,1.);
+      gl_Position=projectionMatrix*viewMatrix*vec4(transformed.x,deck-high,transformed.z,1.);
     }`;
-  const ON_DECK = 'if(spot.z>-1.52||spot.z<-7.4||abs(spot.x)>6.1)discard;';
   const IMAGE = `
-    varying vec2 at;varying vec3 spot;varying float high;
+    varying vec2 at;varying float high;
     uniform sampler2D map;uniform vec3 light;uniform float strength;
     void main(){
-      ${ON_DECK}
       vec4 paint=texture2D(map,at);
       #ifdef CUT
         if(paint.a<.5)discard;
@@ -302,6 +313,25 @@
       #endif
       gl_FragColor=vec4(paint.rgb*light*strength*exp(-high*1.9),1.);
     }`;
+
+  // Every corner of a hard edge has a way out of its own, and a line drawn along them would break
+  // there. The game sends the corners that share a place out together, along the middle of their ways.
+  function rounded(position, normal) {
+    const ways = new Float32Array(normal.length), first = new Uint32Array(normal.length / 3), found = new Map(), whole = v => Math.round(v * 1e4) + 65536;
+    for (let i = 0, k = 0; k < normal.length; i++, k += 3) {
+      const place = (whole(position[k]) * 131072 + whole(position[k + 1])) * 131072 + whole(position[k + 2]);
+      if (!found.has(place)) found.set(place, k);
+      const one = first[i] = found.get(place);
+      for (let c = 0; c < 3; c++) ways[one + c] += normal[k + c];
+    }
+    for (let i = 0, k = 0; k < normal.length; i++, k += 3) {
+      const one = first[i], long = Math.hypot(ways[one], ways[one + 1], ways[one + 2]);
+      if (one !== k) for (let c = 0; c < 3; c++) ways[k + c] = ways[one + c]; // Already as long as it should be.
+      else if (long > .001) for (let c = 0; c < 3; c++) ways[k + c] /= long;
+      else for (let c = 0; c < 3; c++) ways[k + c] = normal[k + c]; // Two sides that face away from each other.
+    }
+    return ways;
+  }
 
   class Dancer {
     constructor(about, buffer, picture, dance, parts, root, fixed, changes = 0) {
@@ -371,8 +401,8 @@
 
       // Meshes. Everything is placed in world space by the bones alone.
       this.uniforms = {light:{value:new T.Vector3(1, 1, 1)}, rim:{value:new T.Vector3()}, front:{value:new T.Vector3(0, 0, 1)}, crown:{value:new T.Vector3(0, 1, 0)}, width:{value:.0015},
-        deck:{value:1}, eye:{value:new T.Vector3(0, 9, 0)}, strength:{value:.3}, ball:{value:new T.Vector4()}};
-      this.floor = [];
+        deck:{value:1}, strength:{value:.3}, ball:{value:new T.Vector4()}};
+      this.floor = []; // The mirrored figure.
       this.meshes = [];
       this.wardrobe = []; // What is worn only before or only after a change: [which change, side, material].
       this.disposables = [this.skeleton];
@@ -383,12 +413,22 @@
         set('normal', read(mesh.normal, Float32Array), 3);
         set('uv', read(mesh.uv, Float32Array), 2);
         if (mesh.uv2) set('uv2', read(mesh.uv2, Float32Array), 2);
+        const wide = p => p.line && p.prism?.edge;
         set('skinIndex', read(mesh.joints, Uint16Array), 4);
         set('skinWeight', read(mesh.weights, Float32Array), 4);
         const index = new Uint16Array(mesh.parts.reduce((sum, p) => sum + p.index[1], 0));
         let start = 0;
         mesh.parts.forEach((p, i) => { index.set(read(p.index, Uint16Array), start); g.addGroup(start, p.index[1], i); start += p.index[1]; });
         g.setIndex(new T.BufferAttribute(index, 1));
+        let round = null; // The same points, with the way their line goes out instead of the way they face.
+        if (mesh.parts.some(wide)) {
+          round = new T.BufferGeometry();
+          for (const [name, attribute] of Object.entries(g.attributes)) round.setAttribute(name, attribute);
+          round.setAttribute('normal', new T.BufferAttribute(rounded(g.attributes.position.array, g.attributes.normal.array), 3));
+          round.setIndex(g.index);
+          round.groups = g.groups;
+          this.disposables.push(round);
+        }
         // Cloth that swings up shows its inside. Without one the outline behind it would be seen.
         // Where the game says a dress has a lining of its own, each layer has one side.
         const both = p => !p.single && (p.double || p.kind === 'cloth' && !p.cut && !p.sheer);
@@ -413,6 +453,10 @@
             if (where && mirror && !line) { defines.MIRROR = 1; own.around = {value:picture(mirror)}; }
             if (halo && mesh.uv2 && !line) { defines.HALO = 1; own.halo = {value:picture(halo.picture)}; own.haloLook = {value:new T.Vector2(halo.tilt, halo.bright)}; this.halo = halo; }
           }
+          if (line && wide(p)) {
+            defines.WIDE = (p.prism.edge.wide / .0006).toFixed(3);
+            if (p.prism.edge.mask) { defines.MASKED = 1; own.mask = {value:picture(p.prism.edge.mask)}; }
+          }
           if (line) { defines.LINE = 1; own.ink = {value:new T.Vector3(...(p.line !== true ? p.line : p.rich ? [.62, .55, .58] : [.353, .235, .118]))}; }
           else {
             if (p.glow) defines.GLOW = 1;
@@ -424,7 +468,7 @@
         };
         for (const [line, inside] of [[false, false], [true, false], [false, true]]) {
           if (line && !mesh.parts.some(p => p.line) || inside && !mesh.parts.some(p => p.sheer && both(p))) continue;
-          const materials = mesh.parts.map(p => inside && !(p.sheer && both(p)) ? new T.MeshBasicMaterial({visible:false}) : material(p, line, inside)), drawn = new T.SkinnedMesh(g, materials);
+          const materials = mesh.parts.map(p => inside && !(p.sheer && both(p)) ? new T.MeshBasicMaterial({visible:false}) : material(p, line, inside)), drawn = new T.SkinnedMesh(line && round || g, materials);
           mesh.parts.forEach((p, i) => { if (p.worn && materials[i].visible) this.wardrobe.push([...p.worn, materials[i]]); });
           drawn.name = about.id + ' · ' + mesh.name + (line ? ' · outline' : inside ? ' · inside' : '');
           drawn.bind(this.skeleton, new T.Matrix4());
@@ -435,31 +479,15 @@
           this.meshes.push(drawn);
           this.disposables.push(...materials);
         }
-        // Mirrored: first the depth alone, so no far side shows through, then the colours.
-        const eye = this.uniforms.eye.value, see = (_, __, camera) => eye.setFromMatrixPosition(camera.matrixWorld);
-        const own = extra => ({vertexShader:FLOOR, skinning:true, transparent:true, uniforms:this.uniforms, side:T.DoubleSide, ...extra});
-        const depth = new T.ShaderMaterial(own({fragmentShader:`varying vec3 spot;void main(){${ON_DECK}gl_FragColor=vec4(0.);}`, colorWrite:false}));
-        const image = mesh.parts.map(p => new T.ShaderMaterial(own({fragmentShader:IMAGE, defines:p.cut ? {CUT:1} : p.sheer ? {SHEER:1} : {}, depthWrite:false, blending:T.AdditiveBlending,
-          uniforms:{...this.uniforms, map:{value:picture(p.map)}}})));
-        // One depth for the whole mesh, unless some of it is put on or taken off.
-        const depths = mesh.parts.some(p => p.worn || p.sheer) ? mesh.parts.map(p => p.sheer ? new T.MeshBasicMaterial({visible:false}) : p.worn ? new T.ShaderMaterial(own({fragmentShader:depth.fragmentShader, colorWrite:false})) : depth) : depth;
-        mesh.parts.forEach((p, i) => {
-          if (!p.worn) return;
-          this.wardrobe.push(...(p.sheer ? [] : [[...p.worn, depths[i]]]), [...p.worn, image[i]]);
-          this.disposables.push(depths[i]);
-        });
-        for (const [material, order, name] of [[depths, -6, 'mirror depth'], [image, -5, 'mirror']]) {
-          const drawn = new T.SkinnedMesh(g, material);
-          drawn.name = about.id + ' · ' + mesh.name + ' · ' + name;
-          drawn.bind(this.skeleton, new T.Matrix4());
-          drawn.frustumCulled = false;
-          drawn.renderOrder = order;
-          drawn.onBeforeRender = see;
-          root.add(drawn);
-          this.floor.push(drawn);
-          this.meshes.push(drawn);
-        }
-        this.disposables.push(depth, ...image);
+        const image = mesh.parts.map(p => new T.ShaderMaterial({vertexShader:FLOOR, fragmentShader:IMAGE, skinning:true, side:T.DoubleSide, defines:p.cut ? {CUT:1} : p.sheer ? {SHEER:1} : {},
+          ...(p.sheer ? {transparent:true, depthWrite:false, blending:T.AdditiveBlending} : {}), uniforms:{...this.uniforms, map:{value:picture(p.map)}}}));
+        mesh.parts.forEach((p, i) => { if (p.worn) this.wardrobe.push([...p.worn, image[i]]); });
+        const mirrored = new T.SkinnedMesh(g, image);
+        mirrored.name = about.id + ' · ' + mesh.name + ' · mirror';
+        mirrored.bind(this.skeleton, new T.Matrix4());
+        mirrored.frustumCulled = false;
+        this.floor.push(mirrored);
+        this.disposables.push(...image);
         this.disposables.push(g);
         if (mesh.face) this.face = {attribute:g.attributes.position, still:read(mesh.position, Float32Array)};
       }
@@ -1375,7 +1403,7 @@
     }
 
     dispose() {
-      for (const mesh of this.meshes) mesh.parent?.remove(mesh);
+      for (const mesh of [...this.meshes, ...this.floor]) mesh.parent?.remove(mesh);
       for (const thing of this.disposables) thing.dispose();
     }
   }

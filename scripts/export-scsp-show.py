@@ -13,7 +13,10 @@ materials.json, cloth.json, ring.json and the pictures in tex/, and beside them 
 the skeleton Unity's muscles move, and helpers.json, the rules of the bones between them.
 SONG_reflectionprobe.asset, where there is one, is what foil and metal on the costumes mirror. screen/ has the movies of the
 game's screen, NAME.ivf as the lights call them, or the two pictures it shows where a song has none. SONG_scenecreate.json
-says which member stands at which place.
+says which member stands at which place. SONG.unity has the light that is always there. Where the one in the
+middle says something, SONG_sequence.json tells when; it goes into the song if the files of that picture of
+hers are there, CUT.playable and the bank it names. prism.acf, the sound setup that comes with the game,
+says how loud each kind of sound is against the others.
 
 --cast lists the members in the order of the places, each with the height against the common
 body. They walk as in the dance, which has no jumps. The dance is written in Unity's muscles;
@@ -28,12 +31,14 @@ assets/local-shows/ID, which Git ignores. Keep it to yourself.
 
 import argparse
 import importlib.util
+import io
 import json
 import re
 import struct
 import subprocess
 import sys
 import tempfile
+import wave
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -401,6 +406,17 @@ def foil(material, pictures):
     return Image.fromarray((part * 255).round().astype("u1")) if part.any() else None
 
 
+def edge(material, pictures):
+    """The line the game draws around a part: how wide in metres, and in a picture where all of it is
+    and where less. Nothing for what has none, like the mouth and the teeth."""
+    floats, shader = material["floats"], material["shader"]
+    if not (shader.endswith("/Hair") or shader.endswith("/CharacterOutline") and floats.get("_OutlineSettingGroups", 1)):
+        return None
+    wide, entry = floats.get("_OutlineWidth", .0005), (material["tex"].get("_OutlineTex") or {}).get("tex")
+    mask = pictures.open(entry).convert("RGB").getchannel("R") if entry else None
+    return (wide, mask) if wide and (mask is None or mask.getextrema()[1]) else None
+
+
 def look(folder, part, kind, member, out, parts, mirror, size):
     """The materials import-scsp-model.py has written, as the page's dancers take them."""
     found = {}
@@ -418,13 +434,20 @@ def look(folder, part, kind, member, out, parts, mirror, size):
             (image if (clear or about.get("sheer")) and key == "map" else image.convert("RGB")).save(out / files[key], quality=76 if key == "map" else 70, alpha_quality=85 if about.get("sheer") else 70, method=6)
         eye = name.startswith("M_eye_")
         entry = {"map": files["map"], "kind": "eye" if eye or name == "M_mouth_inner" else "face" if kind == "face" else "skin" if "_skin_" in name or kind == "hair" and "hair" in name.lower() else "cloth",
-                 "shade": [1, 1, 1], "cut": clear, "double": about["floats"]["_Cull"] == 0, "line": about.get("line", False)}
+                 "shade": [1, 1, 1], "cut": clear, "double": about["floats"]["_Cull"] == 0, "line": False}
         if entry["kind"] == "cloth" and parts.materials[name]["floats"].get("_Cull") == 2:
             # Made of two layers. The lining would come through where the outside has fewer triangles.
             entry |= {"double": False, "single": True}
         if about.get("sheer"):
             entry["sheer"] = True
         painted = entry["prism"] = {"of": kind if kind == "face" else "hair" if kind == "hair" and "hair" in name.lower() else "skin" if "_skin_" in name else "cloth", "dark": files["dark"]}
+        if around := None if about.get("sheer") else edge(parts.materials[name], parts.pictures):
+            entry["line"] = [round(value, 3) for value in parts.materials[name]["colors"]["_OutlineColor"][:3]]
+            painted["edge"] = {"wide": round(around[0], 5)}
+            if around[1]:
+                around[1].thumbnail((128, 128), Image.LANCZOS)
+                painted["edge"]["mask"] = f"{stem}_edge.webp"
+                around[1].save(out / painted["edge"]["mask"], quality=80, method=6)
         if about.get("hidden"):
             # In one picture: where it always lies in shade, how brightly light runs along the edge, and what mirrors.
             masks = [Image.open(folder / file).convert("L") for file in about["hidden"]]
@@ -683,11 +706,18 @@ def mixed(lists, mix):
     return out
 
 
-def lights(path, bpm, places, films, own):
+def sky(path):
+    """The colour a scene of the game is lit in from above, whatever its lamps do."""
+    found = next((o.read_typetree()["m_AmbientSkyColor"] for o in UnityPy.load(str(path)).objects if o.type.name == "RenderSettings"), None) if path.is_file() else None
+    return np.array([found[c] for c in "rgb"]) if found else 0
+
+
+def lights(path, bpm, places, films, own, sky=0):
     """The light on the members, the lamps and what the screen shows, from the timeline of the stage.
 
     places  of the members in the order of the game's scene
     films   for each movie its number, pictures across and down, pictures a second and two colours
+    sky     the light that is always there in the game's scene
     """
     parts = {o.path_id: o.read_typetree() for o in UnityPy.load(str(path)).objects if o.type.name == "MonoBehaviour"}
     clips = lambda track: sorted(((k["m_Start"], k["m_Start"] + k["m_Duration"], k["m_DisplayName"], parts.get(k["m_Asset"]["m_PathID"], {}).get("behaviour")) for k in track["m_Clips"]), key=lambda k: k[:2])
@@ -720,8 +750,10 @@ def lights(path, bpm, places, films, own):
     light = [main] * len(places)
     if own:
         each = {place: fades(whole("Personal", f"Character{i}"), lambda about: rgb(about["color"]).tolist()) for i, place in enumerate(places)}
-        # The game adds the two up. Together they are brightest at about 1.4.
-        light = [mixed([main, each[place]], lambda a, b: (a + b) * .8) for place in sorted(places)]
+        # The stage's light goes up to 1. A member's own colour says how far she is from that: grey
+        # leaves it as it is, anything lighter adds twice the difference and anything darker takes it away.
+        stage = fades(mains, lambda about: (rgb(about["color"], about["intensity"]) + sky).clip(0, 1).tolist())
+        light = [mixed([stage, each[place]], lambda a, b: np.maximum(a + 2 * b - 1, 0)) for place in sorted(places)]
     # Whole parts of the song in bright light have the bright picture and lamps in changing colours.
     bright = [(start, end) for start, end, _, about in mains if end - start > 5 and max(rgb(about["color"])) * about["intensity"] > .8]
     beat = round(240 / bpm, 3)  # Four of them, as the smoke of the game changes.
@@ -849,19 +881,107 @@ def screens(folder, out):
 
 
 # ---- Sound -------------------------------------------------------------------
-def sound(path, target, key):
-    """The first sound of the bank as MP3, and how long it is. ffmpeg does not know this kind of HCA."""
-    from cricodecs import hca
-    bank = path.read_bytes()
-    bank = bank[bank.index(b"AFS2"):]
-    size, (width, count, align, subkey) = bank[5], struct.unpack_from("<HIHH", bank, 6)
-    begin, end = (int.from_bytes(bank[16 + count * width + i * size:][:size], "little") for i in (0, 1))
-    with tempfile.NamedTemporaryFile(suffix=".wav") as wave:
-        wave.write(hca.decode(bank[(begin + align - 1) // align * align:end], key, subkey))
-        wave.flush()
-        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", wave.name, "-map_metadata", "-1", "-c:a", "libmp3lame", "-b:a", "192k", str(target)], check=True)
-        told = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", wave.name], check=True, capture_output=True, text=True)
-    return round(float(told.stdout), 3)
+def louder(commands):
+    """How loud a row of commands of the game's sound system makes something: 87 has it in hundredths, 146 as a number."""
+    volume = 1
+    for code, value in commands:
+        volume *= int.from_bytes(value, "big") / 100 if code == 87 else struct.unpack(">f", value)[0] if code == 146 else 1
+    return volume
+
+
+def groups(path):
+    """How loud the game plays each of its groups of sounds: what is spoken more than twice as loud as the songs."""
+    from cricodecs import utf
+    whole, orders, found = utf.load(path.read_bytes()), [], {}
+    rows = utf.load(whole.data(0, "CommandTable"))
+    for i in range(rows.row_count):
+        rest, split = rows.data(i, "Command"), []
+        while rest:  # A number for what it does, one byte for how long it is, and then the value.
+            split.append((int.from_bytes(rest[:2], "big"), rest[3:3 + rest[2]]))
+            rest = rest[3 + rest[2]:]
+        orders.append(split)
+    rows = utf.load(whole.data(0, "CategoryTable"))
+    for i in range(rows.row_count):
+        number = rows.value(i, "CommandIndex")
+        found[rows.value(i, "Id")] = louder(orders[number]) if number < len(orders) else 1
+    return found
+
+
+def heard(path, key, cue=None):
+    """A sound of a bank, the first or the one with that name, as numbers in two columns, how many a
+    second, and how loud the game plays it. ffmpeg does not know this kind of HCA."""
+    from cricodecs import acb, hca, utf
+    bank = acb.load(path.read_bytes())
+    i = next(i for i in range(bank.waveform_count) if cue in (None, bank.waveform_name(i)))
+    with wave.open(io.BytesIO(hca.decode(bank.waveform_bytes(i), key, bank.info().awb_info.subkey))) as told:
+        rate, dots = told.getframerate(), np.frombuffer(told.readframes(told.getnframes()), "<i2").reshape(-1, told.getnchannels())
+    number, rows = bank.graph.sequences[i].command_index, bank.graph.sequence_commands
+    orders = [(command.code, bytes(command.payload)) for command in rows[number].commands] if number < len(rows) else []
+    volume = louder(orders) * utf.load(path.read_bytes()).value(0, "AcbVolume")
+    of = next((struct.unpack(f">{len(value) // 4}I", value) for code, value in orders if code == 65), ())  # The groups it belongs to.
+    known = groups(path.with_name("prism.acf"))
+    for group in of:
+        volume *= known[group]
+    return dots, rate, volume
+
+
+def plain(line, rate, others):
+    """A spoken line as it is clear from loudspeakers too. The game has them as two ears hear somebody close
+    by: the far ear gets it later and without its high part, and where both come out of one loudspeaker they
+    take the high part from each other. So the near ear counts for both sides. A voice that is duller than
+    the middle of all who say something here is brought up to it. It stays as loud as it was."""
+    def near(dots):
+        parts = np.abs(np.fft.rfft(dots, axis=0)) ** 2
+        pitch = np.fft.rfftfreq(len(dots), 1 / rate)
+        low, high = (parts[(pitch >= a) & (pitch < b)].sum(0) for a, b in ((80, 1250), (1250, 10000)))
+        side = int(high.argmax())
+        return dots[:, side].astype("f8"), 10 * np.log10(high[side] / low[side])
+    dots, bright = near(line)
+    lack = max(float(np.median([near(other)[1] for other in others])) - bright, 0)
+    pitch = np.fft.rfftfreq(len(dots), 1 / rate)
+    dots = np.fft.irfft(np.fft.rfft(dots) * 10 ** (lack / 20 * pitch ** 2 / (pitch ** 2 + 1000 ** 2)), len(dots))
+    dots *= np.sqrt((line.astype("f8") ** 2).mean() / (dots ** 2).mean())
+    return np.repeat(dots[:, None], line.shape[1], 1), lack
+
+
+def spoken(folder, song):
+    """What the one in the middle says during the song, as [second, bank, cue]. The game plays it in a
+    picture of its own, which is there once for every idol: the one whose files are in the folder counts."""
+    path, found = folder / f"{song}_sequence.json", []
+    for cut in json.loads(path.read_text(encoding="utf-8-sig"))["cutSceneData"] if path.is_file() else ():
+        for name in dict.fromkeys(cut["cutSceneList"]):
+            if (inside := folder / f"{name.lower()}.playable").is_file():
+                parts = {o.path_id: o.read_typetree() for o in UnityPy.load(str(inside)).objects if o.type.name == "MonoBehaviour"}
+                for k in (k for track in parts.values() if track["m_Name"] == "Cri Atom Track" for k in track["m_Clips"]):
+                    about = parts[k["m_Asset"]["m_PathID"]]
+                    found.append((cut["startFrame"] / RATE + k["m_Start"] - k["m_ClipIn"], folder / f"{about['cueSheet'].lower()}.acb", about["cueName"]))
+    return found
+
+
+def sound(path, target, key, lines=()):
+    """The song as MP3, with what is spoken in it, and how long it is."""
+    from cricodecs import acb
+    dots, rate, loud = heard(path, key)
+    for second, bank, cue in lines:
+        line, its, volume = heard(bank, key, cue)
+        if its != rate:
+            raise SystemExit(f"{cue} is not as fast as the song")
+        whole = acb.load(bank.read_bytes())
+        line, lack = plain(line, rate, [heard(bank, key, whole.waveform_name(i))[0] for i in range(whole.waveform_count)])
+        at = round(second * rate)
+        line, dots = line[:len(dots) - at], dots.astype("f8")
+        dots[at:at + len(line)] += line * (volume / loud)
+        dots = dots.round().clip(-32768, 32767).astype("<i2")
+        print(f"{cue} at {second:.2f}, {lack:.1f} dB brighter")
+    with tempfile.NamedTemporaryFile(suffix=".wav") as file:
+        with wave.open(file, "wb") as whole:
+            whole.setnchannels(dots.shape[1])
+            whole.setsampwidth(2)
+            whole.setframerate(rate)
+            whole.writeframes(dots.tobytes())
+        file.flush()
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", file.name, "-map_metadata", "-1", "-c:a", "libmp3lame", "-b:a", "192k", str(target)], check=True)
+    return round(len(dots) / rate, 3)
 
 
 def share(out):
@@ -935,7 +1055,7 @@ def main():
         parser.error("the id may use small letters, digits and hyphens")
     roster = {entry["id"]: entry for entry in json.loads((HERE.parent / "assets/local-models/index.json").read_text(encoding="utf-8"))}
     out = Path(tempfile.mkdtemp(prefix="show"))
-    length = sound(args.folder / f"{args.song}.acb", out / f"{args.id}.mp3", args.key)
+    length = sound(args.folder / f"{args.song}.acb", out / f"{args.id}.mp3", args.key, spoken(args.folder, args.song))
     count = int((length + 1) * RATE)
     members = [entry.split(":") for entry in args.cast]
     if (around := args.folder / f"{args.song}_reflectionprobe.asset").is_file():
@@ -954,7 +1074,7 @@ def main():
     share(out)
     scene = json.loads((args.folder / f"{args.song}_scenecreate.json").read_text(encoding="utf-8-sig"))["characterCreateData"]
     films = movies(args.folder / "screen", out)
-    hall = lights(args.folder / f"{args.song.split('_', 1)[-1]}.playable", args.bpm, [int(one["animName"][-2:]) - 1 for one in scene], films, args.own_light)
+    hall = lights(args.folder / f"{args.song.split('_', 1)[-1]}.playable", args.bpm, [int(one["animName"][-2:]) - 1 for one in scene], films, args.own_light, sky(args.folder / f"{args.song}.unity"))
     if not films:
         screens(args.folder / "screen", out)
     colours = [about["color"] for about in cast]

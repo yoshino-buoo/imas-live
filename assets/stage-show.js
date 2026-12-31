@@ -114,6 +114,45 @@
       void main(){${BOARDS}float lit=1.-smoothstep(.1,1.,length(at));gl_FragColor=vec4(own*lit*lit,0.);}`
   });
 
+  // What the boards mirror is drawn into a picture of its own, once for everybody, and laid on them.
+  // Drawn right onto the boards, a coat, the dress below it and the skin below that would all be at
+  // the same depth, and which of them is in front would change from one picture to the next.
+  function mirror(dancers) {
+    const below = new T.Scene(), size = new T.Vector2(), colour = new T.Color();
+    for (const dancer of dancers) if (dancer.floor.length) below.add(...dancer.floor);
+    let picture = null;
+    const boards = new T.PlaneGeometry(12.2, 5.88).rotateX(-Math.PI / 2);
+    const mesh = new T.Mesh(boards, new T.ShaderMaterial({
+      transparent:true, depthWrite:false, blending:T.CustomBlending, blendSrc:T.OneFactor, blendDst:T.OneFactor, uniforms:{picture:{value:null}},
+      vertexShader:'varying vec4 at;void main(){at=gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:'varying vec4 at;uniform sampler2D picture;void main(){gl_FragColor=vec4(texture2D(picture,at.xy/at.w*.5+.5).rgb,0.);}'
+    }));
+    mesh.position.set(0, DECK + .008, -4.46);
+    mesh.renderOrder = -5;
+    return {mesh, dispose() { picture?.dispose(); boards.dispose(); mesh.material.dispose(); },
+      draw(renderer, camera) {
+        mesh.visible = full && camera.matrixWorld.elements[13] - DECK > .08;
+        if (!mesh.visible) return;
+        renderer.getSize(size);
+        if (!picture) {
+          // With a stencil it gets 24 bits of depth instead of 16.
+          picture = new T[renderer.capabilities.isWebGL2 ? 'WebGLMultisampleRenderTarget' : 'WebGLRenderTarget'](size.x, size.y, {stencilBuffer:true});
+          mesh.material.uniforms.picture.value = picture.texture;
+        }
+        if (size.x !== picture.width || size.y !== picture.height) picture.setSize(size.x, size.y);
+        // Not to be counted as a picture of the page: the bones are sent once for both.
+        const {info} = renderer, clear = renderer.getClearAlpha(), counts = info.autoReset, target = renderer.getRenderTarget();
+        renderer.getClearColor(colour);
+        info.autoReset = false;
+        renderer.setClearColor(0, 0);
+        renderer.setRenderTarget(picture);
+        renderer.render(below, camera);
+        renderer.setRenderTarget(target);
+        renderer.setClearColor(colour, clear);
+        info.autoReset = counts;
+      }};
+  }
+
   // Lamps of a show that brings its own: three colours of beams from the rig and from the boards,
   // hung much as on the stage it was made for but never crossing before a member, and one from
   // above for every member, the middle first.
@@ -189,13 +228,14 @@
         }))]);
       if (loading !== stop) { cast.dispose(); return; }
       const shades = crosses(cast.dancers.length * 2), glow = pools(cast.dancers.length);
-      root.add(glow.mesh, shades.mesh);
+      const mirrored = mirror(cast.dancers);
+      root.add(glow.mesh, shades.mesh, mirrored.mesh);
       const lit = show.beams && beams(cast.dancers.length);
       if (lit) root.add(lit.mesh);
       const changes = show.changes && changing(show, cast.dancers), water = changes && window.stageWater(cast.dancers.length, DECK);
       if (water) root.add(water.group);
-      for (const dancer of cast.dancers) { dancer.uniforms.deck.value = DECK; for (const mesh of dancer.floor) mesh.visible = full; }
-      stage = {entry, show, root, cast, pictures, shades, glow, lit, changes, water, drawn:0, time:0, cue:{...plan(show), places:walks(show.places, cast.dancers)}, dispose() { cast.dispose(); shades.dispose(); glow.dispose(); lit?.dispose(); water?.dispose(); scene.remove(root); }};
+      for (const dancer of cast.dancers) dancer.uniforms.deck.value = DECK;
+      stage = {entry, show, root, cast, pictures, shades, glow, mirrored, lit, changes, water, drawn:0, time:0, cue:{...plan(show), places:walks(show.places, cast.dancers)}, dispose() { cast.dispose(); shades.dispose(); glow.dispose(); mirrored.dispose(); lit?.dispose(); water?.dispose(); scene.remove(root); }};
       root.visible = false;
       scene.add(root);
     } catch (error) {
@@ -472,22 +512,23 @@
     start(into) { scene = into; },
     update, paint,
     // The light setting leaves out what is drawn on the floor, apart from the feet's own shade.
-    detail(on) { full = on; stage?.cast.dancers.forEach(d => d.floor.forEach(mesh => { mesh.visible = on; })); },
+    detail(on) { full = on; },
     // How much of a show is there, from 0 to 1. One that cannot be had holds nobody up.
     loaded(track) {
       if (failed === track || window.__biliOn) return 1;
       if (stage?.entry === track) return stage.drawn >= WARM ? 1 : .95 + .04 * stage.drawn / WARM;
       return Math.min(.94, files / 50);
     },
-    // Sends the dancers' bones before anything is drawn. In the middle of a picture each of them holds the graphics card up.
-    prepare(renderer) {
-      if (!lent) return;
-      for (const {skeleton} of stage?.cast.dancers || []) {
-        if (!skeleton?.boneTexture || skeleton.frame === renderer.info.render.frame) continue;
+    // Sends the dancers' bones, and draws what the boards mirror, before anything else is drawn. In the middle of a picture each of them holds the graphics card up.
+    prepare(renderer, camera) {
+      if (!stage?.root.visible) return;
+      for (const {skeleton} of stage.cast.dancers) {
+        if (!skeleton.boneTexture || skeleton.frame === renderer.info.render.frame) continue;
         skeleton.update();
         skeleton.frame = renderer.info.render.frame;
         renderer.initTexture(skeleton.boneTexture);
       }
+      stage.mirrored.draw(renderer, camera);
     },
     get on() { return lent; },
     get lamps() { return lampsOn ? lamps : null; },
