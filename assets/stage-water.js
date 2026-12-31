@@ -8,16 +8,22 @@
   const RISE = .62, OPEN = .08, GONE = 1.5; // Seconds: from the first water to the change, from there until it bursts, until the last drop.
   const FRONT = -1.05, WIDE = 6.1, DEEP = 1, TALL = 3; // Metres: from the ground before the stage, as wide as it is. Heights count from the boards.
   const DROPS = 1500;
-  const NOISE = `
+  const CELLS = 256;
+  // Soft lumps come from a small picture of chance values. Worked out for every dot of a wall as
+  // large as the screen they would keep the graphics card of a phone from its sixty pictures.
+  const NOISE = `uniform sampler2D chance;
     float grain(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453);}
-    float lumps(vec2 p){
-      vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-      return mix(mix(grain(i),grain(i+vec2(1.,0.)),f.x),mix(grain(i+vec2(0.,1.)),grain(i+1.),f.x),f.y);
-    }`;
+    float lumps(vec2 p){vec2 i=floor(p),f=p-i;return texture2D(chance,(i+f*f*(3.-2.*f)+.5)/${CELLS.toFixed(1)}).r;}`;
 
   window.stageWater = (count, deck) => {
     const group = new T.Group(), hues = Array.from({length:count}, () => new T.Vector3(1, 1, 1)), since = {value:-9}, size = {value:1}, things = [];
-    const uniforms = {since, size, hues:{value:hues}};
+    let seed = 7;
+    const dice = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const chance = new T.DataTexture(new Uint8Array(CELLS * CELLS).map(() => dice() * 256), CELLS, CELLS, T.LuminanceFormat);
+    chance.wrapS = chance.wrapT = T.RepeatWrapping;
+    chance.magFilter = chance.minFilter = T.LinearFilter;
+    chance.needsUpdate = true;
+    const uniforms = {since, size, hues:{value:hues}, chance:{value:chance}};
     // The members' colours melt into each other along the row.
     const LIT = `uniform vec3 hues[${count}];
       vec3 lit(float x){
@@ -69,8 +75,6 @@
 
     // The drops it bursts into, thrown up and out. Some already splash about at the foot while it rises.
     const drops = new T.BufferGeometry();
-    let seed = 7;
-    const dice = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     drops.setAttribute('position', new T.BufferAttribute(new Float32Array(DROPS * 3).map(dice), 3));
     drops.setAttribute('own', new T.BufferAttribute(new Float32Array(DROPS * 3).map(dice), 3));
     const spray = new T.ShaderMaterial({
@@ -115,7 +119,9 @@
         // As bright as they get and half way to white.
         colours.forEach((colour, i) => { const c = new T.Color(colour), top = Math.max(c.r, c.g, c.b, .01); hues[i].set(.4 + .6 * c.r / top, .4 + .6 * c.g / top, .4 + .6 * c.b / top); });
       },
-      dispose() { for (const thing of things) thing.material.dispose(); sheet.dispose(); drops.dispose(); }
+      // Draws it all once with nothing to be seen, so no picture has to wait for it when the water comes.
+      warm() { group.visible = true; since.value = -9; },
+      dispose() { chance.dispose(); for (const thing of things) thing.material.dispose(); sheet.dispose(); drops.dispose(); }
     };
   };
 })();

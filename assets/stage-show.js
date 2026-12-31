@@ -280,6 +280,7 @@
         stage.changes?.forEach((_, k) => dancer.wear(k, null));
         dancer.pose(0, 0, [0, -90, 0, 0]);
       }
+      stage.water?.warm();
       if (on) return;
     }
     if (!on) { if (sticks) { sticks = null; crowd = ''; window.__paintCrowd?.(); } return; }
