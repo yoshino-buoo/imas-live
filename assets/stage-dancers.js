@@ -106,8 +106,15 @@
     #ifdef SHEEN
       varying vec2 at2;uniform sampler2D sheen;uniform vec4 sheenWay;uniform vec3 crown;
     #endif
+    #if defined(SHINE)||defined(MIRROR)
+      uniform sampler2D around;
+      vec3 mirrored(vec3 eye,vec3 n){
+        vec3 way=reflect(-eye,n)*mat3(viewMatrix);
+        return texture2D(around,vec2(atan(way.x,way.z)*.15915+.5,asin(clamp(way.y,-1.,1.))*.31831+.5)).rgb;
+      }
+    #endif
     #ifdef SHINE
-      uniform sampler2D around;uniform float shine;
+      uniform float shine;
     #endif
     #ifdef RICH
       uniform sampler2D gloss,places;uniform float sharp;
@@ -153,11 +160,12 @@
         vec3 colour=base*light;
       #elif defined(PRISM)
         // Song for Prism: a painted shade beside the painted colours and a narrow step between them.
-        // One picture says where it always is in shade and how brightly light runs along the edge.
+        // One picture says where it always is in shade, how brightly light runs along the edge, and
+        // where foil and metal mirror what is around.
         #ifdef WHERE
-          vec2 known=texture2D(where2,at).rg;
+          vec3 known=texture2D(where2,at).rgb;
         #else
-          const vec2 known=vec2(1.,0.);
+          const vec3 known=vec3(1.,0.,0.);
         #endif
         float lit=smoothstep(EDGE,EDGE+SOFT,facing)*smoothstep(.35,.6,known.x);
         base=mix(texture2D(dark,at).rgb,base,lit);
@@ -180,6 +188,15 @@
         base=max(vec3(0.),mix(vec3(dot(base,vec3(.299,.587,.114))),base,1.07));
         float edge=1.-abs(dot(n,eye));
         vec3 colour=base*light+rim*mix(vec3(.22),base*1.05,.6)*smoothstep(.5,.86,edge)*smoothstep(-.25,.6,dot(n,vec3(-.55,.55,.1)))*known.y;
+        #ifdef MIRROR
+          // Metal takes from its own colour and gives back the stage in it, all of it at a flat angle.
+          // The light from behind flares up where it meets the surface just right.
+          float metal=max(known.z-.2,0.)*.625,flat5=pow(edge,5.);
+          vec3 back=mix(vec3(.04),base*base,metal),seen2=mirrored(eye,n)*min(1.,max(light.r,max(light.g,light.b)));
+          back+=(.85-back)*flat5;
+          vec3 flare=rim*rim*pow(max(dot(n,normalize(vec3(-.55,.55,.1)*1.27+eye)),0.),90.)*6.;
+          colour=mix(colour,sqrt(colour*colour*(1.-metal)+back*(seen2*seen2+flare)),smoothstep(.06,.18,known.z));
+        #endif
       #else
         #ifndef RICH
           base=max(base-.04,0.);
@@ -208,8 +225,7 @@
         #endif
       #endif
       #ifdef SHINE
-        vec3 way=reflect(-eye,n)*mat3(viewMatrix);
-        colour+=texture2D(around,vec2(atan(way.x,way.z)*.15915+.5,asin(clamp(way.y,-1.,1.))*.31831+.5)).rgb*part*shine*min(1.,max(light.r,max(light.g,light.b)));
+        colour+=mirrored(eye,n)*part*shine*min(1.,max(light.r,max(light.g,light.b)));
       #endif
       #ifdef GLOW
         colour=mix(colour,base,step(.5,part));
@@ -344,7 +360,8 @@
         mesh.parts.forEach((p, i) => { index.set(read(p.index, Uint16Array), start); g.addGroup(start, p.index[1], i); start += p.index[1]; });
         g.setIndex(new T.BufferAttribute(index, 1));
         // Cloth that swings up shows its inside. Without one the outline behind it would be seen.
-        const both = p => p.double || p.kind === 'cloth' && !p.cut;
+        // Where the game says a dress has a lining of its own, each layer has one side.
+        const both = p => !p.single && (p.double || p.kind === 'cloth' && !p.cut);
         const material = (p, line) => {
           if (line && !p.line) return new T.MeshBasicMaterial({visible:false});
           const defines = {EDGE:p.kind === 'face' ? '.08' : '.25', SOFT:p.kind === 'face' ? '.4' : '.2'};
@@ -355,12 +372,13 @@
           const own = {map:{value:picture(p.map)}, shadeColour:{value:new T.Vector3(...p.shade)}};
           if (p.rich) { defines.RICH = 1; own.gloss = {value:picture(p.rich[0])}; own.places = {value:picture(p.rich[1])}; own.sharp = {value:p.rich[2]}; }
           if (p.prism) {
-            const {of, dark, where, halo} = p.prism;
+            const {of, dark, where, halo, mirror} = p.prism;
             defines.PRISM = 1;
             [defines.EDGE, defines.SOFT] = {hair:['-.12', '.14'], cloth:['.36', '.07'], skin:['.26', '.08']}[of] || ['.08', '.1'];
             if (of !== 'hair' && of !== 'cloth') defines.FLESH = 1;
             own.dark = {value:picture(dark)};
             if (where) { defines.WHERE = 1; own.where2 = {value:picture(where)}; }
+            if (where && mirror && !line) { defines.MIRROR = 1; own.around = {value:picture(mirror)}; }
             if (halo && mesh.uv2 && !line) { defines.HALO = 1; own.halo = {value:picture(halo.picture)}; own.haloLook = {value:new T.Vector2(halo.tilt, halo.bright)}; this.halo = halo; }
           }
           if (line) { defines.LINE = 1; own.ink = {value:new T.Vector3(...(p.line !== true ? p.line : p.rich ? [.62, .55, .58] : [.353, .235, .118]))}; }

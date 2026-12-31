@@ -37,14 +37,59 @@ def merged(position, normal, uvs, joints, weights, least=.8):
     return into, (lean / np.maximum(np.linalg.norm(lean, axis=1, keepdims=True), 1e-9)).astype("<f4")
 
 
+def room(position, parts, most, share=.4, least=.0008):
+    """How far each triangle may move before it meets another layer: lining, skin or what is worn
+    over it. A share of the way straight up or down to the next one, so that both can move.
+
+    parts   triangles of each material
+    most    metres where nothing is near, for each of them
+    """
+    corners = np.concatenate(parts)
+    a, b, c = (position[corners[:, k]] for k in range(3))
+    face = np.cross(b - a, c - a)
+    face /= np.maximum(np.linalg.norm(face, axis=1, keepdims=True), 1e-12)
+    # Points all over every triangle, at most some millimetres from each other.
+    reach, spots, of = max(most) / share, [], []
+    steps = np.ceil(np.maximum.reduce([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1), np.linalg.norm(a - c, axis=1)]) / .006).astype(int).clip(1, 40)
+    for step in np.unique(steps):
+        here = np.flatnonzero(steps == step)
+        i, j = (grid.ravel() for grid in np.mgrid[0:step + 1, 0:step + 1])
+        i, j = (part[i + j <= step] / step for part in (i, j))
+        spots.append((a[here, None] * (1 - i - j)[:, None] + b[here, None] * i[:, None] + c[here, None] * j[:, None]).reshape(-1, 3))
+        of.append(np.repeat(here, len(i)))
+    spots, of = np.concatenate(spots), np.concatenate(of)
+    # Looked up in boxes as wide as the way that counts, each with its neighbours.
+    box = np.floor(spots / reach).astype("i8")
+    box -= box.min(0) - 1
+    wide = box.max(0) + 2
+    number = lambda at: (at[:, 0] * wide[1] + at[:, 1]) * wide[2] + at[:, 2]
+    order = np.argsort(number(box), kind="stable")
+    sorted_ = number(box)[order]
+    gap = np.full(len(corners), reach)
+    seen = np.unique(np.c_[of, np.round(spots / .003).astype("i8")], axis=0, return_index=True)[1]
+    for x, y, z in np.ndindex(3, 3, 3):
+        there = number(box[seen] + [x - 1, y - 1, z - 1])
+        first, last = np.searchsorted(sorted_, there), np.searchsorted(sorted_, there, side="right")
+        some = np.flatnonzero(last > first)
+        for group in np.array_split(some, max(1, int((last - first)[some].sum() // 4_000_000) + 1)):
+            much = (last - first)[group]
+            one = np.repeat(seen[group], much)
+            other = order[np.arange(much.sum()) - np.repeat(np.cumsum(much) - much, much) + np.repeat(first[group], much)]
+            way = spots[other] - spots[one]
+            high, far = np.abs((way * face[of[one]]).sum(1)), np.linalg.norm(way, axis=1)
+            meets = (high > .93 * far) & (far > 1e-4) & (np.abs((face[of[one]] * face[of[other]]).sum(1)) > .5)
+            np.minimum.at(gap, of[one][meets], far[meets])
+    return np.clip(gap * share, least, np.repeat(most, [len(part) for part in parts]))
+
+
 def thin(position, normal, joints, weights, parts, off):
-    """parts: triangles of each material. off: metres, for each of them. Returns the points to keep and the parts, counted anew."""
+    """parts: triangles of each material. off: metres, for each triangle of them all. Returns the points to keep and the parts, counted anew."""
     place = np.unique(np.round(position / 1e-5).astype("i8"), axis=0, return_inverse=True)[1].reshape(-1)
     corners = np.concatenate(parts)
     owner = np.repeat(np.arange(len(parts)), [len(part) for part in parts])
     at = place[corners]
     fine = (at[:, 0] != at[:, 1]) & (at[:, 1] != at[:, 2]) & (at[:, 2] != at[:, 0])
-    corners, owner, at = corners[fine], owner[fine], at[fine]
+    corners, owner, at, off = corners[fine], owner[fine], at[fine], np.asarray(off, float)[fine]
     count = place.max() + 1
     spot = np.zeros((count, 3))
     spot[place] = position
@@ -59,11 +104,11 @@ def thin(position, normal, joints, weights, parts, off):
         return (whole[:, :, None] * whole[:, None, :])[:, upper[0], upper[1]]
 
     # Where less is allowed, the same way counts for more.
-    limit, care = max(off) ** 2, (max(off) / np.asarray(off, float)) ** 2
+    limit, care = max(off) ** 2, (max(off) / off) ** 2
     sums, dear = np.zeros((count, 10)), np.ones(count)
     for k in range(3):
-        np.add.at(sums, at[:, k], planes(face, a) * care[owner][:, None])
-        np.maximum.at(dear, at[:, k], care[owner])
+        np.add.at(sums, at[:, k], planes(face, a) * care[:, None])
+        np.maximum.at(dear, at[:, k], care)
     # Where the surface, the material or the picture ends, a wall along the edge holds it.
     ends = {}
     for t, (x, y) in enumerate(zip(corners.tolist(), at.tolist())):
@@ -79,7 +124,7 @@ def thin(position, normal, joints, weights, parts, off):
             for t, _, _ in sides:
                 wall = np.cross(face[t], spot[q] - spot[p])
                 wall /= max(np.linalg.norm(wall), 1e-12)
-                held = planes(wall[None], spot[p][None])[0] * care[owner[t]]
+                held = planes(wall[None], spot[p][None])[0] * care[t]
                 sums[p] += held
                 sums[q] += held
 

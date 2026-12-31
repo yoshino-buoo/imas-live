@@ -164,12 +164,13 @@ def legs(rig, folder, part):
     return found
 
 
-def prepare(rig, loose, solids, most=MOST, hair=24):
+def prepare(rig, loose, solids, most=MOST, hair=24, short=False):
     """Springs for a Rig from what a game says is loose.
 
     loose   bone and tip (keys of the rig), kind, limit in degrees or None, radius, and groups, the
             bodies it may touch
     solids  bone (a key), a and b (places in the rig's space), radius, group
+    short   locks above the chin or under ten centimetres swing as well, where hair has room for all
     """
     def deep(key):
         above = rig.nodes[key]["parent"]
@@ -188,16 +189,20 @@ def prepare(rig, loose, solids, most=MOST, hair=24):
         found.append(item)
     chains = strands(found)
     chin = rig.matrix(rig.by_name["Neck"])[1, 3] + .06
-    waist, needed = place(rig.by_name["Hips"])[1], []
+    waist, needed, little = place(rig.by_name["Hips"])[1], [], []
     for chain in chains:
         points = [place(bone["bone"]) for bone in chain] + [place(chain[-1]["tip"])]
         chain[0]["long"] = sum(np.linalg.norm(b - a) for a, b in zip(points, points[1:]))
         # Short locks and fringes sway too little to be worth it.
         if chain[0]["kind"] != "hair" or chain[0]["long"] > .1 and points[-1][1] < chin:
             needed.append(chain)
+        else:
+            little.append(chain)
         if chain[0]["kind"] == "coat" and points[0][1] > waist + .05 and points[-1][1] < waist - .05:
             chain[min(range(1, len(chain)), key=lambda i: abs(points[i][1] - waist), default=0)]["bend"] = True
     locks, rest = [c for c in needed if c[0]["kind"] == "hair"], [c for c in needed if c[0]["kind"] != "hair"]
+    if short and sum(map(len, locks + little)) <= hair:
+        locks += little
     rest = thin(rest, most - min(hair, sum(map(len, locks))), even=True)
     locks = thin(locks, most - sum(map(len, rest)))
     # Arms swing through long hair all the time, and would push it apart.

@@ -315,9 +315,14 @@ def around(cube):
     one = len(data) // 6
     sides = [np.asarray(Texture2DConverter.parse_image_data(data[i * one:(i + 1) * one], size, size, cube.m_TextureFormat, cube.object_reader.version,
                                                             cube.object_reader.platform, flip=False).convert("RGB")) for i in range(6)]
-    wide, high = np.meshgrid((np.arange(64) + .5) / 64 * 2 * np.pi - np.pi, np.pi / 2 - (np.arange(32) + .5) / 32 * np.pi)
+    return panorama(sides, size)
+
+
+def panorama(sides, size, side=64):
+    """Six square pictures of the world as one, which is SIDE wide and half as high."""
+    wide, high = np.meshgrid((np.arange(side) + .5) / side * 2 * np.pi - np.pi, np.pi / 2 - (np.arange(side // 2) + .5) / (side // 2) * np.pi)
     x, y, z = np.sin(wide) * np.cos(high), np.sin(high), np.cos(wide) * np.cos(high)
-    way, found = np.stack([x, y, z]), np.zeros((32, 64, 3), "u1")
+    way, found = np.stack([x, y, z]), np.zeros((side // 2, side, 3), "u1")
     main = np.abs(way).argmax(0)
     for side, (axis, sign, across, down) in enumerate([(0, 1, -z, -y), (0, -1, z, -y), (1, 1, x, z), (1, -1, x, -z), (2, 1, x, -y), (2, -1, -x, -y)]):
         here = (main == axis) & (way[axis] * sign > 0)

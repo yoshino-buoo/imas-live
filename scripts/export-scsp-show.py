@@ -10,15 +10,18 @@ the stage, SONG_01_body.asset and SONG_01_root.asset, the changes of the face SO
 the lips NAME_ID.asset, the lights NAME.playable and the sound SONG.acb. A folder for each
 member, named by the id, holds the costume as import-scsp-model.py takes it: rig.json,
 materials.json, cloth.json, ring.json and the pictures in tex/, and beside them avatar.json,
-the skeleton Unity's muscles move, and helpers.json, the rules of the bones between them. screen/ has the two pictures of the
-game's screens.
+the skeleton Unity's muscles move, and helpers.json, the rules of the bones between them.
+SONG_reflectionprobe.asset, where there is one, is what foil and metal on the costumes mirror. screen/ has the movies of the
+game's screen, NAME.ivf as the lights call them, or the two pictures it shows where a song has none. SONG_scenecreate.json
+says which member stands at which place.
 
 --cast lists the members in the order of the places, each with the height against the common
 body. They walk as in the dance, which has no jumps. The dance is written in Unity's muscles;
 every bone is worked out from them here, once, so the page only plays turns.
 
 --key is the number the songs of the game are locked with; it is not kept here. Lyrics and
-cameras are left out. Needs numpy, Pillow, UnityPy, cricodecs and ffmpeg. The result goes to
+cameras are left out. With --own-light each member is lit as the game lights her: brighter while she sings. --peak,
+below 1, holds the light back where it is brightest, so white cloth keeps its folds. Needs numpy, Pillow, UnityPy, cricodecs and ffmpeg. The result goes to
 assets/local-shows/ID, which Git ignores. Keep it to yourself.
 """
 
@@ -36,6 +39,7 @@ from pathlib import Path
 import numpy as np
 import UnityPy
 from PIL import Image, ImageEnhance
+from UnityPy.export.Texture2DConverter import parse_image_data
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -56,9 +60,10 @@ RATE = 60
 THIN = {"skin": .002}, .008  # How far, in metres, skin and all else may end from their own surface when needless triangles go.
 SIDE = 768  # Of the largest pictures. Nobody sees them from nearer.
 LATE = 8  # Pictures the lips' numbers come after the voice.
+AROUND = "around.webp"  # What foil and metal mirror.
 SPRINGS, LOCKS = 120, 44  # Bones that swing, and how many of them may be hair.
-# What a stage dress has besides what every costume has.
-LOOSE = (*scsp.KINDS, ("streamer", "^streamer|^spine_bow|^belt"), ("charm", "^bag|^chain|^key|^lace|^leg_pendant"))
+# On a stage all that swings in the game does so here: ribbons and belts, and whatever else hangs on a dress.
+LOOSE = (*scsp.KINDS, ("streamer", "streamer|^spine_bow|belt|ornament"), ("charm", "^(?!opai)"))
 # The page moves these bones itself and knows them by the names of the first shows.
 NAMES = {"Hips": "BASE", "Head": "ATAMA"} | {f"{side}{a}": f"{b}_{side[0]}" for side in ("Left", "Right") for a, b in (("UpLeg", "MOMO"), ("Leg", "HIZA"), ("Foot", "TSUMASAKI"))}
 VOWELS = "AIUEO"
@@ -354,7 +359,9 @@ class Member(show.Member):
         parts = {material: np.concatenate(triangles) for material, triangles in parts.items()}
         if not shapes:  # The face keeps every point, for its looks.
             into, tables["normal"] = show_thin.merged(tables["position"], tables["normal"], [tables[key] for key in ("uv", "uv2") if key in tables], tables["joints"], tables["weights"])
-            keep, fewer = show_thin.thin(tables["position"], tables["normal"], tables["joints"], tables["weights"], [into[triangles] for triangles in parts.values()], [THIN[0].get(look[material]["prism"]["of"], THIN[1]) for material in parts])
+            layers = [into[triangles] for triangles in parts.values()]
+            off = show_thin.room(tables["position"], layers, [THIN[0].get(look[material]["prism"]["of"], THIN[1]) for material in parts])
+            keep, fewer = show_thin.thin(tables["position"], tables["normal"], tables["joints"], tables["weights"], layers, off)
             start, tables, parts = len(keep), {key: values[keep] for key, values in tables.items()}, dict(zip(parts, fewer))
         about = {"name": name, "count": start, **{key: self.add(values, *FINE[key]) for key, values in tables.items()}, "parts": []}
         for material, triangles in parts.items():
@@ -368,7 +375,32 @@ class Member(show.Member):
         self.meshes.append(about)
 
 
-def look(folder, part, kind, member, out):
+def mirrored(path, out):
+    """What is around the members on the game's stage, as foil shows it: a little blurred."""
+    cube = next(o for o in UnityPy.load(str(path)).objects if o.type.name == "Cubemap")
+    about, sides = cube.read(), []
+    data, side = about.get_image_data(), about.m_Width
+    for i in range(6):
+        start = i * len(data) // 6
+        dots = np.asarray(parse_image_data(data[start:start + side * side], side, side, about.m_TextureFormat, cube.version, cube.platform, flip=False)).astype("f8") / 255
+        # The last channel says how bright the other three are, up to five times white.
+        plain = Image.fromarray(((dots[..., :3] * dots[..., 3:] * 5).clip(0, 1) * 255).round().astype("u1"))
+        sides.append(np.asarray(plain.resize((24, 24), Image.LANCZOS).resize((128, 128), Image.BICUBIC)))
+    show.panorama(sides, 128, 128).save(out / AROUND, quality=80, method=6)
+
+
+def foil(material, pictures):
+    """Where a costume mirrors: 0 not at all, from a fifth on it does, up to 1 for half metal."""
+    if "_SPECULAR_ON" not in material.get("kw", []):
+        return None
+    entry, floats = (material["tex"].get("_SpecularMap") or {}).get("tex"), material["floats"]
+    dots = np.asarray(pictures.open(entry).convert("RGB") if entry else Image.new("RGB", (8, 8), "white")).astype("f8") / 255
+    strong, rough, metal = dots[..., 0], dots[..., 1] * floats.get("_Roughness", 1), dots[..., 2] * floats.get("_Metallic", 0)
+    part = np.where((strong > .5) & (rough < .4), .2 + 1.6 * np.minimum(metal, .5), 0)
+    return Image.fromarray((part * 255).round().astype("u1")) if part.any() else None
+
+
+def look(folder, part, kind, member, out, parts, mirror):
     """The materials import-scsp-model.py has written, as the page's dancers take them."""
     found = {}
     for name, about in part["materials"].items():
@@ -386,12 +418,18 @@ def look(folder, part, kind, member, out):
         eye = name.startswith("M_eye_")
         entry = {"map": files["map"], "kind": "eye" if eye or name == "M_mouth_inner" else "face" if kind == "face" else "skin" if "_skin_" in name or kind == "hair" and "hair" in name.lower() else "cloth",
                  "shade": [1, 1, 1], "cut": clear, "double": about["floats"]["_Cull"] == 0, "line": about.get("line", False)}
+        if entry["kind"] == "cloth" and parts.materials[name]["floats"].get("_Cull") == 2:
+            # Made of two layers. The lining would come through where the outside has fewer triangles.
+            entry |= {"double": False, "single": True}
         painted = entry["prism"] = {"of": kind if kind == "face" else "hair" if kind == "hair" and "hair" in name.lower() else "skin" if "_skin_" in name else "cloth", "dark": files["dark"]}
         if about.get("hidden"):
-            # In one picture: where it always lies in shade, and how brightly light runs along the edge.
+            # In one picture: where it always lies in shade, how brightly light runs along the edge, and what mirrors.
             masks = [Image.open(folder / file).convert("L") for file in about["hidden"]]
+            if mirror and (shiny := foil(parts.materials[name], parts.pictures)):
+                masks.append(shiny)
+                painted["mirror"] = AROUND
             size = tuple(min(SIDE // 2, max(mask.size[i] for mask in masks)) for i in (0, 1))
-            Image.merge("RGB", [mask.resize(size, Image.LANCZOS) for mask in masks] + [Image.new("L", size)]).save(out / f"{stem}_where.webp", quality=80, method=6)
+            Image.merge("RGB", ([mask.resize(size, Image.LANCZOS) for mask in masks] + [Image.new("L", size)])[:3]).save(out / f"{stem}_where.webp", quality=80, method=6)
             painted["where"] = f"{stem}_where.webp"
         if about.get("halo"):
             halo = about["halo"]
@@ -401,7 +439,7 @@ def look(folder, part, kind, member, out):
     return found
 
 
-def dressed(folder, out, name):
+def dressed(folder, out, name, mirror):
     """One member with bones, clothes and springs."""
     parts, temporary = scsp.sort(folder / "rig.json", folder / "tex", kinds=LOOSE), tempfile.TemporaryDirectory()
     helper = json.loads((folder / "helpers.json").read_text(encoding="utf-8"))
@@ -411,12 +449,12 @@ def dressed(folder, out, name):
         for tag, kind, chosen in (("b", "body", parts.body), ("h", "hair", parts.hair), ("f", "face", parts.face)):
             scsp.write(work / kind, parts.bones, chosen, kind, parts.pictures, parts.skin)
             made[tag] = json.loads((work / kind / "model.json").read_text(encoding="utf-8"))
-            looks |= {(kind, key): value for key, value in look(work / kind, made[tag], kind, name, out).items()}
+            looks |= {(kind, key): value for key, value in look(work / kind, made[tag], kind, name, out, parts, mirror).items()}
         rig = fan.Rig(made)
         rig.legs = scsp.fan_cloth.legs(rig, work / "body", made["b"])
         key = lambda item, *names: {part: rig.by_name[item[part]] for part in names}
         springs = scsp.fan_cloth.prepare(rig, [{**item, **key(item, "bone", "tip")} for item in parts.loose],
-                                         [{**item, **key(item, "bone"), "a": np.array(item["a"]), "b": np.array(item["b"])} for item in parts.solids], SPRINGS, LOCKS)
+                                         [{**item, **key(item, "bone"), "a": np.array(item["a"]), "b": np.array(item["b"])} for item in parts.solids], SPRINGS, LOCKS, True)
     names = {}
     for i, bone in enumerate(parts.bones):
         names.setdefault(bone["name"], i)
@@ -449,7 +487,7 @@ def faces(path, shapes, end):
     brows = {"EyebrowSad": "sad", "EyebrowSerious": "serious", "EyebrowUnique": "unique"}
     for event in events:
         name, at = event["eventName"], event["startFrame"] / RATE
-        if name == "ChangeTarget":
+        if name in ("ChangeTarget", "EyeLimit"):  # Where she looks.
             continue
         first, second = float(event["arg1"]), float(event["arg2"])
         wink = re.match(r"(Blink|Wink([LR])(Smile)?)$", name)
@@ -499,8 +537,39 @@ def lips(path):
 
 
 # ---- Lights and screen --------------------------------------------------------
-def lights(path):
-    """The light on the members, the lamps and what the screen shows, from the timeline of the stage."""
+def level(list_, time, before=False):
+    """What a list of fades [start, seconds, colour] shows at a moment, or right before it."""
+    last = value = np.array(list_[0][2], float)
+    for start, seconds, colour in list_:
+        if start > time or before and start == time:
+            break
+        last = value + (np.array(colour) - value) * (min(1, (time - start) / seconds) if seconds else 1)
+        until, value = start + seconds, np.array(colour, float)
+        if time >= until:
+            last = value
+    return last
+
+
+def mixed(lists, mix):
+    """Several lists of fades as one."""
+    knots, out = sorted({round(t, 3) for fades in lists for start, seconds, _ in fades for t in (start, start + seconds)}), []
+    for t, after in zip(knots, [*knots[1:], None]):
+        now = mix(*(level(fades, t) for fades in lists))
+        if not out or np.abs(now - mix(*(level(fades, t, True) for fades in lists))).max() > .002:
+            out.append([t, 0, now.round(3).tolist()])
+        if after is not None:
+            then = mix(*(level(fades, after, True) for fades in lists))
+            if np.abs(then - now).max() > .002:
+                out.append([t, round(after - t, 3), then.round(3).tolist()])
+    return out
+
+
+def lights(path, bpm, places, films, own):
+    """The light on the members, the lamps and what the screen shows, from the timeline of the stage.
+
+    places  of the members in the order of the game's scene
+    films   for each movie its number, pictures across and down, pictures a second and two colours
+    """
     parts = {o.path_id: o.read_typetree() for o in UnityPy.load(str(path)).objects if o.type.name == "MonoBehaviour"}
     clips = lambda track: sorted(((k["m_Start"], k["m_Start"] + k["m_Duration"], k["m_DisplayName"], parts.get(k["m_Asset"]["m_PathID"], {}).get("behaviour")) for k in track["m_Clips"]), key=lambda k: k[:2])
     rgb = lambda colour, by=1: np.array([colour[c] for c in "rgb"]) * by
@@ -513,30 +582,98 @@ def lights(path):
             until = end
         return out
 
-    tracks = [t for t in parts.values() if "m_Clips" in t and not t["m_Muted"]]
-    # The timeline is there more than once, for other cameras. The first is the one for the whole stage.
-    mains = next(clips(t) for t in tracks if t["m_Name"].startswith("LightingTrack"))
+    def under(track):
+        names, above = [], parts.get(track["m_Parent"]["m_PathID"])
+        while above and "m_Parent" in above:
+            names.append(above["m_Name"])
+            above = parts.get(above["m_Parent"]["m_PathID"])
+        return names
+
+    tracks = [(under(t), clips(t), t["m_Name"]) for t in parts.values() if t.get("m_Clips") and not t["m_Muted"]]
+    # The timeline is there more than once, for other cameras. This one is for the whole stage.
+    whole = lambda name, inside="NormalCamera": next((found for names, found, called in tracks if "NormalCamera" in names and inside in names and re.match(name, called)), [])
+    mains = whole("Lighting ?Track")
     main = fades(mains, lambda about: rgb(about["color"], min(about["intensity"], 1.3)).clip(0, 1.1).round(3).tolist())
-    rim = next((k["behaviour"] for k in parts.values() if k["m_Name"] == "CharacterLightingClip"), None)
-    edge = rgb(rim["_RimColor"]["value"] if "value" in rim["_RimColor"] else rim["_RimColor"]) if rim else np.ones(3)
+    edge = lambda about: rgb(about["_RimColor"].get("value", about["_RimColor"]))
+    rim = fades(whole("Character Lighting"), lambda about: (edge(about) / edge(about).max() * .9).round(3).tolist()) or [[0, 0, [.9, .9, .9]]]
+    light = [main] * len(places)
+    if own:
+        each = {place: fades(whole("Personal", f"Character{i}"), lambda about: rgb(about["color"]).tolist()) for i, place in enumerate(places)}
+        # The game adds the two up. Together they are brightest at about 1.4.
+        light = [mixed([main, each[place]], lambda a, b: (a + b) * .8) for place in sorted(places)]
     # Whole parts of the song in bright light have the bright picture and lamps in changing colours.
     bright = [(start, end) for start, end, _, about in mains if end - start > 5 and max(rgb(about["color"])) * about["intensity"] > .8]
+    beat = round(240 / bpm, 3)  # Four of them, as the smoke of the game changes.
     lamps, screen, soft = [[], []], [], [[.72, .58, .95], [.5, .85, .82]]
-    for start, seconds, colour in main:
+    turn = [[.95, .45, .5], [.95, .85, .5], [.5, .92, .55], [.45, .72, 1], [.75, .5, 1], [1, .5, .75]]
+    shown = sorted((start, end, *films[name]) for _, found, called in tracks if called.startswith("Cri Mana") for start, end, name, _ in found)
+    for start, end, number, across, down, speed, tints in shown:
+        # The lamps take the colours of the movie, and change sides while the light is bright.
+        screen.append([round(start, 3), 0, number, [.9, .9, .9], [0, 0, 0, 0], across, down, speed, round(start, 3)])
+        for step, at in enumerate(np.arange(start, end, beat)):
+            lit = any(a - .1 <= at < b for a, b in bright)
+            if step and not lit:
+                continue
+            for i, lamp in enumerate(lamps):
+                lamp.append([round(float(at), 3), .4 if step else 0, (np.array(tints[(i + step * lit) % 2]) * (1 if lit else .7)).round(3).tolist()])
+    for start, seconds, colour in () if shown else main:
         lit = any(a - .5 <= start < b for a, b in bright)
         if not lit:
             for lamp, tint in zip(lamps, soft):
                 lamp.append([start, seconds, (np.array(tint) * colour).round(3).tolist()])
         screen.append([start, seconds, int(lit), (np.array(colour) / (max(colour) if lit else 1)).clip(0, 1).round(3).tolist(), [0, 0, 0, 0], *GRID, SCROLL, 0])
-    turn = [[.95, .45, .5], [.95, .85, .5], [.5, .92, .55], [.45, .72, 1], [.75, .5, 1], [1, .5, .75]]  # As the smoke of the game changes, one after the other.
-    for start, end in bright:
-        for step, at in enumerate(np.arange(start, end, 1.678)):  # Every four beats.
+    for start, end in () if shown else bright:
+        for step, at in enumerate(np.arange(start, end, beat)):
             for i, lamp in enumerate(lamps):
                 lamp.append([round(float(at), 3), .4, turn[(step + i * 3) % 6]])
-    return {"light": main, "rim": [[0, 0, (edge / edge.max() * .9).round(3).tolist()]], "lamps": [sorted(lamp, key=lambda e: e[0]) for lamp in lamps], "screen": screen}
+    hall = {"light": light, "rim": [rim] * len(places), "lamps": [sorted(lamp, key=lambda e: e[0]) for lamp in lamps], "screen": screen}
+    # Light from above on one member, for as long as the clip says.
+    pools = {place: [[0, 0, [0, 0, 0]]] for place in places}
+    for start, _, name, on in sorted((start, end, *found.groups()) for _, all_, _ in tracks for start, end, called, _ in all_ for found in [re.search(r"SpotLightStraight_Char(\d\d|All)_(On|Off|Alpha50)$", called)] if found):
+        for place in places if name == "All" else [places[int(name)]]:
+            pools[place].append([round(start, 3), .5, [round(v * {"On": 1, "Off": 0, "Alpha50": .5}[on], 3) for v in (.42, .42, .48)]])
+    if any(len(pool) > 1 for pool in pools.values()):
+        hall["spots"] = [pools[place] for place in sorted(places)]
+    return hall
 
 
 GRID, SCROLL = (8, 8), 10  # Pictures of our screen on a sheet, and how many a second.
+FRAME, STRETCH = (384, 126), 4.58  # One picture of our screen, and how wide the game's screen is for its height.
+
+
+def movies(folder, out):
+    """The movies of the game's screen, each as one sheet. They are square and the game pulls them over the
+    whole of its screen, which is wider than ours: we show the middle, pulled as much."""
+    found = {}
+    for number, path in enumerate(sorted(folder.glob("*.ivf"))):
+        cut = f"fps=8,crop=iw*{FRAME[0] / FRAME[1] / STRETCH:.4f}:ih,scale={FRAME[0]}:{FRAME[1]}:flags=area,format=rgb24"
+        raw = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(path), "-vf", cut, "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
+        frames = np.frombuffer(raw, "u1").reshape(-1, FRAME[1], FRAME[0], 3)
+        seconds = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)], check=True, capture_output=True, text=True).stdout)
+        frames = frames[:len(frames) // GRID[0] * GRID[0]]
+        down = len(frames) // GRID[0]
+        sheet = frames.reshape(down, GRID[0], *FRAME[::-1], 3).swapaxes(1, 2).reshape(down * FRAME[1], GRID[0] * FRAME[0], 3)
+        Image.fromarray(sheet).save(out / f"screen{number}.webp", quality=50, method=6)
+        found[path.stem] = [number, GRID[0], down, round(len(frames) / seconds, 3), tones(frames[::4, ::6, ::6].reshape(-1, 3) / 255)]
+    return found
+
+
+def tones(dots):
+    """The two colours that stand out most in a movie, at full strength."""
+    top, low = dots.max(1), dots.min(1)
+    strong = top - low
+    hue = np.where(top == dots[:, 0], (dots[:, 1] - dots[:, 2]) / (strong + 1e-6) % 6, np.where(top == dots[:, 1], (dots[:, 2] - dots[:, 0]) / (strong + 1e-6) + 2, (dots[:, 0] - dots[:, 1]) / (strong + 1e-6) + 4)) * 4
+    share = np.bincount(hue.astype(int) % 24, strong, 24)
+    share = share + (np.roll(share, 1) + np.roll(share, -1)) / 2
+    first = int(share.argmax())
+    apart = np.abs((np.arange(24) - first + 12) % 24 - 12)
+    second = int(np.where(apart >= 3, share, 0).argmax())
+    out = []
+    for one in (first, second):
+        near = np.abs((hue - one - .5 + 12) % 24 - 12) < 1.5
+        colour = np.average(dots[near], axis=0, weights=strong[near] ** 2 + 1e-9)
+        out.append((colour / colour.max()).round(3).tolist())
+    return out
 
 
 def screens(folder, out):
@@ -606,7 +743,7 @@ def reach(bones, driven):
 
 def perform(folder, out, song, place, name, height, count, length, about):
     """One member with the dance of that place."""
-    member, human, rules, bones, shapes, mouths = dressed(folder / name, out, name)
+    member, human, rules, bones, shapes, mouths = dressed(folder / name, out, name, (folder / f"{song}_reflectionprobe.asset").is_file())
     curves = clip(folder / f"{song}_{place:02}_body.asset")
     frames = min(count, len(curves[HIGH]))
     local, hips = human.pose({number: values[:frames] for number, values in curves.items()}, frames)
@@ -638,6 +775,8 @@ def main():
     parser.add_argument("--bpm", type=float, required=True)
     parser.add_argument("--lift", type=float, default=0, metavar="0 TO 1")
     parser.add_argument("--wash", type=float, default=0, metavar="0 TO 1")
+    parser.add_argument("--peak", type=float, metavar="0 TO 1")
+    parser.add_argument("--own-light", action="store_true")
     parser.add_argument("--key", type=int, required=True)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9-]{1,32}", args.id):
@@ -647,6 +786,8 @@ def main():
     length = sound(args.folder / f"{args.song}.acb", out / f"{args.id}.mp3", args.key)
     count = int((length + 1) * RATE)
     members = [entry.split(":") for entry in args.cast]
+    if (around := args.folder / f"{args.song}_reflectionprobe.asset").is_file():
+        mirrored(around, out)
     with ProcessPoolExecutor(5) as pool:
         done = list(pool.map(perform, *zip(*[(args.folder, out, args.song, place, name, float(height), count, length, roster[name]) for place, (name, height) in enumerate(members, 1)])))
     takes, orders, timelines, mouths, said, reaches = zip(*done)
@@ -659,13 +800,16 @@ def main():
     pack, small = show_squeeze.dance(moves, turns, len(cast), reaches)
     (out / "dance.bin").write_bytes(small)
     share(out)
-    hall = lights(args.folder / f"{args.song.split('_', 1)[-1]}.playable")
-    screens(args.folder / "screen", out)
+    scene = json.loads((args.folder / f"{args.song}_scenecreate.json").read_text(encoding="utf-8-sig"))["characterCreateData"]
+    films = movies(args.folder / "screen", out)
+    hall = lights(args.folder / f"{args.song.split('_', 1)[-1]}.playable", args.bpm, [int(one["animName"][-2:]) - 1 for one in scene], films, args.own_light)
+    if not films:
+        screens(args.folder / "screen", out)
     colours = [about["color"] for about in cast]
-    show.keep({"id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": args.wash, "file": f"{args.id}.mp3", "length": length, "fixed": False,
+    show.keep({"id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": args.wash, **({"peak": args.peak} if args.peak else {}), "file": f"{args.id}.mp3", "length": length, "fixed": False,
                "dance": {"fps": RATE, "frames": len(moves), "bones": [NAMES.get(bone, bone) for bone in driven], "pack": pack},
                "places": [[0, [[0, 0, 0]] * len(cast)]], "parts": [[[0, round(i * count / RATE, 4)]] for i in range(len(cast))], "lips": [[0, -1]], "singers": [[0, [1] * len(cast)]],
-               "light": [hall["light"]] * len(cast), "rim": [hall["rim"]] * len(cast), "lamps": hall["lamps"], "screen": hall["screen"], "pictures": 2, "sticks": [[0, colours * 4]], "orange": [[0, 0]], **result}, out)
+               **hall, "pictures": len(films) or 2, "sticks": [[0, colours * 4]], "orange": [[0, 0]], **result}, out)
 
 
 if __name__ == "__main__":
