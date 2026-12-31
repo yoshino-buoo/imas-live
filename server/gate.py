@@ -42,6 +42,11 @@ def gate_page() -> str:
     return page
 
 
+def passed_page() -> str:
+    """index.html for whoever may come in while there is a passcode: its curtain says so."""
+    return (ROOT / "index.html").read_text("utf-8").replace('<div id="loader"', '<div id="loader" data-passed', 1)
+
+
 def spelled(code) -> str:
     """The same passcode however a keyboard writes it: full or half width, with or without spaces around it."""
     return normalize("NFKC", code).strip() if isinstance(code, str) else ""
@@ -75,8 +80,9 @@ class Gate:
         page = path in ("/", "/index.html")
         known = secrets.compare_digest(request.cookies.get(COOKIE, "").encode(errors="replace"), state["pass"].encode())
         if known or self._admin.is_admin(request):
-            response = await handler(request)
-            return self._let_in(request, response) if page else response
+            if not page:
+                return await handler(request)
+            return self._let_in(request, web.Response(text=passed_page(), content_type="text/html", headers={"Cache-Control": "no-cache"}))
         if page:
             return web.Response(text=gate_page(), content_type="text/html", headers=NO_STORE)
         # Whoever is in a room goes on as before, with everything others bring along, until the page is opened again.

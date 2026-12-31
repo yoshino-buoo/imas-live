@@ -129,6 +129,20 @@ class GateTests(unittest.IsolatedAsyncioTestCase):
         await self.set(code="另外一句新的口令")
         self.assertEqual(await self.sees(other), ("page", 200))
 
+    async def test_curtain_says_so_only_while_there_is_a_passcode(self):
+        async def says(client):
+            async with client.get("/") as page:
+                return "data-passed" in await page.text()
+        guest = await self.visitor()
+        self.assertFalse(await says(guest))
+        await self.set(on=True, code=CODE)
+        self.assertFalse(await says(guest))
+        self.assertEqual(await self.enter(guest, CODE), 204)
+        self.assertTrue(await says(guest))
+        self.assertTrue(await says(self.admin))
+        await self.set(on=False)
+        self.assertFalse(await says(guest))
+
     async def test_whoever_is_in_a_room_goes_on_until_the_page_is_opened_again(self):
         def at(address):
             return {"X-Forwarded-For": address, "Origin": str(self.app.make_url("/").origin())}
