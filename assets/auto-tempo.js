@@ -59,9 +59,7 @@
       const doubt = !tracker.bpm || tracker.votes && Math.abs(tracker.vote / tracker.bpm - 1) > .03;
       if (heard > (doubt ? LONGEST : TURN)) rest(tracker.bpm ? REST : 10);
     }, () => {
-      if (live !== mine) return;
-      if (++mine.tries < 3) rest(4);
-      else { rest(60); unheard(); }
+      if (live === mine) rest(pause(mine) / 1000);
     });
   }
   function stopLive() {
@@ -73,25 +71,37 @@
   // ---- Copies ----
   const STEP = .1, SPAN = 4, NEAR = 8, AHEAD = 16; // seconds
   let copy = null;
-  /** `name` tells copies apart, load() resolves to {start, span, count, piece(n)}. */
+  /**
+   * `name` tells copies apart, load(copy) resolves to {start, span, count, piece(n)}. The copy is
+   * read from the server the player uses, and goes along when that one changes.
+   */
   function hearCopy(name, load) {
-    if (copy?.name === name && (copy.file || performance.now() < copy.again)) return;
-    const mine = copy = {name, file: null, again: Infinity, tries: copy?.name === name ? copy.tries : 0,
-      pieces: new Map(), envelope: null, parts: [], reading: null, told: null};
-    load().then(file => { mine.file = file; }).catch(() => failed(mine));
+    if (copy?.name !== name) copy = {name, file: null, asked: null, again: 0, tries: 0, from: '', pieces: new Map(), envelope: null, parts: [], reading: null, told: null};
+    const mine = copy, from = source.currentSrc;
+    if (mine.from !== from) { mine.from = from; mine.file = null; mine.again = mine.tries = 0; }
+    if (mine.file || performance.now() < mine.again) return;
+    const asked = mine.asked = {}; // Only the last answer counts.
+    mine.again = Infinity;
+    load(mine).then(file => { if (mine.asked === asked) { mine.file = file; mine.pieces.clear(); } })
+      .catch(() => { if (mine.asked === asked) failed(mine); });
   }
-  // An address may have run out. It is asked for anew, a few times.
+  // The network is away or an address has run out: asked for anew, soon at first. What was
+  // found so far stays good.
   function failed(mine) {
     if (copy !== mine) return;
     mine.file = null;
-    mine.again = performance.now() + (++mine.tries < 3 ? 4000 : 60000);
-    if (mine.tries === 3) unheard();
+    mine.again = performance.now() + pause(mine);
   }
-  async function openVideo() {
-    const {small, playing} = await window.__stageVideoFile?.() || {}, {open} = window.__liveSound, player = source;
+  const pause = mine => {
+    if (++mine.tries === 4 && !shown) unheard();
+    return Math.min(30000, 1000 * 2 ** mine.tries);
+  };
+  async function openVideo(mine) {
+    const {small, playing} = await window.__stageVideoFile?.(mine.tries) || {}, {open} = window.__liveSound, player = source;
     if (!small) throw new Error('no video file');
     const file = await open(small, decoder, SPAN);
-    if (small !== playing) file.start -= await later(file, await open(playing, decoder, SPAN / 2), player.currentTime);
+    // Measured once: it is the same on every server.
+    if (small !== playing) file.start -= mine.later ??= await later(file, await open(playing, decoder, SPAN / 2), player.currentTime);
     return file;
   }
   // The versions of a video are packed differently, and the sound of one lies some hundredths
@@ -128,28 +138,32 @@
     if (!pieces.has(n)) {
       pieces.set(n, null);
       for (const old of pieces.keys()) if (pieces.size > 10) pieces.delete(old);
-      file.piece(n).then(sound => { mine.tries = 0; warned = false; if (pieces.has(n)) pieces.set(n, sound); }).catch(() => failed(mine));
+      file.piece(n).then(sound => { if (mine.file !== file) return; mine.tries = 0; warned = false; if (pieces.has(n)) pieces.set(n, sound); }).catch(() => { if (mine.file === file) failed(mine); });
     }
     return pieces.get(n);
   }
   setInterval(() => {
-    if (!on || !copy?.file) return;
+    if (!on || !copy) return;
     const mine = copy, {file} = mine, player = source, now = player.currentTime, clock = performance.now() / 1000;
-    if (player.paused || player.seeking || player.readyState < 3) return;
+    if (player.paused || player.seeking || player.readyState < 3) { mine.stood = true; return; }
+    // The player goes on, so the network is back.
+    if (mine.stood && !file && mine.again !== Infinity) mine.again = 0;
+    mine.stood = false;
     const passed = clock - mine.clock, jumped = !(Math.abs(now - mine.now - passed) < .15);
     mine.clock = clock;
     mine.now = now;
     if (jumped) mine.told = null;
     // What has been heard of the file, part by part. Somewhere new, listening starts again.
     let part = mine.parts.findLast(part => now >= part.from - .1 && now <= part.at + .1);
-    if (!part) {
+    if (!part && file) {
       const from = Math.max(now, file.start);
       mine.parts.push(part = mine.reading = {from, at: from, marks: []});
       tracker.restart();
       mine.envelope = new TempoEnvelope(RATE);
     }
+    if (!part) return;
     // A little at a time, so that no picture has to wait.
-    if (part === mine.reading) for (const began = performance.now(); performance.now() - began < 5 && read(mine, now, passed););
+    if (file && part === mine.reading) for (const began = performance.now(); performance.now() - began < 5 && read(mine, now, passed););
     // What was found where the player will be in a moment, or else the first thing found.
     const mark = part.marks.findLast(mark => mark.at <= now + NEAR) || part.marks[0];
     if (!mark || mark === mine.told) return;
@@ -180,7 +194,8 @@
     const video = screen.querySelector('video');
     if (video?.srcObject) {
       if (video.srcObject.getAudioTracks().some(track => track.readyState === 'live')) return video.srcObject;
-    } else if (video?.dataset.roomNativeVideo && video.readyState && !video.error) return video;
+      // Between two addresses it is still the same video.
+    } else if (video?.dataset.roomNativeVideo && (video === source || video.readyState && !video.error)) return video;
     if (!music.paused && music.readyState && /^(blob:|http)/.test(music.currentSrc)) {
       if (music.currentSrc.startsWith('blob:') || new URL(music.currentSrc).origin === location.origin) return music;
     }

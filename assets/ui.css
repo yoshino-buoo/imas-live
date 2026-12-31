@@ -196,6 +196,7 @@ body .sheet select:not([multiple]){
 .stHead span{margin-left:auto;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
 .stRow{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--mute);font-size:13px}
 .stRow .ghostBtn{margin-left:auto}
+.stRow .ghostBtn+.ghostBtn{margin-left:0}
 .stChart{display:grid;gap:6px;padding:10px 12px;border-radius:var(--r-m);background:var(--fill)}
 .stChart figcaption{display:flex;justify-content:space-between;color:var(--mute);font-size:12.5px}
 .stChart figcaption b{color:var(--text);font-variant-numeric:tabular-nums}

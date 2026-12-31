@@ -237,6 +237,18 @@ body.hud2 #biliStage.on:not(.projected) ~ #stageRetry {
 #biliScreen[inert] {
   pointer-events: none;
 }
+#biliScreen .videoNote {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  color: #fff;
+  background: rgb(0 0 0 / .55);
+  font-size: 30px;
+  line-height: 1.7;
+  text-align: center;
+}
 /* Douyu's compact desktop layout can place the live video under a 60px bar.
    Fill the stage from the area shared by both desktop room layouts. */
 #biliScreen iframe.douyu-compact {

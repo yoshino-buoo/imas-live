@@ -40,7 +40,7 @@ async function check(browser, scenario) {
       return route.fulfill({contentType:'text/html',body:'<body style="margin:0;background:linear-gradient(#15a,#fc7)">TOP</body>'});
     }
     if (url.pathname.startsWith('/bilibili/')) {
-      // Outside a room, exercise the fallback to Bilibili's own player.
+      // Outside a room, exercise Bilibili's own player, which has to be asked for.
       if (url.pathname.endsWith('/solo')) return route.fulfill({status:502});
       // Drive the native video element's playback clock with the local soundtrack.
       return route.fulfill({json:{src:new URL('/music/迷星叫.mp3',base).href,duration:103}});
@@ -96,6 +96,11 @@ async function check(browser, scenario) {
       document.getElementById('biliIn').value='BV1xx411c7mD';
       document.getElementById('biliLoad').click();
     });
+    if (scenario!=='native') {
+      await page.locator('#biliScreen .videoNote').waitFor({state:'attached'});
+      assert.equal(frames,0,'Bilibili\'s own player must not come by itself');
+      await page.click('#toast button');
+    }
     const node=page.locator('#biliScreen '+(scenario==='native'?'video[data-room-native-video]':'iframe'));
     await node.waitFor();
     if (scenario==='native') {

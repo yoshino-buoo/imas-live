@@ -24,16 +24,17 @@
   const STATES = {
     good: ['播放流畅', '順調に再生中'], paused: ['已暂停', '一時停止中'], loading: ['正在缓冲', '読み込み中'],
     slow: ['网络较慢', '通信が遅い'], moving: ['正在换线路', 'サーバーを切り替え中'], offline: ['网络已断开', 'オフライン'],
+    blocked: ['暂时无法直接播放，正在重试', '直接再生できません。再試行中'],
     ended: ['已播完', '再生終了'], other: ['由对方的播放器播放', '外部プレーヤーで再生中'],
   };
-  const TONES = {good: 'good', paused: 'calm', ended: 'calm', other: 'calm', offline: 'bad', slow: 'bad'};
+  const TONES = {good: 'good', paused: 'calm', ended: 'calm', other: 'calm', offline: 'bad', slow: 'bad', blocked: 'bad'};
   const speed = mbps => (mbps < 9.95 ? mbps.toFixed(1) : Math.round(mbps)) + ' Mb/s';
 
   // ---- Layout ---------------------------------------------------------------
   const head = make('div', 'stHead', body), dot = make('i', 'stDot', head), state = make('b', '', head), size = make('span', '', head);
   state.setAttribute('role', 'status');
-  const row = make('div', 'stRow', body), place = make('span', '', row), reload = make('button', 'ghostBtn', row);
-  reload.type = 'button';
+  const row = make('div', 'stRow', body), place = make('span', '', row), site = make('button', 'ghostBtn', row), reload = make('button', 'ghostBtn', row);
+  site.type = reload.type = 'button';
   const chart = make('figure', 'stChart', body), caption = make('figcaption', '', chart), captionText = make('span', '', caption), now = make('b', '', caption);
   const NS = 'http://www.w3.org/2000/svg', W = 320, H = 56;
   const svg = document.createElementNS(NS, 'svg');
@@ -105,15 +106,17 @@
     put(size, look.width ? look.width + ' × ' + look.height : '');
     put(reload, look.live ? L('重新连接', '再接続') : L('刷新视频', '再読み込み'));
     reload.title = look.live ? L('重新连接直播', '配信に再接続') : L('刷新并回到当前进度', '再読み込み（進行位置を維持）');
-    const own = !look.bare;
+    show(site, !!look.site);
+    put(site, L('用 B 站播放器', 'bilibili のプレーヤーで再生'));
+    const own = !look.bare, gives = L('B 站播放器的声音网页读不到，自动识别 BPM 会停用。', 'bilibili のプレーヤーの音声はページから読み取れないため、BPMの自動検出は使えません。');
     for (const node of [chart, tiles, listHead, list]) show(node, own);
     if (!own) {
       put(place, '');
-      put(hint, L('这个画面由视频网站自己的播放器播放，线路由它选择，这里看不到细节。', 'この映像は動画サイトのプレーヤーが再生しています。接続先はそのプレーヤーが選ぶため、詳細は表示できません。')
+      put(hint, look.site ? L('没有拿到可以直接播放的地址，会自动重试。', '直接再生できるアドレスを取得できません。自動で再試行します。') + gives : L('这个画面由视频网站自己的播放器播放，线路由它选择，这里看不到细节。', 'この映像は動画サイトのプレーヤーが再生しています。接続先はそのプレーヤーが選ぶため、詳細は表示できません。')
         + (look.retry ? L('点「刷新视频」可以重新尝试直连。', '「再読み込み」で直接再生をもう一度試せます。') : ''));
       return;
     }
-    put(place, L('线路：', 'サーバー：') + name(look.label));
+    put(place, look.site ? '' : L('线路：', 'サーバー：') + name(look.label));
     put(captionText, L('下载速度', '受信速度'));
     put(needText, look.need ? L('虚线：流畅播放需要 ', '点線：再生に必要な速度 ') + speed(look.need) : '');
     draw(look);
@@ -129,8 +132,9 @@
     put(test, look.testing ? L('测速中…', '測定中…') : L('重新测速', '再測定'));
     test.disabled = look.testing || look.nodes.length < 2;
     nodes(look);
-    put(hint, L('只显示这台设备的情况。变慢时会自动换到更快的线路，清晰度不变。', 'この端末の状況です。遅くなると、画質はそのままで速いサーバーに自動で切り替わります。'));
+    put(hint, look.site ? gives : L('只显示这台设备的情况。变慢时会自动换到更快的线路，清晰度不变。', 'この端末の状況です。遅くなると、画質はそのままで速いサーバーに自動で切り替わります。'));
   }
+  site.addEventListener('click', () => { window.RoomNativeVideo.site(); paint(); });
   reload.addEventListener('click', () => { window.RoomNativeVideo.reload(); paint(); });
   align.addEventListener('click', async () => {
     const work = window.RoomNativeVideo.align();

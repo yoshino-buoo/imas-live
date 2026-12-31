@@ -6,6 +6,9 @@
     "当前视频：": "再生中の動画：",
     "线路": "サーバー",
     "网络较慢，正在换线路；也可以在设置里改用 360P": "通信が遅いため別のサーバーを試しています。設定で 360P も選べます",
+    "暂时无法直接播放，正在重试": "直接再生できません。再試行しています",
+    "可在左上角「状况」里改用 B 站播放器": "左上の「状態」から bilibili のプレーヤーに切り替えられます",
+    "用 B 站播放器": "bilibili のプレーヤーで再生",
     "开启声音": "音声をオン",
     "请点直播画面上的「点击取消静音」": "ライブ映像の「点击取消静音」（ミュート解除）を押してください",
     "浏览器拦住了声音，点一下屏幕即可恢复": "ブラウザが音声を止めました。画面を一度タップすると戻ります",
@@ -114,6 +117,8 @@
   let nativePending = null;
   let nativePendingTimer = 0;
   let nativeLastAutoSyncAt = -Infinity;
+  let blocked = null;    // {key, tries, again, timer} while a video cannot be played directly
+  let sitePlayerFor = ""; // the video someone chose to watch in Bilibili's own player
   let preparingNativeRooms = 0;
   const preparedRooms = new Map();
   const nativeSources = new Map();
@@ -417,6 +422,7 @@
     liveStatus.hidden=liveNotice!=="offline"&&liveNotice!=="embed_blocked";
     liveStatus.textContent=T(liveNotice==="embed_blocked"?"该 YouTube 视频限制站外嵌入，请在 YouTube 打开":"直播间暂未开播");
     vidTip.hidden=state.joined;
+    if(blocked)blockedNote.replaceChildren(T("暂时无法直接播放，正在重试"),document.createElement("br"),T("可在左上角「状况」里改用 B 站播放器"));
     const playing=nativeStage?.video;
     qualityInfo.hidden=!playing?.videoWidth;
     if(playing?.videoWidth)qualityInfo.textContent=T("当前视频：")+playing.videoWidth+" × "+playing.videoHeight+" · "+T("线路")+" "+routes.label(nativeStage.source.src);
@@ -722,12 +728,13 @@
     if(!ready)return true;
     const key=media?.type==="vod"&&!media.paused&&nativeKey(media);
     if(!key)return false;
+    if(blocked)return false;
     if(!nativeStage)return !currentFrame;
     const {video}=nativeStage;
     return nativeStage.key!==key||!video.ended&&!video.error&&(video.seeking||video.readyState<3);
   }
 
-  window.RoomNativeVideo={arriving:roomVideoArriving,prepare:prepareNativeRoom,prime:primeNativeRoom,cancel:cancelNativePending,look:lookAtPlayback,test:testNativeRoutes,align:alignNativeVideo,reload:()=>reloadVideo()};
+  window.RoomNativeVideo={arriving:roomVideoArriving,prepare:prepareNativeRoom,prime:primeNativeRoom,cancel:cancelNativePending,look:lookAtPlayback,site:useSitePlayer,test:testNativeRoutes,align:alignNativeVideo,reload:()=>reloadVideo()};
   const invitedCode=new URLSearchParams(location.search).get("room")?.toLowerCase();
   const invitedPreparation=prepareNativeRoom(invitedCode);
   if(invitedPreparation){
@@ -782,13 +789,13 @@
     const holder=nativeStage, on=active&&mode==="bili";
     if(!holder){
       const media=room.state.joined?room.state.video:on&&currentMedia;
-      return media?{state:on?"other":"loading",bare:true,live:media.type==="live",retry:!!nativeKey(media)}:null;
+      return media?{state:blocked?"blocked":on?"other":"loading",bare:true,live:media.type==="live",retry:!!nativeKey(media),site:!!blocked}:null;
     }
     const {video,source}=holder, media=nativeMedia(holder), waiting=video.readyState<3;
-    const state=navigator.onLine===false?"offline":video.ended?"ended":video.paused&&!video.error?"paused":
+    const state=navigator.onLine===false?"offline":blocked?"blocked":video.ended?"ended":video.paused&&!video.error?"paused":
       holder.renewing||holder.next||holder.moving?"moving":waiting||video.error?holder.flow.waited>6?"slow":"loading":"good";
     return {
-      state, label:routes.label(source.src), width:video.videoWidth, height:video.videoHeight,
+      state, site:!!blocked||state==="slow", label:routes.label(source.src), width:video.videoWidth, height:video.videoHeight,
       need:nativeBitrate(source), past:holder.past, full:!!holder.full, ahead:holder.ahead||0,
       stalls:holder.stalls, still:holder.still, moves:holder.moves, testing:!!holder.testing, aligning:!!holder.aligning,
       drift:!holder.solo&&media&&!media.paused&&!video.ended?Math.abs(roomPosition(media)-video.currentTime):null,
@@ -972,7 +979,8 @@
     return true;
   }
 
-  // A file that will not play is tried on other servers, once more, at 360P, then in Bilibili's own player.
+  // A file that will not play is tried on other servers, then once more, then at 360P. One that has
+  // played before is good, so the network is to blame and 360P would not help.
   function fallbackNativeVideo(holder) {
     const media=nativeMedia(holder);
     if(!media||navigator.onLine!==false&&leaveNativeRoute(holder)||renewNativeVideo(holder))return;
@@ -982,10 +990,50 @@
       playNativeSource(holder,media);
       return;
     }
-    nativeSources.delete(holder.key+"@"+holder.source.quality);
-    if(holder.source.quality!=="360")refreshNativeVideo(holder,"360");
-    else if(holder.solo)loadVideo({...media,sec:Math.floor(holder.sec)},false);
-    else loadVideo(media,true);
+    const {quality}=holder.source;
+    nativeSources.delete(holder.key+"@"+quality);
+    if(quality!=="360"&&(holder.played!==quality||holder.video.error?.code===3)){refreshNativeVideo(holder,"360");return}
+    block(holder.key,()=>{
+      if(!nativeMedia(holder))return;
+      holder.tried.clear();
+      holder.video.crossOrigin="anonymous";
+      refreshNativeVideo(holder,holder.played||qualityEl.value,true);
+    });
+  }
+
+  // A video that nothing plays directly at the moment is tried again and again, less and less
+  // often. Bilibili's own player takes its place only when somebody asks for it: the page
+  // can neither hear nor see what plays there.
+  const blockedNote=document.createElement("p");
+  blockedNote.className="videoNote";
+  function block(key,again) {
+    const tries=blocked?.key===key?blocked.tries+1:0;
+    clearTimeout(blocked?.timer);
+    blocked={key,tries,again,timer:setTimeout(again,Math.min(30000,4000*2**tries))};
+    scrEl.append(blockedNote);
+    if(!tries)window.__toast?.(T("暂时无法直接播放，正在重试"),T("用 B 站播放器"),()=>{if(blocked)useSitePlayer()});
+    updUI();
+  }
+  function unblock() {
+    if(!blocked)return;
+    clearTimeout(blocked.timer);
+    blocked=null;
+    blockedNote.remove();
+    updUI();
+  }
+  window.addEventListener("online",()=>{
+    if(!blocked)return;
+    clearTimeout(blocked.timer);
+    blocked.again();
+  });
+
+  function useSitePlayer() {
+    const {joined}=room.state, media=joined?room.state.video:currentMedia, key=nativeKey(media);
+    if(!key)return;
+    sitePlayerFor=key;
+    if(joined){loadRoomVideo(media);return}
+    loadVideo(nativeStage?{...media,sec:Math.floor(nativeStage.sec)}:media,false);
+    showToast("背景スクリーンに動画を読み込みました！再生ボタンを押してください");
   }
 
   function resumeNativeVideo(holder) {
@@ -1122,6 +1170,8 @@
     const {video}=holder;
     const on=(event,action)=>video.addEventListener(event,()=>{if(holder.video===video)action()});
     on("error",()=>nativeError(holder));
+    on("canplay",()=>{holder.played=holder.source.quality;unblock()});
+    if(video.readyState>2)holder.played=holder.source.quality;
     if(holder.solo){
       on("timeupdate",()=>{if(!holder.refreshing&&video.readyState>1)holder.sec=video.currentTime});
       on("play",()=>{holder.playing=true});
@@ -1140,39 +1190,42 @@
     for(const event of ["ended","playing","resize"])on(event,updUI);
   }
 
+  // Without a holder the screen stays empty.
   function showNative(holder,media) {
     soloRequest++;
     releaseNative(nativeStage);
     stopCaptureOnly();
     resetYoutubeState();
     nativeStage=holder;
-    updateNativePhotoAudio(holder);
+    if(holder)updateNativePhotoAudio(holder);
     currentMedia=media;
     currentFrame=null;
     ejectedFallbackFrame=null;
     openingPlayer=false;
     liveNotice="";
-    bindNativeVideo(holder);
-    scrEl.replaceChildren(holder.video);
+    if(holder)bindNativeVideo(holder);
+    scrEl.replaceChildren(...holder?[holder.video]:[],...blocked?[blockedNote]:[]);
     active=true;
     mode="bili";
     stageEl.classList.add("on");
     stageEl.style.visibility="visible";
     applySize();
     updUI();
-    if(holder.video.error){nativeError(holder);return false}
+    if(holder?.video.error){nativeError(holder);return false}
     return true;
   }
 
   async function loadSoloVideo(media) {
-    if(!nativeKey(media)){loadVideo(media,false);return}
+    const key=nativeKey(media);
+    if(blocked?.key!==key)unblock();
+    if(!key){loadVideo(media,false);return}
     const request=++soloRequest;
     openingPlayer=true;
     updUI();
     const source=await resolveNativeSource(media,false,"");
     if(request!==soloRequest)return;
     if(room.state.joined){openingPlayer=false;updUI();return}
-    if(!source){loadVideo(media,false);return}
+    if(!source){block(key,()=>loadSoloVideo(media));showNative(null,media);return}
     const holder=newNativeVideo(media,source);
     const video=holder.video;
     holder.solo=true;
@@ -1187,12 +1240,14 @@
   qualityEl.addEventListener("change",()=>{
     try{localStorage.setItem(QUALITY_KEY,qualityEl.value)}catch{}
     cancelNativePending();
-    if(nativeStage)refreshNativeVideo(nativeStage,qualityEl.value);
+    if(nativeStage){nativeStage.played=null;refreshNativeVideo(nativeStage,qualityEl.value)}
   });
 
   async function loadRoomVideo(media) {
     const key=nativeKey(media);
-    if(!key){cancelNativePending();loadVideo(media,true);return}
+    if(blocked?.key!==key)unblock();
+    if(sitePlayerFor!==key)sitePlayerFor="";
+    if(!key||sitePlayerFor){cancelNativePending();loadVideo(media,true);return}
     if(nativeStage?.key===key){
       currentMedia=media;
       if(nativeSourceExpired(nativeStage.source))refreshNativeVideo(nativeStage);
@@ -1203,7 +1258,12 @@
     const revision=roomVideoKey;
     const source=nativePending?.key===key?nativePending.source:await resolveNativeSource(media);
     if(roomVideoKey!==revision||!room.state.joined)return;
-    if(!source?.src){cancelNativePending();loadVideo(media,true);return}
+    if(!source?.src){
+      cancelNativePending();
+      block(key,()=>{if(room.state.video)loadRoomVideo(room.state.video)});
+      showNative(null,media);
+      return;
+    }
     let holder;
     if(nativePending?.key===key){
       holder=nativePending;
@@ -1391,6 +1451,7 @@
 
   function loadVideo(media, shared) {
     soloRequest++;
+    unblock();
     const previousNative=nativeStage;
     nativeStage=null;
     releaseNative(previousNative);
@@ -1567,6 +1628,7 @@
     if(room.state.joined){stream.getTracks().forEach(track=>track.stop());return}
 
     soloRequest++;
+    unblock();
     releaseNative(nativeStage);
     nativeStage=null;
     stopCaptureOnly();
@@ -1614,6 +1676,7 @@
 
   function closeVideo(fromCaptureEnd, silent=false) {
     soloRequest++;
+    unblock();
     const previousNative=nativeStage;
     nativeStage=null;
     releaseNative(previousNative);
@@ -1819,13 +1882,19 @@
 
   // The room number of a Bilibili live on the screen, for the tempo detector.
   const isBiliLive = media => media?.type === "live" && !["douyu", "qie", "huya", "youtube"].includes(media.provider);
-  // The files automatic BPM can read the sound from: the one that plays, and a small version.
-  window.__stageVideoFile = async () => {
+  // The files automatic BPM can read the sound from: the one that plays, and a small version. Both from
+  // the server that plays, as that one works. Not every server has both, so later tries go on to others.
+  window.__stageVideoFile = async (tries=0) => {
     const holder=nativeStage,media=holder&&nativeMedia(holder);
     if(!media)return null;
-    const playing=holder.source.src;
-    if(holder.source.quality==="360")return {small:playing,playing};
-    return {small:(await resolveNativeSource(media,false,holder.solo?"":room.code,"360"))?.src,playing};
+    const {source}=holder, code=holder.solo?"":room.code, here=new URL(source.src).host;
+    const ask=quality=>resolveNativeSource(media,tries>0,code,quality);
+    const place=found=>{
+      const all=found?.srcs||[found?.src], same=all.find(src=>src&&new URL(src).host===here);
+      return tries<2&&same||all[tries%all.length];
+    };
+    const playing=place(nativeSourceExpired(source)?await ask(source.quality):source);
+    return {small:source.quality==="360"?playing:place(await ask("360")),playing};
   };
   window.__biliLiveRoom = () => active && mode === "bili" && isBiliLive(currentMedia) ? String(currentMedia.room_id) : "";
   const roomBiliLive = () => active && mode === "bili" && !!currentFrame?.dataset.roomVideo && isBiliLive(currentMedia);
@@ -1855,11 +1924,12 @@
   }, 150));
 
   // Loads the player again on this device only, at the room's position or, alone,
-  // at the present one. It also retries direct playback after a fallback.
+  // at the present one. It also goes back from Bilibili's own player to playing directly.
   function reloadVideo() {
     const joined=room.state.joined, media=joined?room.state.video:currentMedia;
     if(!media||(joined&&media.at>room.now()))return;
     const part=nativeKey(media);
+    sitePlayerFor="";
     if(part)for(const quality of ["720","360"])nativeSources.delete(part+"@"+quality);
     if(nativeStage&&nativeMedia(nativeStage)){
       // A press may start sound that the browser refused before.

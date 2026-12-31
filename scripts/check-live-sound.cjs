@@ -73,7 +73,7 @@ const film = (() => {
     globalThis.fetch = async (url, {headers}) => {
       const [from, to] = headers.Range.match(/\d+/g).map(Number);
       asked.push([from, to]);
-      return {status: 206, arrayBuffer: async () => buffer(film.subarray(from, to + 1))};
+      return new Response(film.subarray(from, to + 1), {status: 206});
     };
     // Each frame becomes 1024 values that say which frame it was.
     const context = {decodeAudioData: async data => {
@@ -105,7 +105,7 @@ const film = (() => {
       ...Array.from({length: 22}, (_, i) => one(RATES[i % 5], i + 1)), Buffer.from('TAG' + ' '.repeat(125))]);
     globalThis.fetch = async (url, {headers}) => {
       const [from, to] = headers.Range.match(/\d+/g).map(Number);
-      return from < song.length ? {status: 206, arrayBuffer: async () => buffer(song.subarray(from, to + 1))} : {status: 416};
+      return from < song.length ? new Response(song.subarray(from, to + 1), {status: 206}) : new Response(null, {status: 416});
     };
     context.decodeAudioData = async data => {
       const values = [], bytes = new Uint8Array(data), said = [new DataView(data).getUint32(44), new DataView(data).getUint32(48)];
@@ -163,15 +163,35 @@ const film = (() => {
       const other = new Blob(['no song at all']);
       assert.equal(await window.__liveSound.steady(other), other);
     }
-    globalThis.fetch = async () => ({status: 403});
+    globalThis.fetch = async () => new Response(null, {status: 403});
     await assert.rejects(open('https://cdn.test/gone.mp4', context), /403/);
+    // A server that says nothing, or stops in the middle, is given up. One that is only slow is not.
+    const wait = setTimeout;
+    globalThis.setTimeout = (call, ms) => wait(call, ms / 100);
+    const cut = signal => new Promise((_, fail) => signal.addEventListener('abort', () => fail(new Error('given up'))));
+    globalThis.fetch = (url, {signal}) => cut(signal);
+    await assert.rejects(open('https://cdn.test/silent.mp4', context), /given up/);
+    const drip = pause => async (url, {headers, signal}) => {
+      const [from, to] = headers.Range.match(/\d+/g).map(Number), data = film.subarray(from, to + 1), half = data.length >> 1;
+      let turn = 0;
+      return new Response(new ReadableStream({async pull(way) {
+        if (turn) await Promise.race([cut(signal), new Promise(done => wait(done, pause))]);
+        way.enqueue(turn ? data.subarray(half) : data.subarray(0, half));
+        if (turn++) way.close();
+      }}), {status: 206});
+    };
+    globalThis.fetch = drip(200);
+    await assert.rejects(open('https://cdn.test/stuck.mp4', context), /given up/);
+    globalThis.fetch = drip(20);
+    assert.equal((await open('https://cdn.test/slow.mp4', context, 5 * 1024 / 48000)).count, 5);
+    globalThis.setTimeout = wait;
   }
   let newest = 11, asked = [];
   globalThis.fetch = async url => {
     asked.push(url = String(url));
-    const reply = body => ({ok: true, json: async () => body, text: async () => body, arrayBuffer: async () => buffer(body)});
+    const reply = body => new Response(body.src ? JSON.stringify(body) : body);
     if (url === '/bilibili/live/7/sound') return reply({src: 'https://cdn.test/a/index.m3u8?sign=1'});
-    if (url === '/bilibili/live/8/sound') return {ok: false, status: 404};
+    if (url === '/bilibili/live/8/sound') return new Response(null, {status: 404});
     if (url.includes('.m3u8')) { const from = newest - 1; newest++; return reply(`#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:${from}\n#EXT-X-MAP:URI="h.m4s"\n#EXTINF:1,\n${from}.m4s\n#EXTINF:1,\n${from + 1}.m4s\n`); }
     if (url === 'https://cdn.test/a/h.m4s') return reply(header);
     return reply(segment(Number(url.match(/(\d+)\.m4s$/)[1])));

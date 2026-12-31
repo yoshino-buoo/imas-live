@@ -104,6 +104,25 @@
     return frames;
   }
 
+  const QUIET = 6000; // ms
+  /** Loads something whole. Gives up once nothing has come in for a while: a connection that hangs reports no error. */
+  async function load(url, {signal, ...options} = {}) {
+    const stop = new AbortController(), end = () => stop.abort();
+    signal?.addEventListener('abort', end);
+    let timer = setTimeout(end, QUIET);
+    const alive = () => { clearTimeout(timer); timer = setTimeout(end, QUIET); };
+    try {
+      const response = await fetch(url, {...options, signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer'}), parts = [];
+      if (response.ok) for (const reader = response.body.getReader();;) {
+        alive();
+        const {done, value} = await reader.read();
+        if (done) break;
+        parts.push(value);
+      } else end();
+      return {status: response.status, ok: response.ok, data: join(parts)};
+    } finally { clearTimeout(timer); signal?.removeEventListener('abort', end); }
+  }
+
   function join(frames) {
     const all = new Uint8Array(frames.reduce((sum, frame) => sum + frame.length, 0));
     let at = 0;
@@ -320,10 +339,10 @@
    */
   async function open(url, context, seconds = 4) {
     const part = async (from, size) => {
-      const response = await fetch(url, {headers: {Range: `bytes=${from}-${from + size - 1}`}, credentials: 'omit', referrerPolicy: 'no-referrer'});
-      if (response.status === 416) return new ArrayBuffer(0); // Behind the end.
-      if (response.status !== 206) throw new Error('sound of a file ' + response.status);
-      return response.arrayBuffer();
+      const {status, data} = await load(url, {headers: {Range: `bytes=${from}-${from + size - 1}`}});
+      if (status === 416) return new ArrayBuffer(0); // Behind the end.
+      if (status !== 206) throw new Error('sound of a file ' + status);
+      return data;
     };
     const film = text(new DataView(await part(0, 16)), 4) === 'ftyp', index = await (film ? filmIndex : songIndex)(part);
     if (!index) throw new Error('no sound found in the file');
@@ -344,20 +363,20 @@
     const abort = new AbortController();
     let stopped = false, tail = [];
     const wait = ms => new Promise(done => setTimeout(done, ms));
-    const load = async (url, kind, cache = 'no-store') => {
-      const response = await fetch(url, {signal: abort.signal, cache, credentials: 'omit', referrerPolicy: 'no-referrer'});
-      if (!response.ok) throw new Error('live sound ' + response.status);
-      return response[kind]();
+    const get = async (url, kind, cache = 'no-store') => {
+      const {ok, status, data} = await load(url, {signal: abort.signal, cache});
+      if (!ok) throw new Error('live sound ' + status);
+      return kind === 'arrayBuffer' ? data : kind === 'json' ? JSON.parse(new TextDecoder().decode(data)) : new TextDecoder().decode(data);
     };
     (async () => {
-      const {src} = await load('/bilibili/live/' + room + '/sound', 'json');
+      const {src} = await get('/bilibili/live/' + room + '/sound', 'json');
       let info = null, last = -1, idle = 0;
       while (!stopped) {
-        const lines = (await load(src, 'text')).split('\n').map(line => line.trim());
+        const lines = (await get(src, 'text')).split('\n').map(line => line.trim());
         const first = Number(lines.find(line => line.startsWith('#EXT-X-MEDIA-SEQUENCE:'))?.split(':')[1] || 0);
         if (!info) {
           const header = lines.find(line => line.startsWith('#EXT-X-MAP:'))?.match(/URI="([^"]+)"/)?.[1];
-          info = header && soundTrack(await load(new URL(header, src), 'arrayBuffer', 'default'));
+          info = header && soundTrack(await get(new URL(header, src), 'arrayBuffer', 'default'));
           if (!info) throw new Error('live sound has no AAC track');
         }
         const fresh = lines.filter(line => line && line[0] !== '#').map((name, i) => [first + i, name]).filter(([number]) => number > last);
@@ -367,7 +386,7 @@
           if (stopped) return;
           if (number !== last + 1) tail = [];
           last = number;
-          const frames = soundFrames(await load(new URL(name, src), 'arrayBuffer', 'default'), info);
+          const frames = soundFrames(await get(new URL(name, src), 'arrayBuffer', 'default'), info);
           if (!frames.length) continue;
           const sound = await decode(context, [...tail, ...frames], frames.length * 1024 / RATES[info.rate]);
           tail = frames.slice(-LEAD);
