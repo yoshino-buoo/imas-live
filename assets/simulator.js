@@ -3414,9 +3414,8 @@ window.__gamepad={
 };
 function Ga(){Ue.forEach(([t,,,e])=>{me[t]&&(me[t]=!1,e&&e())})}r("padList").addEventListener("click",t=>{const e=t.target.closest("button");e&&(e.dataset.clr?(B[e.dataset.clr]=null,F=null,ge()):(F=F===e.dataset.id?null:e.dataset.id,Ye=Ua(kn()),Ga()),Ct())}),r("padVib").addEventListener("change",t=>{Kt=t.target.checked,E("pad_vibration",Kt?"on":"off"),ge(),Kt&&Fe(.6,.6,150)}),r("padReset").addEventListener("click",()=>{E("pad_reset");const t=B;B=Object.assign({},En),F=null,ge(),Ct(),tt(__T("コントローラーの割り当てを初期設定に戻しました"),__T("元に戻す"),()=>{B=t,ge(),Ct()})}),addEventListener("keydown",t=>{t.code==="Escape"&&F&&(F=null,Ct())});function Fe(t,e,a){if(!(!Kt||!de))for(const i of kn())try{const o=i.vibrationActuator;if(o&&o.playEffect){const c=o.playEffect("dual-rumble",{duration:a,strongMagnitude:t,weakMagnitude:e});c&&c.catch&&c.catch(()=>{})}else i.hapticActuators&&i.hapticActuators[0]&&i.hapticActuators[0].pulse&&i.hapticActuators[0].pulse(Math.max(t,e),a)}catch{}}const Ya=t=>Math.abs(t)<.15?0:(t-Math.sign(t)*.15)/.85,W={yaw:0,pitch:0},vn=x(0,0,0),Bi=r("padList").closest(".tabp");function Ki(t){if(_photo.st>=2)return;const e=kn(),a=e.length?e[0].id.replace(/\s*\(.*\)\s*$/,"")||__T("コントローラー"):"",i=e.length?Pi(e[0].id):Ge;if((e.length!==de||a!==Mn||i!==Ge)&&(e.length?de||M("gamepad_"+i):Ga(),de=e.length,Mn=a,Ge=i,Ct()),!e.length)return;if(F&&!(r("panel").classList.contains("open")&&Bi.classList.contains("on"))&&(F=null,Ct()),F){const s=Ua(e),f=s.find(h=>!Ye.includes(h));if(Ye=Ye.filter(h=>s.includes(h)),f){E("pad_remap");const h=Object.keys(B).find(d=>d!==F&&B[d]===f);h&&(B[h]=B[F]),B[F]=f,F=null,ge(),Ct(),Ue.forEach(([d])=>{me[d]=!!B[d]&&Ka(e,B[d])})}return}_photo.st===0&&Ue.forEach(([s,,f,h])=>{const d=B[s],k=!!d&&Ka(e,d);k!==!!me[s]&&(me[s]=k,k?f():h&&h())});let o=0,c=0;e.forEach(s=>{const f=s.axes[2]||0,h=s.axes[3]||0;Math.abs(f)>Math.abs(o)&&(o=f),Math.abs(h)>Math.abs(c)&&(c=h)}),W.yaw=Math.max(-1.2,Math.min(1.2,W.yaw-Ya(o)*1.6*t)),W.pitch=Math.max(-.6,Math.min(.6,W.pitch-Ya(c)*1.2*t))}Ct();const _myCols=["#e22b30","#2743d2","#b4e04b","#f39939","#fd99e1"];
 const coarsePointer=matchMedia("(pointer:coarse)");
-// Pixels drawn per CSS pixel. "auto" is sharp on high-density screens within a
-// fixed budget for large windows. A chosen number is used as it is, up to what
-// the graphics card can hold.
+// Pixels drawn per CSS pixel. "auto" is as sharp as the device can draw smoothly.
+// A chosen number is used as it is, up to what the graphics card can hold.
 const RENDER_KEY="imas.render.v1",renderSelect=r("renderScale"),renderInfo=r("renderInfo");
 let renderScale="auto";
 try{const saved=localStorage.getItem(RENDER_KEY);if([...renderSelect.options].some(option=>option.value===saved))renderScale=saved}catch{}
@@ -3427,17 +3426,18 @@ const lightChosen=()=>detailSelect?.value==="light";
 // A phone that cannot keep up draws fewer pixels, in two steps, while the size is left to the page.
 // Pictures that come steadily at half the rate are held back by the phone itself, to save power:
 // one step is tried, and taken back for good if it changes nothing.
-const PACE=[1,.84,.7],pace={step:0,count:0,sum:0,even:0,slow:0,last:0,dropped:0,trial:false,rose:false,fixed:false};
+const PACE=[1,.84,.7],pace={step:0,count:0,sum:0,even:0,late:0,slow:0,last:0,dropped:0,trial:false,rose:false,fixed:false};
 function paceRender(now){
-  const gap=now-pace.last;pace.last=now;
-  if(renderScale!=="auto"||!coarsePointer.matches||pace.fixed)return;
-  if(document.hidden||gap>250||gap<=0){pace.count=pace.sum=pace.even=0;return}
-  pace.count++;pace.sum+=gap;if(gap>29.5&&gap<37.5)pace.even++;
-  if(pace.count<120)return;
-  const mean=pace.sum/pace.count,capped=pace.even>pace.count*.85;
-  pace.count=pace.sum=pace.even=0;
+  const gap=now-pace.last,touch=coarsePointer.matches;pace.last=now;
+  if(renderScale!=="auto"||pace.fixed)return;
+  if(document.hidden||gap>(touch?250:2000)||gap<=0){pace.count=pace.sum=pace.even=pace.late=0;return}
+  pace.count++;pace.sum+=gap;if(gap>29.5&&gap<37.5)pace.even++;if(gap>20)pace.late++;
+  if(pace.count<120&&(touch||pace.sum<2500))return;
+  const mean=pace.sum/pace.count,capped=pace.even>pace.count*.85,late=pace.late>pace.count/4;
+  pace.count=pace.sum=pace.even=pace.late=0;
   const before=pace.step;
-  if(pace.trial){
+  if(!touch)paceComputer(now,mean,capped,mean>20&&late);
+  else if(pace.trial){
     // The step was only a question. Still half the rate: the phone holds it there.
     pace.trial=false;
     if(capped){pace.step--;pace.fixed=true}
@@ -3450,11 +3450,51 @@ function paceRender(now){
   }
   if(pace.step!==before)showRenderSize();
 }
+// A computer begins with every pixel its screen has, up to two each way, and has two steps down to
+// what a weak one can draw. The step is kept for each screen, so that only the first visit is slow.
+const PACE_KEY="imas.render.pace.v1",DAY=864e5;
+let paceKnown={},paceScreen="";
+try{paceKnown=JSON.parse(localStorage.getItem(PACE_KEY))||{}}catch{}
+function meetScreen(){
+  const name=[window.devicePixelRatio,screen.width,screen.height].join(" ");
+  if(coarsePointer.matches||name===paceScreen)return;
+  paceScreen=name;
+  const {step,failed}=paceKnown[name]||{};
+  Object.assign(pace,{step:[0,1,2].includes(step)?step:0,failed:+failed||0,slow:0,rest:0,vain:0,dropped:pace.last,tried:false,risen:false});
+}
+function paceComputer(now,mean,capped,slow){
+  const sizes=sharpness(),{step}=pace;
+  if(pace.tried&&slow&&mean>pace.mean*.92){
+    // Fewer pixels and no quicker: something else holds the page up, so it may as well be sharp.
+    pace.step=pace.from;pace.slow=0;pace.rest=now+6e4*2**pace.vain++;
+  }else if(!slow){
+    pace.slow=0;
+    // After a good while without trouble a sharper picture gets a chance. Once it fails, not again that day.
+    if(step&&mean<17.5&&now-pace.dropped>45000&&Date.now()-pace.failed>DAY){pace.step--;pace.risen=true;pace.dropped=now}
+  }else if(++pace.slow>=2&&now>pace.rest&&sizes[step]>sizes[2]*1.02){
+    // Steadily half the rate can be the screen itself, or a browser that waits for the next turn of it.
+    // Only the smallest size tells which, unless the next one was good before.
+    Object.assign(pace,{from:step,step:capped&&!pace.risen?2:step+1,slow:0,mean,dropped:now});
+    if(pace.risen)pace.failed=Date.now();
+    pace.risen=false;
+  }
+  pace.tried=pace.step>step;
+  if(pace.step===step)return;
+  paceKnown[paceScreen]={step:pace.step,failed:pace.failed};
+  try{localStorage.setItem(PACE_KEY,JSON.stringify(paceKnown))}catch{}
+}
+// The sizes "auto" can take, the sharpest first.
+function sharpness(){
+  const [width,height]=viewSize,touch=coarsePointer.matches;
+  const most=Math.max(1,Math.min(window.devicePixelRatio||1,lightChosen()?1.25:touch?1.5:2));
+  const least=Math.min(most,Math.max(1,Math.sqrt(2640000/(width*height))));
+  return touch?PACE.map(part=>Math.max(1,least*part)):[most,Math.sqrt(most*least),least];
+}
+meetScreen();
+addEventListener("resize",meetScreen);
 window.__renderRatio=()=>{
   const [width,height]=viewSize;
-  const wanted=renderScale==="auto"
-    ?Math.max(1,Math.min(window.devicePixelRatio||1,lightChosen()?1.25:coarsePointer.matches?1.5:2,Math.max(1,Math.sqrt(2640000/(width*height))))*(coarsePointer.matches?PACE[pace.step]:1))
-    :+renderScale;
+  const wanted=renderScale==="auto"?sharpness()[pace.step]:+renderScale;
   return Math.min(wanted,Math.min(8192,Yt.capabilities.maxTextureSize)/Math.max(width,height));
 };
 function showRenderSize(){
