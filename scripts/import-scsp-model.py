@@ -132,7 +132,7 @@ def swinging(bones, cloth, kinds=KINDS):
             long = max(size["z"] - wide - narrow, 0)
             first = middle - way * long / 2 if data["alignedOnCenter"] else middle
             a, b = ((place @ [*end, 1])[:3] for end in (first, first + way * long))
-            solids.append({"bone": item["on"], "a": a.tolist(), "b": b.tolist(), "radius": (wide + narrow) / 2, "group": 1})
+            solids.append({"bone": item["on"], "a": a.tolist(), "b": b.tolist(), "radius": (wide + narrow) / 2, "group": 1, "ends": (wide, narrow)})
     return loose, solids
 
 
@@ -250,6 +250,7 @@ class Pictures:
         self.folder, self.materials = folder, materials
         self.fringe = self.ring = self.halo = None
         self.tan = np.ones(3)  # What turns the skin all bodies share into this one's.
+        self.sheer = False  # Whether thin cloth stays half clear, as the game draws it. The page's own characters cannot.
 
     def open(self, name):
         return Image.open(self.folder / f"{name}.png").convert("RGBA")
@@ -311,8 +312,9 @@ class Pictures:
             shade = np.asarray(Image.fromarray((self.fringe[..., 0] * 255).astype("u1")).resize(colour.size)) / 255
             pixels[..., :3] *= 1 - shade[..., None] * (1 - dark)
             colour = Image.fromarray(pixels.round().astype("u1"), "RGBA")
-        clear = "_IrisTex" not in material["tex"] and alpha.min() < 128
-        if not clear and alpha.min() < 250:  # Sheer cloth: let the skin through in the picture.
+        sheer = self.sheer and "_IrisTex" not in material["tex"] and material["floats"].get("_BlendDstFactor") == 10 and ((alpha > 12) & (alpha < 242)).mean() > .02
+        clear = "_IrisTex" not in material["tex"] and alpha.min() < 128 and not sheer
+        if not clear and not sheer and alpha.min() < 250:  # Sheer cloth: let the skin through in the picture.
             pixels, a = np.asarray(colour).astype("f8"), alpha[..., None] / 255
             colour = Image.fromarray(np.dstack([pixels[..., :3] * a + skin * (1 - a), np.full(alpha.shape, 255)]).round().astype("u1"), "RGBA")
         ends = {"body": ("_bdy_col", "_bdy_sdw"), "hair": ("_hir_col_alp", "_hir_sdw")}.get(kind, ("_col", "_sdw"))
@@ -335,6 +337,8 @@ class Pictures:
         line = material["colors"].get("_OutlineColor")
         if line and ("_GradeTex" in material["tex"] or "_DarkColor" in material["colors"]):
             look["line"] = [round(value * (.8 if kind == "hair" else .62), 3) for value in line[:3]]
+        if sheer:
+            look |= {"line": False, "sheer": True}  # An outline would show through it.
         # Where it always lies in shade, and how brightly light runs along its edge.
         if material["shader"].endswith(("CharacterOutline", "Hair")) and not clear:
             look["style"], look["hidden"] = "prism", []
@@ -397,8 +401,9 @@ def cloth(name, materials):
     return sorted(kinds)[-1 if name.startswith("sheer") else 0]
 
 
-def sort(rig, textures, without=(), kinds=KINDS):
-    """The meshes of an exported rig as (mesh, materials) for body, hair and face, with their pictures and springs."""
+def sort(rig, textures, without=(), kinds=KINDS, later=()):
+    """The meshes of an exported rig as (mesh, materials) for body, hair and face, with their pictures and springs.
+    later: (prefab, mesh) of hair worn only after a change on stage. The face is painted for the first one."""
     data = json.loads(rig.read_text(encoding="utf-8"))
     materials = json.loads((rig.parent / "materials.json").read_text(encoding="utf-8"))
     bones, costume = data["bones"], data["meshes"][0]["prefab"].split("_")[2:4]
@@ -449,10 +454,10 @@ def sort(rig, textures, without=(), kinds=KINDS):
     skin = np.asarray(pictures.open(materials["M_face"]["tex"]["_MainTex"]["tex"]))[..., :3].reshape(-1, 3)
     skin = np.median(skin, axis=0)
     body_skin = next((name for _, given in body for name in given if "_skin_" in name), None)
-    if body_skin and materials[body_skin]["tex"]["_MainTex"]["tex"].startswith("00_"):
+    if body_skin:  # All bodies are painted in the same pale tone, also those with a picture of their own.
         common = np.asarray(pictures.open(materials[body_skin]["tex"]["_MainTex"]["tex"]))[..., :3].reshape(-1, 3)
         pictures.tan = skin / np.median(common, axis=0)
-    strands = [mesh for mesh, given in hair if "hair" in given[0]]
+    strands = [mesh for mesh, given in hair if "hair" in given[0] and not any(mesh is meshes[name][1] for name in meshes if (meshes[name][0].lower(), name.rstrip("@").lower()) in later)]
     pictures.fringe = fringe_shadow(meshes["face_close"][1], strands)
     crown = np.concatenate([mesh.pos for mesh in strands])
     pictures.ring = [0, round(float(middle[1]) + .02, 4), round(float((crown[:, 2].min() + front[:, 2].max()) / 2), 4)]

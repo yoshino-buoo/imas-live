@@ -20,7 +20,8 @@ body. They walk as in the dance, which has no jumps. The dance is written in Uni
 every bone is worked out from them here, once, so the page only plays turns.
 
 --key is the number the songs of the game are locked with; it is not kept here. Lyrics and
-cameras are left out. With --own-light each member is lit as the game lights her: brighter while she sings. --peak,
+cameras are left out. Where the game changes hair or clothes in the middle, switch.json beside a costume says what is
+worn before and after, and --change hair=52.18 body=108.32 when. Clothes hang by the game's own numbers, see sheets(). With --own-light each member is lit as the game lights her: brighter while she sings. --peak,
 below 1, holds the light back where it is brightest, so white cloth keeps its folds. Needs numpy, Pillow, UnityPy, cricodecs and ffmpeg. The result goes to
 assets/local-shows/ID, which Git ignores. Keep it to yourself.
 """
@@ -61,7 +62,7 @@ THIN = {"skin": .002}, .008  # How far, in metres, skin and all else may end fro
 SIDE = 768  # Of the largest pictures. Nobody sees them from nearer.
 LATE = 8  # Pictures the lips' numbers come after the voice.
 AROUND = "around.webp"  # What foil and metal mirror.
-SPRINGS, LOCKS = 120, 44  # Bones that swing, and how many of them may be hair.
+LOCKS, ALL = 44, 400  # Bones of hair that swing, and how many where only half of them are on at a time.
 # On a stage all that swings in the game does so here: ribbons and belts, and whatever else hangs on a dress.
 LOOSE = (*scsp.KINDS, ("streamer", "streamer|^spine_bow|belt|ornament"), ("charm", "^(?!opai)"))
 # The page moves these bones itself and knows them by the names of the first shows.
@@ -346,7 +347,7 @@ class Member(show.Member):
             tables["weights"].append((weights / weights.sum(1, keepdims=True)).astype("<f4"))
             for triangles, material in zip(mesh.parts, given):
                 if "hairshadow" not in material:
-                    parts.setdefault(material, []).append(triangles[:, ::-1] + start)
+                    parts.setdefault((material, getattr(mesh, "worn", None)), []).append(triangles[:, ::-1] + start)
             for shape in shapes:
                 if shape in mesh.shapes:
                     moved = np.einsum("vij,vj->vi", blend[:, :3, :3], mesh.shapes[shape]) * flip
@@ -356,17 +357,17 @@ class Member(show.Member):
         if start > 65535:
             raise SystemExit(f"{name} has too many vertices for the page")
         tables = {key: np.concatenate(values) for key, values in tables.items() if key != "uv2" or name == "hair"}
-        parts = {material: np.concatenate(triangles) for material, triangles in parts.items()}
+        parts = {key: np.concatenate(triangles) for key, triangles in parts.items()}
         if not shapes:  # The face keeps every point, for its looks.
             into, tables["normal"] = show_thin.merged(tables["position"], tables["normal"], [tables[key] for key in ("uv", "uv2") if key in tables], tables["joints"], tables["weights"])
             layers = [into[triangles] for triangles in parts.values()]
-            off = show_thin.room(tables["position"], layers, [THIN[0].get(look[material]["prism"]["of"], THIN[1]) for material in parts])
+            off = show_thin.room(tables["position"], layers, [THIN[0].get(look[material]["prism"]["of"], THIN[1]) for material, _ in parts])
             keep, fewer = show_thin.thin(tables["position"], tables["normal"], tables["joints"], tables["weights"], layers, off)
             start, tables, parts = len(keep), {key: values[keep] for key, values in tables.items()}, dict(zip(parts, fewer))
         about = {"name": name, "count": start, **{key: self.add(values, *FINE[key]) for key, values in tables.items()}, "parts": []}
-        for material, triangles in parts.items():
+        for (material, worn), triangles in parts.items():
             if len(triangles):
-                about["parts"].append({**look[material], "index": self.add(triangles.ravel().astype("<u2"))})
+                about["parts"].append({**look[material], **({"worn": worn} if worn else {}), "index": self.add(triangles.ravel().astype("<u2"))})
         for number, shape in enumerate(shapes):
             if moves[shape]:
                 self.faces[number] = [self.add(np.concatenate([hit for hit, _ in moves[shape]]).astype("<u2")), self.add(np.concatenate([moved for _, moved in moves[shape]]).astype("<f4"), 3, .00002)]
@@ -400,7 +401,7 @@ def foil(material, pictures):
     return Image.fromarray((part * 255).round().astype("u1")) if part.any() else None
 
 
-def look(folder, part, kind, member, out, parts, mirror):
+def look(folder, part, kind, member, out, parts, mirror, size):
     """The materials import-scsp-model.py has written, as the page's dancers take them."""
     found = {}
     for name, about in part["materials"].items():
@@ -410,17 +411,19 @@ def look(folder, part, kind, member, out, parts, mirror):
         files = {}
         for key, entry in (("map", "_BaseMap"), ("dark", "_ShadeMap")):
             image = Image.open(folder / f"{about['tex'][entry]['tex']}.png")
-            image.thumbnail((SIDE, SIDE), Image.LANCZOS)
+            image.thumbnail((size, size), Image.LANCZOS)
             if key == "dark" and max(image.size) > 256:
                 image = image.resize((image.width // 3, image.height // 3), Image.LANCZOS)
             files[key] = f"{stem}_{key}.webp"
-            (image if clear and key == "map" else image.convert("RGB")).save(out / files[key], quality=76 if key == "map" else 70, alpha_quality=70, method=6)
+            (image if (clear or about.get("sheer")) and key == "map" else image.convert("RGB")).save(out / files[key], quality=76 if key == "map" else 70, alpha_quality=85 if about.get("sheer") else 70, method=6)
         eye = name.startswith("M_eye_")
         entry = {"map": files["map"], "kind": "eye" if eye or name == "M_mouth_inner" else "face" if kind == "face" else "skin" if "_skin_" in name or kind == "hair" and "hair" in name.lower() else "cloth",
                  "shade": [1, 1, 1], "cut": clear, "double": about["floats"]["_Cull"] == 0, "line": about.get("line", False)}
         if entry["kind"] == "cloth" and parts.materials[name]["floats"].get("_Cull") == 2:
             # Made of two layers. The lining would come through where the outside has fewer triangles.
             entry |= {"double": False, "single": True}
+        if about.get("sheer"):
+            entry["sheer"] = True
         painted = entry["prism"] = {"of": kind if kind == "face" else "hair" if kind == "hair" and "hair" in name.lower() else "skin" if "_skin_" in name else "cloth", "dark": files["dark"]}
         if about.get("hidden"):
             # In one picture: where it always lies in shade, how brightly light runs along the edge, and what mirrors.
@@ -428,8 +431,8 @@ def look(folder, part, kind, member, out, parts, mirror):
             if mirror and (shiny := foil(parts.materials[name], parts.pictures)):
                 masks.append(shiny)
                 painted["mirror"] = AROUND
-            size = tuple(min(SIDE // 2, max(mask.size[i] for mask in masks)) for i in (0, 1))
-            Image.merge("RGB", ([mask.resize(size, Image.LANCZOS) for mask in masks] + [Image.new("L", size)])[:3]).save(out / f"{stem}_where.webp", quality=80, method=6)
+            both = tuple(min(size // 2, max(mask.size[i] for mask in masks)) for i in (0, 1))
+            Image.merge("RGB", ([mask.resize(both, Image.LANCZOS) for mask in masks] + [Image.new("L", both)])[:3]).save(out / f"{stem}_where.webp", quality=80, method=6)
             painted["where"] = f"{stem}_where.webp"
         if about.get("halo"):
             halo = about["halo"]
@@ -439,9 +442,126 @@ def look(folder, part, kind, member, out, parts, mirror):
     return found
 
 
-def dressed(folder, out, name, mirror):
+def worn(folder, changes):
+    """(prefab, mesh) -> [number of the change, 0 worn before it or 1 after it]."""
+    path = folder / "switch.json"
+    given = json.loads(path.read_text(encoding="utf-8")) if path.is_file() and changes else {}
+    return {(prefab.lower(), mesh.lower()): [number, side] for number, kind in enumerate(changes) for side, when in enumerate(("before", "after")) for prefab, mesh in given.get(kind, {}).get(when, [])}
+
+
+def only(parts, bone):
+    """When a strand is seen: [change, side] if nothing else hangs on it, else None."""
+    below, grown = {bone}, True
+    while grown:
+        more = {i for i, one in enumerate(parts.bones) if one["parent"] in below} - below
+        below |= more
+        grown = bool(more)
+    seen = [mesh.worn for meshes in (parts.body, parts.hair) for mesh, _ in meshes for k, one in enumerate(mesh.bones) if one in below and (mesh.weights[mesh.slots == k] > 0).any()]
+    return seen[0] if seen and seen[0] and all(one == seen[0] for one in seen) else None
+
+
+def loose(member, springs, names, parts):
+    """The strands of hair and the bodies they stay out of, as the page's dancers take them."""
+    called, made = lambda bone: NAMES.get(bone, bone), []
+    for s in springs["bones"]:
+        entry = {"bone": called(s["bone"]), "tip": called(s["tip"]), "radius": s["radius"], "drag": s["drag"], "stiff": s["stiffness"], "gravity": s["gravity"], "carried": s.get("follow", 0),
+                 "cone": s["limit"], "hits": s["hits"]}
+        if seen := only(parts, names[s["bone"]]):
+            entry["worn"] = seen
+        made.append(entry)
+    return made, [body(member, names, item["bone"], item["ends"], radius=item["radius"]) for item in springs["bodies"]]
+
+
+def body(member, names, bone, ends, **more):
+    """A round part of the body, from one place in its bone to another."""
+    i = names[bone]
+    a, b = (show.point(turned(back(member.turns[i]), np.array(end) - member.world[i][:3, 3])) for end in ends)
+    return {"bone": NAMES.get(bone, bone), "from": [round(float(v), 4) for v in a], "to": [round(float(v), 4) for v in b], **more}
+
+
+def along(value, depth):
+    """A number of the game's cloth at a depth, 0 where it is held and 1 at the far end."""
+    keys = value["curve"]["m_Curve"] if value["useCurve"] else []
+    if not keys:
+        return value["value"]
+    a = max((key for key in keys if key["time"] <= depth), key=lambda key: key["time"], default=keys[0])
+    b = min((key for key in keys if key["time"] > depth), key=lambda key: key["time"], default=a)
+    wide = b["time"] - a["time"]
+    if wide <= 0:
+        return value["value"] * a["value"]
+    t = (depth - a["time"]) / wide
+    return value["value"] * ((2 * t ** 3 - 3 * t ** 2 + 1) * a["value"] + (t ** 3 - 2 * t ** 2 + t) * wide * a["outSlope"]
+                             + (3 * t ** 2 - 2 * t ** 3) * b["value"] + (t ** 3 - t ** 2) * wide * b["inSlope"])
+
+
+def above(parents, i):
+    """A bone and all that carry it."""
+    while i is not None:
+        yield i
+        i = parents[i]
+
+
+def sheets(member, names, bones, cloth, solids, parts):
+    """All clothes that hang, with every number the game gives them (MagicaCloth 2, its manual says what
+    each one means), and the round parts of the body they stay out of. The page moves them by the same rules."""
+    after, solids, used, made = {}, {item["bone"]: item for item in solids}, [], []
+    for i, bone in enumerate(bones):
+        after.setdefault(bone["parent"], []).append(i)
+    legs = {item["data"]["clothController"]: item["data"] for item in cloth if item["script"] == "SkirtConstraint"}
+    place, exact = lambda i: member.world[i][:3, 3], lambda v, digits=4: [round(float(x), digits) for x in v]
+    for item in cloth:
+        if item["script"] != "MagicaCloth" or re.match("hair|opai", item["on"], re.I):
+            continue
+        its, chains = item["data"]["serializeData"], []
+        for root in its["rootBones"]:
+            chain = [names[root]]
+            while chain[-1] in after:
+                chain.append(after[chain[-1]][0])
+            chains.append(chain)
+        far = [np.cumsum([0, *(np.linalg.norm(place(b) - place(a)) for a, b in zip(chain, chain[1:]))]) for chain in chains]
+        depth = [value / max(row[-1] for row in far) for row in far for value in row]
+        curve = lambda value, digits=4: [round(along(value, at), digits) for at in depth]
+        still, back, limit, moved = its["angleRestorationConstraint"], its["motionConstraint"], its["angleLimitConstraint"], its["inertiaConstraint"]
+        most = lambda name: moved[name]["value"] if moved[name]["use"] else None
+        axis = its["normalAxis"]
+        ways = [member.world[i][:3, axis % 3] * (1 if axis < 3 else -1) for chain in chains for i in chain]
+        hits = [name for name in its["colliderCollisionConstraint"]["colliderList"] if name in solids]
+        used += [name for name in hits if name not in used]
+        entry = {"chains": [[NAMES.get(bones[i]["name"], bones[i]["name"]) for i in chain] for chain in chains], "joined": its["connectionMode"], "depth": exact(depth, 3),
+                 "edges": its["colliderCollisionConstraint"]["mode"] == 2, "hits": [used.index(name) for name in hits], "wide": curve(its["radius"]), "grip": round(its["colliderCollisionConstraint"]["friction"], 3),
+                 "gravity": its["gravity"], "falloff": round(its["gravityFalloff"], 3), "damp": curve(its["damping"], 3), "tether": round(its["tetherConstraint"]["distanceCompression"], 3),
+                 "tight": curve(its["distanceConstraint"]["stiffness"], 3), "bend": round(its["triangleBendingConstraint"]["stiffness"], 3), "pose": its["animationPoseRatio"],
+                 "carried": [round(moved["localInertia"], 3), most("localMovementSpeedLimit"), most("localRotationSpeedLimit"), round(moved["depthInertia"], 3)], "fast": most("particleSpeedLimit"),
+                 "turn": [its["rootRotation"], its["rotationalInterpolation"]]}
+        if still["useAngleRestoration"]:
+            entry |= {"stiff": curve(still["stiffness"]), "calm": round(still["velocityAttenuation"], 3), "drop": round(still["gravityFalloff"], 3)}
+        if limit["useAngleLimit"]:
+            entry |= {"limit": curve(limit["limitAngle"], 2), "firm": round(limit["stiffness"], 3)}
+        if back["useBackstop"]:
+            entry["stop"] = {"radius": back["backstopRadius"], "behind": curve(back["backstopDistance"]), "firm": back["stiffness"], "out": [exact(show.point(way / np.linalg.norm(way)), 3) for way in ways]}
+        if item["on"] in legs:  # A thigh that swings towards a strand takes it along.
+            its, hips = legs[item["on"]], member.world[names["Hips"]][:3, :3]
+            roots = {its["boneTransformArray"][row["RootBoneIndex"]]: row for row in its["rootBoneDataArray"]}
+            way = lambda row, side: exact(show.point(hips @ np.array([row[f"{side}CenterToRootDirection"][k] for k in "xyz"]) / np.linalg.norm(hips[:, 0])), 3)
+            entry["legs"] = {"from": its["borderMinAngle"], "to": its["borderMaxAngle"], "weight": its["weight"],
+                             "ways": [[way(roots[bones[chain[0]]["name"]], side) for side in ("Left", "Right")] for chain in chains]}
+        if seen := only(parts, chains[0][0]):
+            entry["worn"] = seen
+        made.append(entry)
+    return {"sheets": made, "bodies": [body(member, names, name, (solids[name]["a"], solids[name]["b"]), wide=exact(solids[name]["ends"])) for name in used]}
+
+
+def dressed(folder, out, name, mirror, changes=(), size=SIDE):
     """One member with bones, clothes and springs."""
-    parts, temporary = scsp.sort(folder / "rig.json", folder / "tex", kinds=LOOSE), tempfile.TemporaryDirectory()
+    when = worn(folder, changes)
+    most = ALL if when else LOCKS
+    parts, temporary = scsp.sort(folder / "rig.json", folder / "tex", kinds=LOOSE, later={key for key, (_, side) in when.items() if side}), tempfile.TemporaryDirectory()
+    for called, (prefab, mesh) in parts.meshes.items():
+        found = when.pop((prefab.lower(), called.rstrip("@").lower()), None)
+        mesh.worn = tuple(found) if found else None
+    parts.pictures.sheer = True
+    if when:
+        raise SystemExit(f"{name} has no {', '.join(mesh for _, mesh in when)}")
     helper = json.loads((folder / "helpers.json").read_text(encoding="utf-8"))
     human = Human(json.loads((folder / "avatar.json").read_text(encoding="utf-8")))
     with temporary as work:
@@ -449,18 +569,21 @@ def dressed(folder, out, name, mirror):
         for tag, kind, chosen in (("b", "body", parts.body), ("h", "hair", parts.hair), ("f", "face", parts.face)):
             scsp.write(work / kind, parts.bones, chosen, kind, parts.pictures, parts.skin)
             made[tag] = json.loads((work / kind / "model.json").read_text(encoding="utf-8"))
-            looks |= {(kind, key): value for key, value in look(work / kind, made[tag], kind, name, out, parts, mirror).items()}
+            looks |= {(kind, key): value for key, value in look(work / kind, made[tag], kind, name, out, parts, mirror, size).items()}
         rig = fan.Rig(made)
         rig.legs = scsp.fan_cloth.legs(rig, work / "body", made["b"])
         key = lambda item, *names: {part: rig.by_name[item[part]] for part in names}
-        springs = scsp.fan_cloth.prepare(rig, [{**item, **key(item, "bone", "tip")} for item in parts.loose],
-                                         [{**item, **key(item, "bone"), "a": np.array(item["a"]), "b": np.array(item["b"])} for item in parts.solids], SPRINGS, LOCKS, True)
+        springs = scsp.fan_cloth.prepare(rig, [{**item, **key(item, "bone", "tip")} for item in parts.loose if item["kind"] == "hair"],
+                                         [{**item, **key(item, "bone"), "a": np.array(item["a"]), "b": np.array(item["b"])} for item in parts.solids], most, most, True)
     names = {}
     for i, bone in enumerate(parts.bones):
         names.setdefault(bone["name"], i)
     wanted = {bone for meshes in (parts.body, parts.hair, parts.face) for mesh, _ in meshes for bone in mesh.bones}
     wanted |= {names[bone] for bone in human.names if bone in names} | {names[bone] for _, bone, _ in helper if bone in names and bone.startswith(SIDES)}
     wanted |= {names[s[end]] for s in springs["bones"] for end in ("bone", "tip")} | {names[b["bone"]] for b in springs["bodies"]}
+    cloth, below = json.loads((folder / "cloth.json").read_text(encoding="utf-8")), {i: bone["parent"] for i, bone in enumerate(parts.bones)}
+    roots = {names[root] for item in cloth if item["script"] == "MagicaCloth" and not re.match("hair|opai", item["on"], re.I) for root in item["data"]["serializeData"]["rootBones"]}
+    wanted |= {names[item["bone"]] for item in parts.solids} | {i for i in below if roots & set(above(below, i))}
     member = Member(parts.bones, wanted)
     for kind, meshes in (("body", parts.body), ("hair", parts.hair)):
         member.wear(kind, meshes, {key: value for (of, key), value in looks.items() if of == kind})
@@ -470,12 +593,8 @@ def dressed(folder, out, name, mirror):
     shapes += sorted(shape for shape in known if shape.startswith(("eye_", "eyebrow_")))
     member.wear("face", parts.face, {key: value for (of, key), value in looks.items() if of == "face"}, shapes)
     called = lambda bone: NAMES.get(bone, bone)
-    member.springs = [{"bone": called(s["bone"]), "tip": called(s["tip"]), "radius": s["radius"], "drag": s["drag"], "stiff": s["stiffness"], "gravity": s["gravity"], "carried": s.get("follow", 0),
-                       "cone": s["limit"], "hits": s["hits"], **({"skirt": True} if s.get("skirt") else {})} for s in springs["bones"]]
-    for body in springs["bodies"]:
-        i = names[body["bone"]]
-        a, b = (show.point(turned(back(member.turns[i]), np.array(end) - member.world[i][:3, 3])) for end in body["ends"])
-        member.bodies.append({"bone": called(body["bone"]), "from": [round(float(v), 4) for v in a], "to": [round(float(v), 4) for v in b], "radius": round((body["radius"] + body.get("end", body["radius"])) / 2, 3)})
+    member.springs, member.bodies = loose(member, springs, names, parts)
+    member.cloth = sheets(member, names, parts.bones, cloth, parts.solids, parts)
     return member, human, helper, parts.bones, shapes, mouths
 
 
@@ -585,11 +704,13 @@ def lights(path, bpm, places, films, own):
     def under(track):
         names, above = [], parts.get(track["m_Parent"]["m_PathID"])
         while above and "m_Parent" in above:
+            if above.get("m_Muted"):
+                return None
             names.append(above["m_Name"])
             above = parts.get(above["m_Parent"]["m_PathID"])
         return names
 
-    tracks = [(under(t), clips(t), t["m_Name"]) for t in parts.values() if t.get("m_Clips") and not t["m_Muted"]]
+    tracks = [(names, clips(t), t["m_Name"]) for t in parts.values() if t.get("m_Clips") and not t["m_Muted"] for names in [under(t)] if names is not None]
     # The timeline is there more than once, for other cameras. This one is for the whole stage.
     whole = lambda name, inside="NormalCamera": next((found for names, found, called in tracks if "NormalCamera" in names and inside in names and re.match(name, called)), [])
     mains = whole("Lighting ?Track")
@@ -676,9 +797,38 @@ def tones(dots):
     return out
 
 
+def water(out):
+    """For a stage without a screen: light at the bottom of a pool, by night and with the lamps on. Small
+    waves bend it as lenses do, so it is brightest where they gather it. The last picture leads into the first."""
+    (across, down), (wide, high), dice = GRID, FRAME, np.random.default_rng(7)
+    y, x = np.mgrid[0:high, 0:wide] / high * 2.6  # Metres of water.
+    waves = []
+    for length in np.geomspace(.34, 1.7, 16):
+        way = dice.uniform(0, 2 * np.pi)
+        k = 2 * np.pi / length
+        waves.append((k * np.cos(way), k * np.sin(way), max(1, round(3.4 / length ** .5)), dice.uniform(0, 2 * np.pi), .05 * length ** 1.6 / 4))
+    sheets, side = [np.zeros((down * high, across * wide, 3), "u1") for _ in range(2)], x / x.max()
+    for i in range(across * down):
+        bend = np.zeros((3, high, wide))
+        for a, b, turns, start, tall in waves:
+            wave = -tall * np.sin(a * x + b * y - 2 * np.pi * turns * i / (across * down) + start)
+            bend += np.array([a * a, b * b, a * b])[:, None, None] * wave
+        net = 1 / (np.abs((1 + .5 * bend[0]) * (1 + .5 * bend[1]) - (.5 * bend[2]) ** 2) + .16)
+        net = (np.clip(net / 6, 0, 1) ** 1.25)[..., None]
+        for sheet, (left, right, deep, light) in zip(sheets, (((.02, .2, .42), (.16, .07, .4), .55, (.45, .85, 1)), ((0, .62, .85), (.95, .25, .62), .7, (1, .98, .9)))):
+            ground = np.array(left) * (1 - side[..., None]) + np.array(right) * side[..., None]
+            dots = ground * (deep + net * .6) + np.array(light) * net * .75
+            top, begin = i // across * high, i % across * wide
+            sheet[top:top + high, begin:begin + wide] = (dots.clip(0, 1) * 255).round()
+    for number, sheet in enumerate(sheets):
+        Image.fromarray(sheet).save(out / f"screen{number}.webp", quality=46, method=6)
+
+
 def screens(folder, out):
     """The two pictures of the game's own screens, wandering by. The last one goes on where the first began."""
     across, down = GRID
+    if not any(folder.glob("*.png")):
+        return water(out)
     # The small hearts need every dot, the rainbow does not.
     for number, (name, frame, shown, deep, quality) in enumerate((("Stage_001900_lightobj_screen_heart_L", (384, 126), 200, 1, 45), ("Stage_effect_diagonal_07", (256, 84), 160, 1.9, 62))):
         tile = Image.open(folder / f"{name}.png").convert("RGB").resize((shown, shown), Image.LANCZOS)
@@ -741,9 +891,9 @@ def reach(bones, driven):
     return [far[name] * (3 if re.match("BASE|MOMO|HIZA|TSUMASAKI", name) else 1) for name in driven]
 
 
-def perform(folder, out, song, place, name, height, count, length, about):
+def perform(folder, out, song, place, name, height, count, length, about, changes, size):
     """One member with the dance of that place."""
-    member, human, rules, bones, shapes, mouths = dressed(folder / name, out, name, (folder / f"{song}_reflectionprobe.asset").is_file())
+    member, human, rules, bones, shapes, mouths = dressed(folder / name, out, name, (folder / f"{song}_reflectionprobe.asset").is_file(), changes, size)
     curves = clip(folder / f"{song}_{place:02}_body.asset")
     frames = min(count, len(curves[HIGH]))
     local, hips = human.pose({number: values[:frames] for number, values in curves.items()}, frames)
@@ -757,7 +907,7 @@ def perform(folder, out, song, place, name, height, count, length, about):
     timeline, looks = faces(folder / f"{song}_{place:02}_exp.json", shapes, length)
     said = lips(folder / f"{song.split('_', 1)[-1]}_{name}.asset")
     text = {"id": name, "name": about["name"], "zh": about.get("zh"), "color": about.get("color"), "scale": height, "bones": member.bones, "meshes": member.meshes, "shapes": [],
-            "springs": member.springs, "bodies": member.bodies, "morphs": member.faces, "looks": looks, "mouths": mouths, "channels": len(shapes)}
+            "springs": member.springs, "bodies": member.bodies, "cloth": member.cloth, "morphs": member.faces, "looks": looks, "mouths": mouths, "channels": len(shapes)}
     text["pack"], small = show_squeeze.model(member.blob, member.arrays)
     (out / f"{name}.json").write_text(json.dumps(text, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (out / f"{name}.bin").write_bytes(small)
@@ -777,6 +927,8 @@ def main():
     parser.add_argument("--wash", type=float, default=0, metavar="0 TO 1")
     parser.add_argument("--peak", type=float, metavar="0 TO 1")
     parser.add_argument("--own-light", action="store_true")
+    parser.add_argument("--change", nargs="+", default=[], metavar="KIND=SECOND", type=lambda text: (text.split("=")[0], float(text.split("=")[1])))
+    parser.add_argument("--pictures", type=int, default=SIDE, metavar="DOTS", help="how large the largest pictures of the costumes may be")
     parser.add_argument("--key", type=int, required=True)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9-]{1,32}", args.id):
@@ -789,7 +941,7 @@ def main():
     if (around := args.folder / f"{args.song}_reflectionprobe.asset").is_file():
         mirrored(around, out)
     with ProcessPoolExecutor(5) as pool:
-        done = list(pool.map(perform, *zip(*[(args.folder, out, args.song, place, name, float(height), count, length, roster[name]) for place, (name, height) in enumerate(members, 1)])))
+        done = list(pool.map(perform, *zip(*[(args.folder, out, args.song, place, name, float(height), count, length, roster[name], [kind for kind, _ in args.change], args.pictures) for place, (name, height) in enumerate(members, 1)])))
     takes, orders, timelines, mouths, said, reaches = zip(*done)
     print(*said, sep="\n")
     driven, cast = orders[0], [roster[name] for name, _ in members]
@@ -806,7 +958,7 @@ def main():
     if not films:
         screens(args.folder / "screen", out)
     colours = [about["color"] for about in cast]
-    show.keep({"id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": args.wash, **({"peak": args.peak} if args.peak else {}), "file": f"{args.id}.mp3", "length": length, "fixed": False,
+    show.keep({"id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": args.wash, **({"peak": args.peak} if args.peak else {}), **({"changes": [second for _, second in args.change]} if args.change else {}), "file": f"{args.id}.mp3", "length": length, "fixed": False,
                "dance": {"fps": RATE, "frames": len(moves), "bones": [NAMES.get(bone, bone) for bone in driven], "pack": pack},
                "places": [[0, [[0, 0, 0]] * len(cast)]], "parts": [[[0, round(i * count / RATE, 4)]] for i in range(len(cast))], "lips": [[0, -1]], "singers": [[0, [1] * len(cast)]],
                **hall, "pictures": len(films) or 2, "sticks": [[0, colours * 4]], "orange": [[0, 0]], **result}, out)

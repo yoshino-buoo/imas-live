@@ -65,6 +65,24 @@
   const V1 = [0, 0, 0], V2 = [0, 0, 0], V3 = [0, 0, 0], E0 = [0, 0, 0], E1 = [0, 0, 0], LEG = [0, 0, 0], ACROSS = [0, 0, 0], FROM = [0, 0, 0];
   const S_TIP = [0, 0, 0], S_WAY = [0, 0, 0], S_CARRIED = [0, 0, 0], S_FROM = [0, 0, 0], S_AWAY = [0, 0, 0], S_Q = [0, 0, 0, 1], S_V = [0, 0, 0], S_GOAL = [0, 0, 0];
   const DOWN = [0, -1, 0], UP = [0, 1, 0];
+  const C1 = [0, 0, 0], C2 = [0, 0, 0], C3 = [0, 0, 0], C4 = [0, 0, 0], C5 = [0, 0, 0], CQ = [0, 0, 0, 1], NEAR = [0, 0];
+
+  const len = v => Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+  // From the nearest place on a line to a point, and how far along the line that place is, 0 to 1.
+  const besides = (p, at, way, long, o) => {
+    const x = p[0] - at[0], y = p[1] - at[1], z = p[2] - at[2], t = long > 1e-8 ? Math.max(0, Math.min(1, (x * way[0] + y * way[1] + z * way[2]) / long)) : 0;
+    o[0] = x - way[0] * t; o[1] = y - way[1] * t; o[2] = z - way[2] * t;
+    return t;
+  };
+  // The same from a line to the line between two points. How far along each of the two goes into NEAR.
+  const nearest = (p, q, at, way, long, o) => {
+    const x = p[0] - at[0], y = p[1] - at[1], z = p[2] - at[2], a = q[0] - p[0], b = q[1] - p[1], c = q[2] - p[2];
+    const aa = a * a + b * b + c * c, ab = a * way[0] + b * way[1] + c * way[2], ac = a * x + b * y + c * z, bc = way[0] * x + way[1] * y + way[2] * z, flat = aa * long - ab * ab;
+    let s = flat > 1e-10 ? Math.max(0, Math.min(1, (ab * bc - ac * long) / flat)) : .5, t = long > 1e-8 ? (ab * s + bc) / long : 0;
+    if (t < 0 || t > 1) { t = t < 0 ? 0 : 1; s = aa > 1e-10 ? Math.max(0, Math.min(1, (ab * t - ac) / aa)) : 0; }
+    o[0] = x + a * s - way[0] * t; o[1] = y + b * s - way[1] * t; o[2] = z + c * s - way[2] * t;
+    NEAR[0] = s; NEAR[1] = t;
+  };
 
   // ---- Look: painted colours in two tones, lit as the game lights its members ----
   // Each member has a light of their own, which the script colours, and a thin line of another
@@ -138,6 +156,9 @@
       vec4 paint=texture2D(map,at);
       #ifdef CUT
         if(paint.a<.5)discard;
+      #endif
+      #ifdef SHEER
+        if(paint.a<.03)discard;
       #endif
       vec3 n=normalize(side),eye=normalize(-seen);
       #ifdef DOUBLE
@@ -237,7 +258,11 @@
           colour=ink*light;
         #endif
       #endif
-      gl_FragColor=vec4(min(colour,vec3(1.)),1.);
+      #ifdef SHEER
+        gl_FragColor=vec4(min(colour,vec3(1.)),paint.a);
+      #else
+        gl_FragColor=vec4(min(colour,vec3(1.)),1.);
+      #endif
     }`;
 
   // ---- On the floor: a mirrored figure from the same moving mesh.
@@ -272,11 +297,14 @@
         if(paint.a<.5)discard;
       #endif
       // Boards, not glass: the picture is clear at the feet and gone at the shoulders.
+      #ifdef SHEER
+        paint.rgb*=paint.a;
+      #endif
       gl_FragColor=vec4(paint.rgb*light*strength*exp(-high*1.9),1.);
     }`;
 
   class Dancer {
-    constructor(about, buffer, picture, dance, parts, root, fixed) {
+    constructor(about, buffer, picture, dance, parts, root, fixed, changes = 0) {
       this.about = about;
       // One dance for all: shorter legs take shorter steps, across the stage and in the hip.
       this.dance = about.pace ? {...dance, moves:dance.moves.map((v, i) => i % 7 === 3 ? v : v * about.pace[i % 7 < 3 ? 0 : 1])} : dance;
@@ -327,6 +355,7 @@
       this.parent.forEach((p, i) => { if (p >= 0) children[p].push(i); });
       this.shapes = new Map(about.shapes.filter(s => s.kind !== 'Plane' && (s.kind !== 'Bridge' || names.has(s.to)) && names.has(s.bone)).map(s => [s.key, {...s, i:names.get(s.bone), end:names.get(s.to)}]));
       this.ropes = about.bodies && this.tie(about);
+      this.drapes = about.cloth && this.drape(about.cloth);
       this.springs = (this.ropes ? [] : about.springs).filter(s => names.has(s.bone) && children[names.get(s.bone)].length).map(s => {
         const i = names.get(s.bone), tail = this.offset[children[i][0]], length = Math.hypot(...tail);
         // Shows exported before have less to go by, and skirts have a way of their own.
@@ -345,6 +374,7 @@
         deck:{value:1}, eye:{value:new T.Vector3(0, 9, 0)}, strength:{value:.3}, ball:{value:new T.Vector4()}};
       this.floor = [];
       this.meshes = [];
+      this.wardrobe = []; // What is worn only before or only after a change: [which change, side, material].
       this.disposables = [this.skeleton];
       const read = ([start, size], Type) => new Type(buffer, start, size);
       for (const mesh of about.meshes) {
@@ -361,12 +391,14 @@
         g.setIndex(new T.BufferAttribute(index, 1));
         // Cloth that swings up shows its inside. Without one the outline behind it would be seen.
         // Where the game says a dress has a lining of its own, each layer has one side.
-        const both = p => !p.single && (p.double || p.kind === 'cloth' && !p.cut);
-        const material = (p, line) => {
+        const both = p => !p.single && (p.double || p.kind === 'cloth' && !p.cut && !p.sheer);
+        // Thin cloth lets through what lies behind it: first its inside is drawn, then its outside over that.
+        const material = (p, line, inside) => {
           if (line && !p.line) return new T.MeshBasicMaterial({visible:false});
           const defines = {EDGE:p.kind === 'face' ? '.08' : '.25', SOFT:p.kind === 'face' ? '.4' : '.2'};
           if (p.kind === 'face') defines.FACE = 1;
           if (p.cut) defines.CUT = 1;
+          if (p.sheer) defines.SHEER = 1;
           if (both(p)) defines.DOUBLE = 1;
           if (p.kind === 'eye') defines.EYE = 1;
           const own = {map:{value:picture(p.map)}, shadeColour:{value:new T.Vector3(...p.shade)}};
@@ -387,16 +419,18 @@
             if (p.shine) { defines.SHINE = 1; own.around = {value:picture(p.shine[0])}; own.shine = {value:p.shine[1]}; }
             if (p.sheen && mesh.uv2) { defines.SHEEN = 1; own.sheen = {value:picture(p.sheen[0])}; own.sheenWay = {value:new T.Vector4(...p.sheen.slice(1))}; }
           }
-          return new T.ShaderMaterial({vertexShader:VERTEX, fragmentShader:FRAGMENT, defines, skinning:true, side:line ? T.BackSide : both(p) ? T.DoubleSide : T.FrontSide,
+          return new T.ShaderMaterial({vertexShader:VERTEX, fragmentShader:FRAGMENT, defines, skinning:true, side:line || inside ? T.BackSide : both(p) && !p.sheer ? T.DoubleSide : T.FrontSide, transparent:!!p.sheer,
             uniforms:{...this.uniforms, ...own}});
         };
-        for (const line of [false, true]) {
-          if (line && !mesh.parts.some(p => p.line)) continue;
-          const materials = mesh.parts.map(p => material(p, line)), drawn = new T.SkinnedMesh(g, materials);
-          drawn.name = about.id + ' · ' + mesh.name + (line ? ' · outline' : '');
+        for (const [line, inside] of [[false, false], [true, false], [false, true]]) {
+          if (line && !mesh.parts.some(p => p.line) || inside && !mesh.parts.some(p => p.sheer && both(p))) continue;
+          const materials = mesh.parts.map(p => inside && !(p.sheer && both(p)) ? new T.MeshBasicMaterial({visible:false}) : material(p, line, inside)), drawn = new T.SkinnedMesh(g, materials);
+          mesh.parts.forEach((p, i) => { if (p.worn && materials[i].visible) this.wardrobe.push([...p.worn, materials[i]]); });
+          drawn.name = about.id + ' · ' + mesh.name + (line ? ' · outline' : inside ? ' · inside' : '');
           drawn.bind(this.skeleton, new T.Matrix4());
           drawn.frustumCulled = false;
           if (line) drawn.renderOrder = 1;
+          if (inside) drawn.renderOrder = -1;
           root.add(drawn);
           this.meshes.push(drawn);
           this.disposables.push(...materials);
@@ -405,9 +439,16 @@
         const eye = this.uniforms.eye.value, see = (_, __, camera) => eye.setFromMatrixPosition(camera.matrixWorld);
         const own = extra => ({vertexShader:FLOOR, skinning:true, transparent:true, uniforms:this.uniforms, side:T.DoubleSide, ...extra});
         const depth = new T.ShaderMaterial(own({fragmentShader:`varying vec3 spot;void main(){${ON_DECK}gl_FragColor=vec4(0.);}`, colorWrite:false}));
-        const image = mesh.parts.map(p => new T.ShaderMaterial(own({fragmentShader:IMAGE, defines:p.cut ? {CUT:1} : {}, depthWrite:false, blending:T.AdditiveBlending,
+        const image = mesh.parts.map(p => new T.ShaderMaterial(own({fragmentShader:IMAGE, defines:p.cut ? {CUT:1} : p.sheer ? {SHEER:1} : {}, depthWrite:false, blending:T.AdditiveBlending,
           uniforms:{...this.uniforms, map:{value:picture(p.map)}}})));
-        for (const [material, order, name] of [[depth, -6, 'mirror depth'], [image, -5, 'mirror']]) {
+        // One depth for the whole mesh, unless some of it is put on or taken off.
+        const depths = mesh.parts.some(p => p.worn || p.sheer) ? mesh.parts.map(p => p.sheer ? new T.MeshBasicMaterial({visible:false}) : p.worn ? new T.ShaderMaterial(own({fragmentShader:depth.fragmentShader, colorWrite:false})) : depth) : depth;
+        mesh.parts.forEach((p, i) => {
+          if (!p.worn) return;
+          this.wardrobe.push(...(p.sheer ? [] : [[...p.worn, depths[i]]]), [...p.worn, image[i]]);
+          this.disposables.push(depths[i]);
+        });
+        for (const [material, order, name] of [[depths, -6, 'mirror depth'], [image, -5, 'mirror']]) {
           const drawn = new T.SkinnedMesh(g, material);
           drawn.name = about.id + ' · ' + mesh.name + ' · ' + name;
           drawn.bind(this.skeleton, new T.Matrix4());
@@ -435,6 +476,8 @@
       for (const foot of this.ankles) for (let i = foot; i >= 0; i = this.parent[i]) this.legs.add(i);
       this.legOrder = this.order.filter(i => this.legs.has(i));
       this.holds = [];
+      this.sides = [];
+      for (let i = 0; i < changes; i++) this.wear(i, 0);
       if (fixed) this.fix(fixed);
       else this.join();
     }
@@ -647,6 +690,7 @@
       if (dt === null) { this.feet = this.ankles.map(i => this.place[i].map(v => v * s)); return; }
       this.panels();
       const reset = this.time == null || Math.abs(time - this.time) > .4;
+      if (this.drapes) this.flow(dt, reset);
       if (this.ropes) this.hang(dt, reset);
       else this.swing(dt, reset);
       this.time = time;
@@ -914,7 +958,7 @@
         // Hair has no weight there, as nobody bows that deep. Balls far wider than the body keep it behind an upright head.
         strands.push({i, length:Math.hypot(...tail), toward:norm(tail.slice()), radius:s.radius, stiff:s.stiff, gravity:s.gravity, keep:1 - Math.min(.99, s.drag),
           weight:locks && !s.gravity ? WEIGHT : 0, falls:locks ? FALL : 0, hits:s.hits.map(k => [k, locks && bodies[k].radius >= WALL && !hair.has(names.get(bodies[k].bone))]), now:null, speed:[0, 0, 0],
-          carried:s.carried || 0, open:s.cone ? Math.cos(s.cone * Math.PI / 180) : -1, angle:(s.cone || 0) * Math.PI / 180, from:null});
+          worn:s.worn, off:false, carried:s.carried || 0, open:s.cone ? Math.cos(s.cone * Math.PI / 180) : -1, angle:(s.cone || 0) * Math.PI / 180, from:null});
       }
       strands.sort((a, b) => a.i - b.i);
       return {springs:strands, at:new Map(strands.map(s => [s.i, s])), bodies:bodies.map(b => ({i:names.get(b.bone), from:b.from, to:b.to, radius:b.radius}))};
@@ -944,7 +988,7 @@
           mul(turn[p], rest[i], HOME);
           rot(turn[p], shift[i], ARM);
           for (let k = 0; k < 3; k++) start[k] = above[k] + ARM[k];
-          if (!s) { own[0] = HOME[0]; own[1] = HOME[1]; own[2] = HOME[2]; own[3] = HOME[3]; continue; }
+          if (!s || s.off) { own[0] = HOME[0]; own[1] = HOME[1]; own[2] = HOME[2]; own[3] = HOME[3]; continue; }
           rot(HOME, s.toward, STILL);
           const length = s.length, speed = s.speed;
           if (!s.now || reset && steps === 30) {
@@ -1000,6 +1044,311 @@
         }
         steps--;
       } while (steps > 0);
+    }
+
+    // ---- Thin cloth, with the numbers and the rules of the game's own component. Its manual
+    // (magicasoft.jp, MagicaCloth 2) says what each number means: ninety small steps a second in which
+    // every point keeps its speed, falls, is turned back to its shape, keeps its distance to those beside
+    // it, stays out of the round parts of the body, and never goes further back than its pose. The manual
+    // leaves open in which order, and which way a body pushes. Here that is away from it as seen from where
+    // the point was a step before, the usual way (Müller, Position Based Dynamics), so nothing slips through.
+    drape({sheets, bodies}) {
+      const {names, rests, parent} = this, knee = i => this.order.find(k => parent[k] === i && this.about.bones[k][0].startsWith('HIZA'));
+      const from = (a, b) => rests[a].p.map((v, k) => v - rests[b].p[k]), frame = () => ({q:[0, 0, 0, 1], p:[0, 0, 0]});
+      this.legLines ||= this.thighs.map(i => norm(from(knee(i), i)));
+      return {bodies:bodies.map(b => ({i:names.get(b.bone), from:b.from, line:b.to.map((v, k) => v - b.from[k]), long:b.to.reduce((sum, v, k) => sum + (v - b.from[k]) ** 2, 0), wide:b.wide, last:frame(), next:frame(), now:frame(), at:[0, 0, 0], way:[0, 0, 0], at0:[0, 0, 0], way0:[0, 0, 0], turned:[0, 0, 0, 1]})),
+        sheets:sheets.map(g => {
+          const points = [], rows = g.chains.map(chain => chain.map((name, row) => {
+            const n = points.length, i = names.get(name), root = row ? n - row : n, up = row ? n - 1 : -1, top = names.get(chain[0]);
+            const own = row ? points[root] : null, spot = kind => ({q:own ? own[kind].q : [0, 0, 0, 1], p:[0, 0, 0]});
+            points.push({i, root, up, by:parent[top], arm:from(i, row ? top : parent[top]), edge:row ? from(i, points[up].i) : null, long:row ? hyp(from(i, points[up].i)) : 0, far:hyp(from(i, top)), reach:row ? points[up].reach + hyp(from(i, points[up].i)) : 0,
+              deep:g.depth[n], wide:g.wide[n], damp:g.damp[n], stiff:g.stiff?.[n] || 0, limit:g.limit ? g.limit[n] * Math.PI / 180 : 9, behind:g.stop?.behind[n], out:g.stop?.out[n],
+              last:spot('last'), next:spot('next'), pose:spot('pose'), was:[0, 0, 0], now:[0, 0, 0], start:[0, 0, 0], speed:[0, 0, 0], line:[0, 0, 0, 1], swing:[0, 0, 0, 1], end:row === chain.length - 1, touched:false});
+            return n;
+          }));
+          // Every point is tied to the ones above and beside it; four of them make two triangles.
+          const links = [], tie = (a, b, tight, edge) => { if (a != null && b != null && a !== b) links.push({a, b, tight, edge, rest:hyp(from(points[a].i, points[b].i)), long:0}); };
+          points.forEach((p, n) => { if (p.up >= 0) tie(p.up, n, g.tight[n], true); });
+          if (g.joined) {
+            const triangles = [], count = rows.length;
+            rows.forEach((row, c) => {
+              const next = c + 1 < count ? rows[c + 1] : g.joined === 2 && count > 2 ? rows[0] : [];
+              row.forEach((n, k) => {
+                tie(n, next[k], g.tight[n], true);
+                if (k) { triangles.push([row[k - 1], n, next[k - 1]], [n, next[k], next[k - 1]]); tie(n, next[k - 1], g.tight[n]); }
+              });
+            });
+            // The angle between two triangles is kept by the distance of their far corners.
+            const sides = new Map();
+            for (const t of triangles) if (t.every(n => n != null)) t.forEach((far, k) => {
+              const key = [t[(k + 1) % 3], t[(k + 2) % 3]].sort((a, b) => a - b).join();
+              if (sides.has(key)) tie(sides.get(key), far, g.bend); else sides.set(key, far);
+            });
+          }
+          const kept = new Set(points.map(p => p.i)), tails = this.order.filter(i => !kept.has(i) && kept.has(parent[i]) && kept.add(i));
+          return {...g, points, rows, links, ties:links.filter(l => l.edge), tails, frame:{last:frame(), next:frame(), pose:frame()}, off:false, fresh:true};
+        })};
+    }
+
+    // Where a sheet would hang if it were stiff. A thigh that swings towards a strand takes it along.
+    stiffly(sheet) {
+      const {turn, place, rests, thighs, hip} = this, {points, legs} = sheet, lean = legs && thighs.map((i, n) => {
+        const body = mul(turn[hip], inv(rests[hip].q), [0, 0, 0, 1]), before = rot(body, this.legLines[n], [0, 0, 0]), after = rot(mul(turn[i], inv(rests[i].q), [0, 0, 0, 1]), this.legLines[n], [0, 0, 0]);
+        const dot = before[0] * after[0] + before[1] * after[1] + before[2] * after[2], way = after.map((v, k) => v - before[k] * dot), size = hyp(way);
+        return {body, swing:between(before, after), way:way.map(v => v / (size || 1)), size};
+      });
+      const middle = sheet.frame.next, count = sheet.rows.length;
+      middle.p[0] = middle.p[1] = middle.p[2] = 0;
+      sheet.rows.forEach((row, c) => {
+        const top = points[row[0]], {by} = top, held = mul(turn[by], inv(rests[by].q), [0, 0, 0, 1]);
+        rot(held, top.arm, C1);
+        for (let k = 0; k < 3; k++) { top.next.p[k] = place[by][k] + C1[k]; middle.p[k] += top.next.p[k] / count; }
+        if (!c) for (let k = 0; k < 4; k++) middle.q[k] = held[k];
+        if (legs) {
+          const [a, b] = lean.map(({body, way, size}, n) => {
+            const to = rot(body, legs.ways[c][n], [0, 0, 0]), there = hyp(to);
+            if (!there || size < 1e-3) return [0, 0];
+            const angle = Math.acos(Math.max(-1, Math.min(1, (way[0] * to[0] + way[1] * to[1] + way[2] * to[2]) / there))) * 180 / Math.PI;
+            const share = legs.weight * Math.max(0, Math.min(1, (legs.to - angle) / (legs.to - legs.from)));
+            return [share, share * size];
+          }), sum = a[1] + b[1];
+          if (sum > 1e-5) {
+            const [one, two] = lean, other = b[1] / sum, both = mul(part(mul(two.swing, inv(one.swing), [0, 0, 0, 1]), other), one.swing, [0, 0, 0, 1]);
+            mul(part(both, a[0] * (1 - other) + b[0] * other), held.slice(), held);
+          }
+        }
+        for (const n of row) {
+          const p = points[n], {next} = p;
+          if (p === top) { for (let k = 0; k < 4; k++) next.q[k] = held[k]; continue; }
+          rot(held, p.arm, C1);
+          for (let k = 0; k < 3; k++) next.p[k] = top.next.p[k] + C1[k];
+        }
+      });
+      for (const l of sheet.links) {
+        const a = points[l.a].next.p, b = points[l.b].next.p;
+        l.long = l.rest * (1 - sheet.pose) + Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * sheet.pose;
+      }
+    }
+
+    flow(dt, reset) {
+      const {turn, place, rests} = this, {sheets, bodies} = this.drapes;
+      const steps = reset ? 30 : dt > 1e-4 ? Math.max(1, Math.min(3, Math.round(dt * 90))) : 0, h = reset ? 1 / 90 : Math.min(dt, .1) / steps, per = h * 90;
+      const same = (a, b) => { for (let k = 0; k < 4; k++) a.q[k] = b.q[k]; for (let k = 0; k < 3; k++) a.p[k] = b.p[k]; };
+      const mix = (o, a, b, u) => { // Between two pictures.
+        const sign = a.q[0] * b.q[0] + a.q[1] * b.q[1] + a.q[2] * b.q[2] + a.q[3] * b.q[3] < 0 ? -1 : 1;
+        for (let k = 0; k < 4; k++) o.q[k] = a.q[k] * (1 - u) + b.q[k] * u * sign;
+        for (let k = 0; k < 3; k++) o.p[k] = a.p[k] * (1 - u) + b.p[k] * u;
+        norm(o.q);
+      };
+      // After a jump in the song nobody knows where the cloth was. It begins as it hangs on a figure
+      // that stands straight, whose limbs then go to where they are now and push it aside.
+      const {hip} = this, lean = mul(turn[hip], inv(rests[hip].q), [0, 0, 0, 1]);
+      const upright = (o, i) => { mul(lean, rests[i].q, o.q); rot(lean, rests[i].p.map((v, k) => v - rests[hip].p[k]), o.p); for (let k = 0; k < 3; k++) o.p[k] += place[hip][k]; };
+      for (const b of bodies) {
+        same(b.last, b.next);
+        for (let k = 0; k < 4; k++) b.next.q[k] = turn[b.i][k];
+        for (let k = 0; k < 3; k++) b.next.p[k] = place[b.i][k];
+        if (reset) {
+          upright(b.last, b.i); same(b.now, b.last);
+          rot(b.now.q, b.from, b.at);
+          rot(b.now.q, b.line, b.way);
+          for (let k = 0; k < 3; k++) b.at[k] = b.at[k] + b.now.p[k];
+        }
+      }
+      const worn = this.drapes.worn ||= [];
+      worn.length = 0;
+      for (const sheet of sheets) {
+        if (sheet.off) continue;
+        worn.push(sheet);
+        const all = [sheet.frame, ...sheet.points];
+        for (const p of all) same(p.last, p.next);
+        this.stiffly(sheet);
+        if (reset || sheet.fresh) for (const p of all) {
+          same(p.last, p.next);
+          if (reset && p.now) { upright(p.last, p.i); for (let k = 0; k < 4; k++) p.last.q[k] = lean[k]; }
+          same(p.pose, p.last);
+          if (p.now) for (let k = 0; k < 3; k++) { p.now[k] = p.was[k] = p.last.p[k]; p.speed[k] = 0; }
+        }
+        sheet.fresh = false;
+      }
+      for (let n = 1; n <= steps; n++) {
+        for (const b of bodies) {
+          const {q, p} = b.now, before = turnBack(q, Q1);
+          for (let k = 0; k < 3; k++) { b.at0[k] = b.at[k]; b.way0[k] = b.way[k]; }
+          mix(b.now, b.last, b.next, n / steps);
+          mul(q, before, b.turned);
+          rot(q, b.from, b.at);
+          rot(q, b.line, b.way);
+          for (let k = 0; k < 3; k++) b.at[k] = b.at[k] + p[k];
+        }
+        for (const sheet of worn) {
+          this.inertia(sheet, n / steps, h, mix);
+          this.settle(sheet, h, per);
+        }
+      }
+      // Bones turn half way between the cloth above and below them.
+      for (const {points, tails, turn:[first, rest]} of worn) {
+        this.lines({points});
+        for (let n = 0; n < points.length; n++) {
+          const p = points[n], next = p.end ? null : points[n + 1].swing;
+          if (next) mul(part(next, p.up < 0 ? first : rest), p.line, CQ); else for (let k = 0; k < 4; k++) CQ[k] = p.line[k];
+          mul(CQ, rests[p.i].q, turn[p.i]);
+          for (let k = 0; k < 3; k++) place[p.i][k] = p.now[k];
+        }
+        for (const i of tails) {
+          const by = this.parent[i];
+          mul(turn[by], this.rest[i], turn[i]);
+          rot(turn[by], this.shift[i], C1);
+          for (let k = 0; k < 3; k++) place[i][k] = place[by][k] + C1[k];
+        }
+      }
+    }
+
+    // One step of a sheet begins: it is held somewhere else, and its points go on as fast as they were.
+    // Near the root, and where the body is too fast, they are carried along instead.
+    inertia({points, frame, carried:[local, most, mostTurn, deep], gravity, falloff, fast}, u, h, mix) {
+      const middle = frame.pose, old = C1, turned = this.drapes.turned ||= [0, 0, 0, 1];
+      for (let k = 0; k < 3; k++) old[k] = middle.p[k];
+      const before = turnBack(middle.q, Q1);
+      mix(middle, frame.last, frame.next, u);
+      for (const p of points) {
+        if (p.up < 0) mix(p.pose, p.last, p.next, u);
+        else for (let k = 0, {pose, last, next} = p; k < 3; k++) pose.p[k] = last.p[k] * (1 - u) + next.p[k] * u;
+      }
+      mul(middle.q, before, turned);
+      const move = Math.hypot(middle.p[0] - old[0], middle.p[1] - old[1], middle.p[2] - old[2]) / h, spin = 2 * Math.acos(Math.min(1, Math.abs(turned[3]))) * 180 / Math.PI / h;
+      const free = local * (most && move > most ? most / move : 1), freeTurn = local * (mostTurn && spin > mostTurn ? mostTurn / spin : 1);
+      // Hanging as it was made, some cloth has no weight; it gets it as it is tilted.
+      rot(middle.q, UP, C2);
+      const pull = gravity * (1 - falloff * Math.max(0, C2[1])) * h;
+      for (const p of points) {
+        const {now, was, speed, start} = p;
+        if (p.up < 0) { for (let k = 0; k < 3; k++) { was[k] = now[k]; now[k] = p.pose.p[k]; } continue; }
+        const loose = 1 - deep * (1 - p.deep), a = 1 - free * loose, b = 1 - freeTurn * loose, keep = (1 - p.damp) ** (h * 90);
+        for (let k = 0; k < 3; k++) C3[k] = now[k] - old[k];
+        rot(turned, C3, C4);
+        for (let k = 0; k < 3; k++) { was[k] = now[k]; start[k] = now[k] + (middle.p[k] - old[k]) * a + (C4[k] - C3[k]) * b; speed[k] = speed[k] * keep; }
+        speed[1] -= pull;
+        const size = len(speed), slow = fast && size > fast ? fast / size : 1;
+        for (let k = 0; k < 3; k++) now[k] = start[k] + speed[k] * slow * h;
+      }
+    }
+
+    // Which way every bone of a sheet points now, from the root on: line is how far the bones above
+    // have turned altogether, swing what the last one adds.
+    lines({points}) {
+      for (const p of points) {
+        if (p.up < 0) { for (let k = 0; k < 4; k++) p.line[k] = p.pose.q[k]; continue; }
+        const up = points[p.up];
+        rot(up.line, p.edge, C1);
+        for (let k = 0; k < 3; k++) C2[k] = p.now[k] - up.now[k];
+        mul(between(norm(C1), norm(C2), p.swing), up.line, p.line);
+      }
+    }
+
+    settle(sheet, h, per) {
+      const {points, ties, hits, stop, tether, firm = 1, calm = 0, drop = 0} = sheet, {bodies} = this.drapes, share = v => v >= 1 ? 1 : 1 - (1 - v) ** per;
+      // It may bunch up only so far towards its root, and never gets further from it than it is long.
+      for (const p of points) {
+        if (p.up < 0) continue;
+        const root = points[p.root].now;
+        for (let k = 0; k < 3; k++) C1[k] = p.now[k] - root[k];
+        const far = len(C1), to = Math.max(p.far * (1 - tether), Math.min(p.reach, far));
+        if (far > 1e-5 && to !== far) for (let k = 0; k < 3; k++) p.now[k] += C1[k] / far * (to - far);
+      }
+      this.keepLong(sheet, share);
+      // Each bone turns back towards its shape on the one above, and bends only so far from it.
+      for (const p of points) {
+        if (p.up < 0) { for (let k = 0; k < 4; k++) p.line[k] = p.pose.q[k]; continue; }
+        const up = points[p.up];
+        norm(rot(up.line, p.edge, C1));
+        for (let k = 0; k < 3; k++) C2[k] = C3[k] = p.now[k] - up.now[k];
+        const long = len(C2), swing = between(C1, norm(C2), p.swing), angle = 2 * Math.acos(Math.min(1, Math.abs(swing[3])));
+        let to = angle * (1 - share(p.stiff * (1 - drop * Math.max(0, C2[1]))));
+        if (to > p.limit) to = p.limit + (to - p.limit) * (1 - share(firm));
+        if (angle > 1e-4 && to < angle) {
+          const q = part(swing, to / angle);
+          rot(q, C1, C2);
+          for (let k = 0; k < 3; k++) { const by = C2[k] * long - C3[k]; p.now[k] += by; p.start[k] += by * calm; }
+          for (let k = 0; k < 4; k++) swing[k] = q[k];
+        }
+        mul(swing, up.line, p.line);
+      }
+      for (const p of points) p.touched = false;
+      // Pushed aside it would be drawn out, so both take turns.
+      for (let round = 0; round < 2 && hits.length; round++) {
+        if (round) this.keepLong(sheet, share);
+        for (const n of hits) {
+          if (sheet.edges) for (const l of ties) this.pushEdge(bodies[n], points[l.a], points[l.b]);
+          else for (const p of points) if (p.up >= 0) this.pushPoint(bodies[n], p);
+        }
+      }
+      for (const p of points) {
+        if (p.up < 0) continue;
+        if (stop) { // Never into a large ball that lies right behind its pose.
+          const {pose, out, behind, now} = p;
+          rot(pose.q, out, C1);
+          for (let k = 0; k < 3; k++) C2[k] = now[k] - pose.p[k] + C1[k] * (behind + stop.radius);
+          const far = len(C2);
+          if (far < stop.radius) for (let k = 0; k < 3; k++) now[k] += C2[k] * (stop.radius / far - 1) * share(stop.firm);
+        }
+        const keep = p.touched ? 1 - sheet.grip : 1;
+        for (let k = 0; k < 3; k++) p.speed[k] = (p.now[k] - p.start[k]) / h * keep;
+      }
+    }
+
+    // Points keep the distance they were made with.
+    keepLong({points, links}, share) {
+      for (const {a, b, tight, long} of links) {
+        const one = points[a], two = points[b], held = (one.up < 0 ? 0 : 1) + (two.up < 0 ? 0 : 1);
+        if (!held) continue;
+        for (let k = 0; k < 3; k++) C1[k] = two.now[k] - one.now[k];
+        const far = len(C1), much = far > 1e-6 ? (far - long) / far / held * share(tight) : 0;
+        if (one.up >= 0) for (let k = 0; k < 3; k++) one.now[k] += C1[k] * much;
+        if (two.up >= 0) for (let k = 0; k < 3; k++) two.now[k] -= C1[k] * much;
+      }
+    }
+
+    // A point of cloth out of a round part of the body, away from where it was beside it a step ago.
+    pushPoint({at, way, at0, way0, long, wide, turned}, p) {
+      const t = besides(p.now, at, way, long, C1), room = wide[0] + (wide[1] - wide[0]) * t + p.wide;
+      if (C1[0] * C1[0] + C1[1] * C1[1] + C1[2] * C1[2] >= room * room) return;
+      besides(p.was, at0, way0, long, C2);
+      const far = len(C2);
+      if (far < 1e-5) return;
+      rot(turned, C2, C3);
+      const by = room / far - (C1[0] * C3[0] + C1[1] * C3[1] + C1[2] * C3[2]) / far / far;
+      for (let k = 0; k < 3; k++) p.now[k] += C3[k] * by;
+      p.touched = true;
+    }
+
+    // The same for the line between two points.
+    pushEdge({at, way, at0, way0, long, wide, turned}, a, b) {
+      // Far off, there is nothing to work out.
+      const p = a.now, q = b.now, reach = Math.max(wide[0], wide[1]) + Math.max(a.wide, b.wide), half = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2;
+      for (let k = 0; k < 3; k++) C1[k] = (p[k] + q[k]) / 2;
+      besides(C1, at, way, long, C2);
+      if (C2[0] * C2[0] + C2[1] * C2[1] + C2[2] * C2[2] > 2 * reach * reach + half / 2) return;
+      nearest(p, q, at, way, long, C3);
+      const s = NEAR[0], room = wide[0] + (wide[1] - wide[0]) * NEAR[1] + a.wide + (b.wide - a.wide) * s;
+      if (C3[0] * C3[0] + C3[1] * C3[1] + C3[2] * C3[2] >= room * room) return;
+      nearest(a.was, b.was, at0, way0, long, C4);
+      const far = len(C4);
+      if (far < 1e-5) return;
+      rot(turned, C4, C5);
+      const by = (room - (C3[0] * C5[0] + C3[1] * C5[1] + C3[2] * C5[2]) / far) / far / ((1 - s) * (1 - s) + s * s);
+      if (a.up >= 0 && s < 1) { for (let k = 0; k < 3; k++) p[k] += C5[k] * by * (1 - s); a.touched = true; }
+      if (b.up >= 0 && s > 0) { for (let k = 0; k < 3; k++) q[k] += C5[k] * by * s; b.touched = true; }
+    }
+
+    // Which hair and clothes are on: side 0 before that change, 1 after it, null for both at once.
+    // What is off costs nothing, and its strands hang at rest again when it is put on.
+    wear(change, side) {
+      if (this.sides[change] === side) return;
+      this.sides[change] = side;
+      for (const [of, when, material] of this.wardrobe) if (of === change) material.visible = side === null || when === side;
+      for (const sheet of this.drapes?.sheets || []) if (sheet.worn?.[0] === change) { sheet.off = side !== null && sheet.worn[1] !== side; sheet.fresh = true; }
+      for (const s of this.ropes?.springs || []) if (s.worn?.[0] === change) { s.off = side !== null && s.worn[1] !== side; s.now = null; }
     }
 
     // look: expression number, shut: eyes closed, vowel: -1 or the shape sung now, or how far each one is on its way.
@@ -1112,7 +1461,7 @@
       const start = frames * (28 + bones.length * 8), count = things.frames * things.names.length;
       dance.things = {...things, grips:new Float32Array(data, start, count * 3), turns:new Int16Array(data, start + count * 12, count * 4)};
     }
-    const dancers = members.map(([about, buffer], i) => new Dancer(about, about.pack ? openModel(buffer, about.pack) : buffer, picture, dance, show.parts?.[i] || [[0, 0]], root, show.fixed && show.length));
+    const dancers = members.map(([about, buffer], i) => new Dancer(about, about.pack ? openModel(buffer, about.pack) : buffer, picture, dance, show.parts?.[i] || [[0, 0]], root, show.fixed && show.length, show.changes?.length));
     const dispose = () => { dancers.forEach(d => d.dispose()); pictures.forEach(map => map.dispose()); };
     try { await Promise.all(waiting); } catch (error) { dispose(); throw error; }
     if (signal?.aborted) { dispose(); throw new DOMException('Aborted', 'AbortError'); }

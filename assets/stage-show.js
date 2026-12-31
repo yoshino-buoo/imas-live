@@ -160,6 +160,19 @@
       }};
   }
 
+  // Hair or clothes change in the middle of a song. The game does it behind a cut of the camera,
+  // here fountains shoot up along the front of the stage and hide everybody. They are lit in the
+  // members' colours, in the order they stand in.
+  function changing(show, dancers) {
+    return show.changes.map(time => {
+      const across = dancers.map((dancer, i) => {
+        const [x, z, turn] = show.places.filter(([from]) => from <= time).pop()[1][i], feet = dancer.stand(time, [x, 0, z, turn * Math.PI / 180]);
+        return [feet[0][0] + feet[1][0], dancer.about.color || '#9fdcff'];
+      });
+      return [time, across.sort((a, b) => a[0] - b[0]).map(([, colour]) => colour)];
+    });
+  }
+
   async function open(entry) {
     files = 0;
     const stop = loading = new AbortController(), folder = `./assets/local-shows/${entry.show}/`, version = entry.version || '0';
@@ -179,8 +192,10 @@
       root.add(glow.mesh, shades.mesh);
       const lit = show.beams && beams(cast.dancers.length);
       if (lit) root.add(lit.mesh);
+      const changes = show.changes && changing(show, cast.dancers), water = changes && window.stageWater(cast.dancers.length, DECK);
+      if (water) root.add(water.group);
       for (const dancer of cast.dancers) { dancer.uniforms.deck.value = DECK; for (const mesh of dancer.floor) mesh.visible = full; }
-      stage = {entry, show, root, cast, pictures, shades, glow, lit, drawn:0, time:0, cue:{...plan(show), places:walks(show.places, cast.dancers)}, dispose() { cast.dispose(); shades.dispose(); glow.dispose(); lit?.dispose(); scene.remove(root); }};
+      stage = {entry, show, root, cast, pictures, shades, glow, lit, changes, water, drawn:0, time:0, cue:{...plan(show), places:walks(show.places, cast.dancers)}, dispose() { cast.dispose(); shades.dispose(); glow.dispose(); lit?.dispose(); water?.dispose(); scene.remove(root); }};
       root.visible = false;
       scene.add(root);
     } catch (error) {
@@ -255,11 +270,17 @@
     lampsOn = false;
     if (stage) stage.root.visible = on;
     // The first pictures take long, everything has to reach the graphics card. In a room
-    // that is done out of sight while the song waits.
-    if (!on && next && stage?.entry === next && stage.drawn < WARM) {
+    // that is done out of sight while the song waits. What is put on later has to be there
+    // in time as well, so it goes with the first picture even where nobody waits.
+    const warm = next && stage?.entry === next && (on ? stage.changes && !stage.drawn : stage.drawn < WARM);
+    if (warm) {
       stage.drawn++;
       stage.root.visible = true;
-      for (const dancer of stage.cast.dancers) dancer.pose(0, 0, [0, -90, 0, 0]);
+      for (const dancer of stage.cast.dancers) {
+        stage.changes?.forEach((_, k) => dancer.wear(k, null));
+        dancer.pose(0, 0, [0, -90, 0, 0]);
+      }
+      if (on) return;
     }
     if (!on) { if (sticks) { sticks = null; crowd = ''; window.__paintCrowd?.(); } return; }
 
@@ -293,6 +314,12 @@
         shades.value.setX(i * 2 + k, Math.min(1, Math.max(0, (height - DECK - .26) / .167)));
       });
     });
+
+    if (stage.changes) {
+      for (const dancer of cast.dancers) stage.changes.forEach(([when], k) => dancer.wear(k, time < when ? 0 : 1));
+      const [when, colours] = stage.changes.reduce((a, b) => Math.abs(time - b[0]) < Math.abs(time - a[0]) ? b : a);
+      stage.water.paint(time - when, colours);
+    }
 
     stage.lit?.paint(cue.beams, time, cast.dancers);
     cue.tubes?.forEach((tube, i) => { const [r, g, b] = tube(time); (tubes[i] ||= new T.Color()).setRGB(Math.min(1, r), Math.min(1, g), Math.min(1, b)); });
