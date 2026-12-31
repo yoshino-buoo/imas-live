@@ -373,7 +373,8 @@ window.createMotionClips = (() => {
     const at = {}, turn = {}, before = Q(), after = Q(), local = V(), along = V(), offset = V(), scale = V(), half = Q(), swing = Q(), middle = V();
     const offsetQ = Q(), goal = V(), line = V(), bow = V(), newKnee = V(), facingTurn = Q();
     for (const name of joints) { at[name] = V(); turn[name] = Q(); }
-    const sticks = [V(), V()], palms = [V(), V()];
+    const sticks = [V(), V()], palms = [V(), V()], ankles = [V(), V()];
+    const STRAIGHTEST = .9976; // Of the leg from hip to ankle: a knee bent by eight degrees.
     let rest, size, grip, shoes, head;
     function wear(model, large) { rest = model.rest; grip = model.grip; shoes = model.shoes; head = model.head; size = large; }
     function place(name) {
@@ -389,6 +390,27 @@ window.createMotionClips = (() => {
       for (const part of [body.other,body.rest,body.join]) {
         if (part) out.lerp(mix3(row,part.i,part.u,extra),part===body.rest ? body.damping : part===body.join ? part.share : .5);
       }
+    }
+    // Where the ankles belong. The ball of the foot stands where the performer's does, for legs of
+    // this length, and the lowest point of this sole as high as theirs. With other hips, shins and
+    // shoes the turns alone would let feet glide or sink, or the body tremble to keep them down.
+    // Where a leg is too short for that, the whole body stands lower, so that no leg gets
+    // straighter than a performer's ever is.
+    function stand(body, root, leg) {
+      let lower = 0;
+      for (const [n, s] of ['L', 'R'].entries()) {
+        const hip = at[s + 'UpLeg'], foot = turn[s + 'Foot'], toe = rest[s + 'Toe'], high = rest[s + 'Foot'].y;
+        const ball = local.copy(toe).sub(rest[s + 'Foot']).applyQuaternion(foot);
+        const low = Math.min(ball.y + along.set(0, -toe.y, 0).applyQuaternion(foot).y,
+          ball.y + along.set(0, -toe.y, shoes.front - toe.z + rest[s + 'Foot'].z).applyQuaternion(turn[s + 'Toe']).y,
+          along.set(0, -high, -shoes.back).applyQuaternion(foot).y);
+        bodyPoint(body.clip.feet[body.mirror ? 1-n : n],body,goal);
+        if (body.mirror) goal.x *= -1;
+        ankles[n].copy(goal).multiplyScalar(leg).applyQuaternion(facingTurn).add(root).addScaledVector(ball.setY(low), -size);
+        const most = leg * STRAIGHTEST, lack = hip.y - ankles[n].y - Math.sqrt(Math.max(0, most * most - (hip.x - ankles[n].x) ** 2 - (hip.z - ankles[n].z) ** 2));
+        lower = .5 * (lower + lack + Math.hypot(lower - lack, .02 * leg)); // The larger one, without a corner.
+      }
+      for (const name of ORDER) at[name].y -= lower;
     }
     // The whole body at a beat. `root` is where the person stands, on the floor.
     function whole({body, arms, clear}, root, facing) {
@@ -458,6 +480,7 @@ window.createMotionClips = (() => {
           turn[name].premultiply(offsetQ.setFromUnitVectors(along,local));
         }
       }
+      if (!standing) stand(body, root, leg);
       for (const [n, s] of ['L', 'R'].entries()) {
         if (standing) {
           if (!arms[n]) continue;
@@ -466,21 +489,14 @@ window.createMotionClips = (() => {
           for (const joint of ['Clav','Arm','ArmTwist','ForeArm','ForeTwist','Hand']) place(s+joint);
           continue;
         }
-        // The ball of the foot stands where the performer's does, for legs of this length, and the
-        // lowest point of this sole as high as theirs. With other hips, shins and shoes the turns
-        // alone would let feet glide or sink, or the body tremble to keep them down.
         const hip = at[s + 'UpLeg'], knee = at[s + 'Leg'], ankle = at[s + 'Foot'], a = rest[s + 'UpLeg'].distanceTo(rest[s + 'Leg']) * size, b = leg - a;
-        const high = rest[s + 'Foot'].y, ball = local.copy(rest[s + 'Toe']).sub(rest[s + 'Foot']).applyQuaternion(turn[s + 'Foot']);
-        const low = Math.min(ball.y + along.set(0, -rest[s + 'Toe'].y, 0).applyQuaternion(turn[s + 'Foot']).y,
-          ball.y + along.set(0, -rest[s + 'Toe'].y, shoes.front - rest[s + 'Toe'].z + rest[s + 'Foot'].z).applyQuaternion(turn[s + 'Toe']).y,
-          along.set(0, -high, -shoes.back).applyQuaternion(turn[s + 'Foot']).y);
-        bodyPoint(clip.feet[body.mirror ? 1-n : n],body,goal);
-        if (body.mirror) goal.x *= -1;
-        goal.multiplyScalar(leg).applyQuaternion(facingTurn).add(root).addScaledVector(ball.setY(low), -size);
+        goal.copy(ankles[n]);
         line.subVectors(goal, hip);
         const far = Math.min(line.length(), leg * .9995), share = (a * a - b * b + far * far) / (2 * far);
         line.normalize();
-        bow.subVectors(knee, hip);
+        // The knee points to the front of the thigh, as in the recordings. Where it lies beside the
+        // line of the leg would tell too, but not for a leg that is nearly straight.
+        bow.set(0, 0, 1).applyQuaternion(turn[s + 'UpLeg']);
         bow.addScaledVector(line, -bow.dot(line)).normalize();
         newKnee.copy(hip).addScaledVector(line, share).addScaledVector(bow, Math.sqrt(Math.max(0, a * a - share * share)));
         goal.copy(hip).addScaledVector(line, far);
