@@ -157,7 +157,6 @@ window.createRoomChat = function ({sender, inRoom, connected, submit, tell, queu
     if (on) {
       unread = 0;
       refreshBadge();
-      log.scrollTop = log.scrollHeight;
     }
   }
 
@@ -256,13 +255,20 @@ window.createRoomChat = function ({sender, inRoom, connected, submit, tell, queu
     }
   }
 
-  if (window.ResizeObserver) new ResizeObserver(queueViewportResize).observe(byId('view'));
-  const viewport = window.visualViewport;
+  if (window.ResizeObserver) {
+    new ResizeObserver(queueViewportResize).observe(byId('view'));
+    // Opened, turned or pushed by the keyboard, it shows the newest.
+    new ResizeObserver(() => { log.scrollTop = log.scrollHeight; }).observe(log);
+  }
+  const viewport = window.visualViewport, root = document.documentElement;
   if (viewport) {
     const updateKeyboardInset = () => {
-      const inset = document.activeElement === input
-        ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) : 0;
-      document.documentElement.style.setProperty('--chat-keyboard-inset', inset + 'px');
+      const here = document.activeElement === input, typing = here && viewport.height < innerHeight - 100;
+      root.style.setProperty('--chat-keyboard-inset', (here ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) : 0) + 'px');
+      // What is left above the keyboard, which phones keep for messages (room-layout.css).
+      if (typing) root.style.setProperty('--chat-room', viewport.height + 'px');
+      else root.style.removeProperty('--chat-room');
+      root.classList.toggle('chat-typing', typing);
     };
     viewport.addEventListener('resize', updateKeyboardInset);
     viewport.addEventListener('scroll', updateKeyboardInset);

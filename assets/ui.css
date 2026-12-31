@@ -495,7 +495,7 @@ html.chat-open #bar #autoTempo{width:38px;padding:0;justify-content:center;font-
   }
   body #panel.open,#penColPop.open{height:min(68dvh,620px)}
   /* More hangs where messages usually appear, so they move to just above the dock */
-  body:has(#dockMore:not([hidden])) #toast{top:auto;bottom:calc(var(--chat-dock-inset,0px) + var(--dock-space,150px) + 10px)}
+  body:has(#dockMore:not([hidden])) #toast{top:auto;bottom:calc(var(--dock-space,150px) + 10px)}
   body:has(#dockMore:not([hidden])):has(.dkUo:not([hidden])) #toast{margin-bottom:48px}
   #penColPop{padding:14px 20px calc(12px + var(--safe-b))}
   #toast{border-radius:20px}
@@ -524,7 +524,7 @@ html.chat-open #bar #autoTempo{width:38px;padding:0;justify-content:center;font-
   #chatBox .roomVoiceStrip{padding-bottom:6px}
   #chatBox .roomVoiceControls{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .roomVoiceButton{flex:none;min-height:30px}
-  #chatQuick{display:none}
+  #chatQuick,.chat-typing #chatBox .chHd{display:none}
   #chatLog{padding-block:8px}
 }
 @keyframes pop-in{from{transform:translateY(-6px);opacity:0}}

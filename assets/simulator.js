@@ -4302,9 +4302,11 @@ r("ejectSaveBtn")&&r("ejectSaveBtn").addEventListener("click",()=>_downloadEject
 r("ejectReturnBtn")&&r("ejectReturnBtn").addEventListener("click",()=>_photoReturn());
 const stageVideoCorner=new THREE.Vector3();
 const stageVideoCorners=[[-1,-1],[-1,1],[1,-1],[1,1]];
+// Phones lay the chat over the stage, which keeps its size.
+const chatBeside=matchMedia("(min-width:900px),(min-width:700px) and (min-height:481px)");
 function fitVideoWithChat(){
   let extent=0;
-  if(window.__biliOn&&G.position.z>In.position.z+.1&&
+  if(chatBeside.matches&&window.__biliOn&&G.position.z>In.position.z+.1&&
      document.documentElement.classList.contains("chat-open")&&!document.body.classList.contains("hud2")){
     const center=In.position,halfWidth=4.8*In.scale.x,halfHeight=2.7*In.scale.y;
     for(const [x,y] of stageVideoCorners){

@@ -228,11 +228,6 @@
   /* Above the player's head and hands, over the picture instead */
   /* Hung from its top edge, so the tabs stay put while the length changes */
   .dkMore{left:0;right:0;width:auto;top:calc(262px - 100dvh);bottom:auto;height:auto;max-height:calc(82dvh - 262px)}
-  /* With the chat open there is no room up there, so it takes the chat's place */
-  :where(html.chat-open) .dkMore{
-    top:calc(100% + 14px + var(--safe-b));left:-14px;right:-14px;height:var(--chat-dock-height);max-height:none;border-width:1px 0 0;border-radius:22px 22px 0 0;
-    animation:sheet-in .22s ease-out
-  }
   .dkPages{margin:7px 8px 0}
   .dkPages button{height:30px}
   .dkBody{gap:9px;padding:8px 10px 9px}

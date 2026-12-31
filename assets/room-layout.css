@@ -171,24 +171,36 @@ body.hud2 #topR #hudBtn:is(:active, :focus-visible) {
   #chatIn {
     font-size: 16px;
   }
-
-}
-@media (max-width: 699px) {
-  /* Phones give the chat a row of its own. The stage and the dock move up. */
-  html.chat-open body:not(.hud2) {
-    --chat-dock-height: min(40vh, 320px);
-    --chat-dock-height: min(40dvh, 320px, max(0px, calc((100dvh - var(--chat-keyboard-inset, 0px)) * 0.5)));
-    --chat-dock-inset: calc(var(--chat-dock-height) + var(--chat-keyboard-inset, 0px));
+  /* The text follows the name on the same line. */
+  #chatLog {
+    gap: 8px;
   }
-  html.chat-open body:not(.hud2) #chatBox {
+  #chatLog .cm:not(.sys) {
+    display: block;
+    font-size: 14px;
+  }
+  #chatLog .cm :is(.cd, .cn, .ct) {
+    margin-right: 6px;
+  }
+}
+/* On phones it takes the whole screen. Beside anything else hardly a message would fit. */
+@media (max-width: 699px), (max-width: 899px) and (max-height: 480px) {
+  html #chatBox {
     inset: auto 0 var(--chat-keyboard-inset, 0px);
     width: auto;
-    height: var(--chat-dock-height);
-    max-height: none;
+    height: 100vh;
+    height: var(--chat-room, 100dvh);
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
     box-sizing: border-box;
+    border: 0;
+    border-radius: 0;
+    background: #12131d;
   }
-  html.chat-open body:not(.hud2) :is(#view, #biliStage, #names, #pkBlurFx, #pad) {
-    bottom: var(--chat-dock-inset);
+  html.chat-open #pad:has(#dockMore:not([hidden])) {
+    z-index: 6;
+  }
+  html.chat-typing #chatBox :is(.roomVoiceStrip, #chatQuick) {
+    display: none;
   }
 }
 
