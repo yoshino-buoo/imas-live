@@ -58,10 +58,23 @@ const STICK_VERTEX=`#include <begin_vertex>
   #ifdef HELD_STICK
     vStickAt=position;vStickAxis=normalize(normalMatrix*vec3(0.,1.,0.));
   #endif`;
+// Two lights that do not stay one colour. 1 lets the colours of the rainbow run up the tube, 2 takes the
+// whole stick slowly through them. The first is painted in the shaders from "stickRun": on or off, and how
+// far it has come. The second only changes the colour of the material.
+// The tube shows STICK_PART of the rainbow at a time, two or three colours.
+const STICK_PART=.4,STICK_ROUNDS=[0,.4*STICK_PART,1/6]; // Rounds a second.
+const STICK_HUE=`uniform vec2 stickRun;
+const float PART=${STICK_PART.toFixed(3)};
+vec3 stickHue(float at){
+  vec3 c=clamp(abs(mod(at*6.+vec3(0.,4.,2.),6.)-3.)-1.,0.,1.);
+  return .06+.94*c*c*(3.-2.*c);
+}
+`;
 // Inside the clear tube of a real one is a sheet of glittering film. It is made of small
 // crooked facets, and each flashes at its own angle, so it twinkles as the stick is swung.
 const STICK_FILM=`
 #ifdef HELD_STICK
+  ${STICK_HUE}
   varying vec3 vStickAt,vStickAxis;
   vec3 stickHash(vec2 cell){
     return fract(sin(vec3(dot(cell,vec2(127.1,311.7)),dot(cell,vec2(269.5,183.3)),dot(cell,vec2(419.2,371.9))))*43758.5453);
@@ -114,12 +127,35 @@ const STICK_FILM=`
   }
 #endif
 `;
+function stickHue(out,at){
+  const [r,g,b]=[0,4,2].map(o=>{const c=Math.max(0,Math.min(1,Math.abs(((at*6+o)%6+6)%6-3)-1));return .06+.94*c*c*(3-2*c)});
+  return out.setRGB(r,g,b);
+}
+function setStick(rig,i,colour,kind){
+  rig.stickKinds[i]=STICK_ROUNDS[kind|0]?kind|0:0;
+  rig.pMats[i].color.setHex(colour);rig.pgMats[i].color.setHex(colour);
+  rig.pMats[i].run.set(0,0);rig.pgMats[i].run.set(0,0);
+}
+function runSticks(rig,t){
+  for(let i=0;i<2;i++){
+    const kind=rig.stickKinds[i];
+    if(!kind)continue;
+    const at=t*STICK_ROUNDS[kind]%1;
+    // What the stick lights up takes the colour in the middle of the tube.
+    rig.pgMats[i].color.copy(stickHue(rig.pMats[i].color,kind===1?at-.5*STICK_PART:at));
+    if(kind===1){rig.pMats[i].run.set(1,at);rig.pgMats[i].run.set(1,at)}
+  }
+}
 function stickShader(program){
   program.vertexShader=("attribute float stickPart;\nvarying float vStickPart;\nvarying vec3 vStickNormal,vStickView;\n#ifdef HELD_STICK\nvarying vec3 vStickAt,vStickAxis;\n#endif\n"+program.vertexShader)
     .replace("#include <begin_vertex>",STICK_VERTEX+"\n  vStickPart=stickPart;");
   program.fragmentShader=("varying float vStickPart;\nvarying vec3 vStickNormal,vStickView;\n"+STICK_FILM+program.fragmentShader)
     .replace("#include <color_fragment>",`#include <color_fragment>
   vec3 stickN=normalize(vStickNormal),tint=diffuseColor.rgb;
+  #ifdef HELD_STICK
+    // From the foot of the tube to its top. Ring and lid take the colour next to them.
+    if(stickRun.x>.5)tint=stickHue(stickRun.y-PART*clamp((vStickAt.y+.2145)/.6074,0.,1.));
+  #endif
   float face=clamp(dot(stickN,normalize(vStickView)),0.,1.);
   float key=max(0.,dot(stickN,normalize(vec3(-.45,.5,.74))));
   if(vStickPart>1.5){
@@ -218,14 +254,16 @@ function stickMaterial(color,options){
 function heldStickMaterial(color,options){
   const m=stickMaterial(color,Object.assign({stencilWrite:!0,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp},options));
   m.defines={HELD_STICK:"",HELD_METAL:".04"};
+  const run=m.run=new THREE.Vector2();
+  m.onBeforeCompile=program=>{program.uniforms.stickRun={value:run};stickShader(program)};
   m.extensions={derivatives:!0};
   return m;
 }
 // The glow is a picture that faces the camera and starts at the wall of the tube.
 function stickGlowMaterial(color){
-  const tint=new THREE.Color(color);
+  const tint=new THREE.Color(color),run=new THREE.Vector2();
   return Object.assign(new THREE.ShaderMaterial({
-    uniforms:{tint:{value:tint}},transparent:!0,depthWrite:!1,blending:THREE.AdditiveBlending,
+    uniforms:{tint:{value:tint},stickRun:{value:run}},transparent:!0,depthWrite:!1,blending:THREE.AdditiveBlending,
     stencilWrite:!0,stencilRef:1,stencilFunc:THREE.NotEqualStencilFunc,
     vertexShader:`varying vec2 vAt;varying float vHalf;
     void main(){
@@ -242,13 +280,14 @@ function stickGlowMaterial(color){
       p*=1.+(.034+.06*abs(axis.z))/min(p.z,-.15);
       gl_Position=projectionMatrix*vec4(p,1.);
     }`,
-    fragmentShader:`uniform vec3 tint;varying vec2 vAt;varying float vHalf;
+    fragmentShader:STICK_HUE+`uniform vec3 tint;varying vec2 vAt;varying float vHalf;
     void main(){
       float d=max(0.,length(max(vec2(0.),abs(vAt)-vec2(.0222,vHalf)+.0215))-.0215); // Round at both ends, without corners.
       float r=d+.0222; // From the middle of the tube: a close glow, and a wide soft haze.
       gl_FragColor=vec4(tint,.48*exp(-r*r*760.)+.18*exp(-r*r*78.)+.12*exp(-d/.0045));
+      if(stickRun.x>.5)gl_FragColor.rgb=stickHue(stickRun.y-PART*clamp(.5+.5*vAt.y/max(vHalf,.02),0.,1.));
     }`
-  }),{color:tint});
+  }),{color:tint,run});
 }
 window.__sticks={heldStickMaterial,stickGlowMaterial,stickGeometry}; // For audience-people.js.
 // Lets a glowing tube or cone fade towards its outline instead of ending in an edge.
@@ -802,7 +841,7 @@ function _applyPeacockRig(pk,bri,t){
   const sw=2.3+1.25*Math.min(2.2,eff*.5),sh=.46+.24*Math.min(2.0,eff*.5);
   pk.streakSpr.scale.set(sw,sh,1);
 }
-function Gn(opts){const _tN=opts&&opts.lite?4:8,t=I(16052735),e=Z(rt.torso,t);e.userData.sx=1.3,e.userData.sz=.85;const a={shirt:t,torso:e,headM:Z(rt.head,Le),hairM:Z(rt.hair,ei),limbs:[-1,1].map(i=>({s:i,thigh:Z(rt.thigh,Un),shin:Z(rt.shin,Un),foot:Z(rt.foot,ti),upper:Z(rt.upper,t),fore:Z(rt.fore,Le),hand:Z(rt.hand,Le),gripG:_mkGripHand(i),finger:Z(rt.finger,Le),H:x(0,0,0),F:x(0,0,0),K:x(0,0,0),S:x(0,0,0),T:x(0,0,0),E:x(0,0,0),W:x(0,0,0),tip:x(0,0,0),idle:x(0,0,0),pt:x(0,0,0)})),hip:x(0,0,0),chest:x(0,0,0),pMats:[0,1].map(()=>heldStickMaterial(0xe22b30,{fog:!1})),pgMats:[0,1].map(()=>stickGlowMaterial(0xe22b30)),uoRigs:[0,1].map(()=>_mkUoRig()),peacocks:[null,_mkPeacockRig()],uoRings:[0,1].map(()=>Z(rt.uoRing,softGlowMat(0xff781c,{map:_uoTex.ring,transparent:!0,opacity:.28,blending:THREE.AdditiveBlending,depthWrite:!1,side:THREE.DoubleSide,fog:!1}))),aim:x(0,at+1.34,-2.7)};a.pMat=a.pMats[1];a.pgMat=a.pgMats[1];a.pens=[0,1].map(i=>Z(rt.pen,a.pMats[i]));a.penGlows=[0,1].map(i=>Z(rt.penGlow,a.pgMats[i]));a.pen=a.pens[1];a.fanMat=xt(16777215,{transparent:!0,opacity:.2,blending:THREE.AdditiveBlending,depthWrite:!1,side:THREE.DoubleSide,fog:!1});a.fanMesh=Z(rt.fanArc,a.fanMat);a.uoSpark=(function(){const g=new THREE.Group(),m1=new THREE.SpriteMaterial({map:_uoTex.glow,color:0xffdd88,transparent:!0,opacity:0,blending:THREE.AdditiveBlending,depthWrite:!1,fog:!1}),m2=new THREE.SpriteMaterial({map:_uoTex.streak,color:0xffc060,transparent:!0,opacity:0,blending:THREE.AdditiveBlending,depthWrite:!1,fog:!1}),s1=new THREE.Sprite(m1),s2=new THREE.Sprite(m2);g.add(s1,s2);g.visible=!1;g.userData={s1,s2,m1,m2};P.add(g);return g})();a.uoTrails=[0,1].map(()=>Array.from({length:_tN*2},(_,k)=>{const f=k/_tN/2,m=new THREE.Sprite(new THREE.SpriteMaterial({map:_uoTex.trail,color:f<.25?0xffffff:f<.5?0xffd9b0:0xffa070,transparent:!0,opacity:0,blending:THREE.AdditiveBlending,depthWrite:!1,fog:!1}));P.add(m);m.userData.size=.345-.15*f;return m}));a.uoHist=[0,1].map(()=>Array.from({length:_tN+1},()=>({t:x(0,0,0),on:!1})));const _utFlat=[...a.uoTrails[0],...a.uoTrails[1]];const _urGs=a.uoRigs.map(r=>r.g),_pkGs=[a.peacocks[1].g];return [...a.pens,...a.penGlows,..._urGs,..._pkGs,...a.uoRings,..._utFlat,a.fanMesh,a.uoSpark].forEach(i=>i.visible=!1),a.meshes=[a.torso,a.headM,a.hairM,...a.pens,...a.penGlows,..._urGs,..._pkGs,...a.uoRings,..._utFlat,a.fanMesh,a.uoSpark],a.limbs.forEach(i=>a.meshes.push(i.thigh,i.shin,i.foot,i.upper,i.fore,i.hand,i.gripG,i.finger)),a}function Yn(t){if(t.surfKey){const sg=surfGroups.get(t.surfKey);sg?.parent?.remove(sg);surfGroups.delete(t.surfKey)}t.circleRoot?.parent?.remove(t.circleRoot);t.meshes.forEach(e=>(e.parent||P).remove(e)),t.shirt.dispose(),t.pMats.forEach(m=>m.dispose()),t.pgMats.forEach(m=>m.dispose()),t.fanMat.dispose(),t.uoSpark&&t.uoSpark.userData&&(t.uoSpark.userData.m1.dispose(),t.uoSpark.userData.m2.dispose()),t.uoRigs&&t.uoRigs.forEach(r=>{r.ampMat.dispose();r.tubeMat.dispose();r.glowMat.dispose();r.haloMat.dispose();r.bloomMat.dispose();r.streakMat.dispose()}),t.peacocks&&t.peacocks.forEach(p=>{if(!p)return;p.tubeMat.dispose();p.beadMat.dispose();p.haloMat.dispose();p.fanMat.dispose();p.coreMat.dispose();p.glareMat&&p.glareMat.dispose();p.streakMat&&p.streakMat.dispose()}),[...t.uoRings,...(t.uoTrails?t.uoTrails[0]:[]),...(t.uoTrails?t.uoTrails[1]:[])].forEach(e=>e.material.dispose())}const ie=Gn();window.__makeRig=Gn;window.__scene=P;window.__playerRig=ie;
+function Gn(opts){const _tN=opts&&opts.lite?4:8,t=I(16052735),e=Z(rt.torso,t);e.userData.sx=1.3,e.userData.sz=.85;const a={shirt:t,torso:e,headM:Z(rt.head,Le),hairM:Z(rt.hair,ei),limbs:[-1,1].map(i=>({s:i,thigh:Z(rt.thigh,Un),shin:Z(rt.shin,Un),foot:Z(rt.foot,ti),upper:Z(rt.upper,t),fore:Z(rt.fore,Le),hand:Z(rt.hand,Le),gripG:_mkGripHand(i),finger:Z(rt.finger,Le),H:x(0,0,0),F:x(0,0,0),K:x(0,0,0),S:x(0,0,0),T:x(0,0,0),E:x(0,0,0),W:x(0,0,0),tip:x(0,0,0),idle:x(0,0,0),pt:x(0,0,0)})),hip:x(0,0,0),chest:x(0,0,0),pMats:[0,1].map(()=>heldStickMaterial(0xe22b30,{fog:!1})),pgMats:[0,1].map(()=>stickGlowMaterial(0xe22b30)),uoRigs:[0,1].map(()=>_mkUoRig()),peacocks:[null,_mkPeacockRig()],uoRings:[0,1].map(()=>Z(rt.uoRing,softGlowMat(0xff781c,{map:_uoTex.ring,transparent:!0,opacity:.28,blending:THREE.AdditiveBlending,depthWrite:!1,side:THREE.DoubleSide,fog:!1}))),aim:x(0,at+1.34,-2.7)};a.stickKinds=[0,0];a.pMat=a.pMats[1];a.pgMat=a.pgMats[1];a.pens=[0,1].map(i=>Z(rt.pen,a.pMats[i]));a.penGlows=[0,1].map(i=>Z(rt.penGlow,a.pgMats[i]));a.pen=a.pens[1];a.fanMat=xt(16777215,{transparent:!0,opacity:.2,blending:THREE.AdditiveBlending,depthWrite:!1,side:THREE.DoubleSide,fog:!1});a.fanMesh=Z(rt.fanArc,a.fanMat);a.uoSpark=(function(){const g=new THREE.Group(),m1=new THREE.SpriteMaterial({map:_uoTex.glow,color:0xffdd88,transparent:!0,opacity:0,blending:THREE.AdditiveBlending,depthWrite:!1,fog:!1}),m2=new THREE.SpriteMaterial({map:_uoTex.streak,color:0xffc060,transparent:!0,opacity:0,blending:THREE.AdditiveBlending,depthWrite:!1,fog:!1}),s1=new THREE.Sprite(m1),s2=new THREE.Sprite(m2);g.add(s1,s2);g.visible=!1;g.userData={s1,s2,m1,m2};P.add(g);return g})();a.uoTrails=[0,1].map(()=>Array.from({length:_tN*2},(_,k)=>{const f=k/_tN/2,m=new THREE.Sprite(new THREE.SpriteMaterial({map:_uoTex.trail,color:f<.25?0xffffff:f<.5?0xffd9b0:0xffa070,transparent:!0,opacity:0,blending:THREE.AdditiveBlending,depthWrite:!1,fog:!1}));P.add(m);m.userData.size=.345-.15*f;return m}));a.uoHist=[0,1].map(()=>Array.from({length:_tN+1},()=>({t:x(0,0,0),on:!1})));const _utFlat=[...a.uoTrails[0],...a.uoTrails[1]];const _urGs=a.uoRigs.map(r=>r.g),_pkGs=[a.peacocks[1].g];return [...a.pens,...a.penGlows,..._urGs,..._pkGs,...a.uoRings,..._utFlat,a.fanMesh,a.uoSpark].forEach(i=>i.visible=!1),a.meshes=[a.torso,a.headM,a.hairM,...a.pens,...a.penGlows,..._urGs,..._pkGs,...a.uoRings,..._utFlat,a.fanMesh,a.uoSpark],a.limbs.forEach(i=>a.meshes.push(i.thigh,i.shin,i.foot,i.upper,i.fore,i.hand,i.gripG,i.finger)),a}function Yn(t){if(t.surfKey){const sg=surfGroups.get(t.surfKey);sg?.parent?.remove(sg);surfGroups.delete(t.surfKey)}t.circleRoot?.parent?.remove(t.circleRoot);t.meshes.forEach(e=>(e.parent||P).remove(e)),t.shirt.dispose(),t.pMats.forEach(m=>m.dispose()),t.pgMats.forEach(m=>m.dispose()),t.fanMat.dispose(),t.uoSpark&&t.uoSpark.userData&&(t.uoSpark.userData.m1.dispose(),t.uoSpark.userData.m2.dispose()),t.uoRigs&&t.uoRigs.forEach(r=>{r.ampMat.dispose();r.tubeMat.dispose();r.glowMat.dispose();r.haloMat.dispose();r.bloomMat.dispose();r.streakMat.dispose()}),t.peacocks&&t.peacocks.forEach(p=>{if(!p)return;p.tubeMat.dispose();p.beadMat.dispose();p.haloMat.dispose();p.fanMat.dispose();p.coreMat.dispose();p.glareMat&&p.glareMat.dispose();p.streakMat&&p.streakMat.dispose()}),[...t.uoRings,...(t.uoTrails?t.uoTrails[0]:[]),...(t.uoTrails?t.uoTrails[1]:[])].forEach(e=>e.material.dispose())}const ie=Gn();window.__makeRig=Gn;window.__scene=P;window.__playerRig=ie;
 // Resolve the light after the pose has placed both hands, including the circle root transform.
 // Keep the original light budget roughly unchanged by splitting its output
 // between the two visible rods, rather than lighting an empty space above them.
@@ -1809,7 +1848,7 @@ function _updUoUi(){
   if(fl)fl.style.width=Math.round(Math.min(100,bri/mx*100))+"%";
   const seen=[uo.state,Math.ceil(uo.level*100),uo.left,uo.right,uo.inUse].join();
   if(seen!==uoSeen){uoSeen=seen;dispatchEvent(new Event("uochange"))}
-}function pressFn(){if(autoTap("arm-press"))return;if(Wt()||n.init==="arch"||n.init==="flip")return;M("arm_press");const now=_(),dt=now-n.prT,TAU=Math.PI*2;n.prT=now;const tgt=dt<1.8?Math.min(24,Math.max(4.5,(TAU*.75)/Math.max(.19,dt))):7.5;n.prV=n.prSt===0||n.prSt===3?tgt:Math.min(24,n.prV*.45+tgt*.55);if(n.prSt===0||n.prSt===3){n.prSt=1;n.prPh=0;n.prEnd=TAU*2}else if(n.prSt===1){n.prEnd=Math.max(n.prEnd,TAU*2)}else{n.prEnd=Math.max(n.prEnd,Math.ceil((n.prPh+TAU*1.5)/TAU)*TAU)}window.__emitActTh&&window.__emitActTh("pr",95,"pr",{v:+n.prV.toFixed(1)})}function fanFn(){if(autoTap("fan"))return;if(Wt()||n.init==="flip")return;n.itemR===0&&(n.itemR=1,_updPenUI());M("fan_wave");const now=_(),dt=now-n.fanT;n.fanT=now;n.fanHold=dt<1.1?Math.min(.52,Math.max(.22,dt*.85)):.34;const tgt=dt<1.1?Math.min(26.4,Math.max(5.4,(Math.PI*1.2)/Math.max(.14,dt))):9;n.fanV=n.fanV<1?(n.fanPh=0,tgt):Math.min(26.4,n.fanV*.18+tgt*.82);window.__emitActTh&&window.__emitActTh("fn",95,"fn",{v:+n.fanV.toFixed(1),h:+n.fanHold.toFixed(2)})}const _pNames=["素手","ペンラ","UO"];function _updPenUI(){[["L",n.itemL],["R",n.itemR]].forEach(([k,v])=>{const B=r("cPen"+k),L=r("mPen"+k);L&&(L.textContent=__T(_pNames[v]||_pNames[0]));B&&(B.classList.toggle("on",v===1),B.classList.toggle("uo",v===2))});const PB=r("cPeacock");PB&&PB.classList.toggle("pk",!!n.pkOn);n.pen=!!(n.itemL||n.itemR||n.pkOn)}function _onEquipUo(){if(n.uoSt===0)_startUoCrack(!1,!1);else if(n.uoSt===2&&_uoSpent(n))_startUoCrack(!1,!0)}function rnL(){Wt()||(M("penlight_l"),n.itemL=(n.itemL+1)%3,_updPenUI(),n.itemL===2&&_onEquipUo(),window.__emitEquip&&window.__emitEquip())}function rnR(){Wt()||(M("penlight_r"),n.pkOn=!1,n.pkDur=0,n.itemR=(n.itemR+1)%3,_updPenUI(),n.itemR===2&&_onEquipUo(),window.__emitEquip&&window.__emitEquip())}function peacockFn(){if(Wt()||_photo.st!==0||_photo.ejected)return;M("peacock");n.pkOn=!n.pkOn;n.pkDur=0;_updPenUI();window.__emitEquip&&window.__emitEquip()}function cn(t){t=Math.max(0,Math.min(gt.length-1,t|0)),n.oshiI=t,b.oshi=t;const e=gt[t],a=b.members[t];ke.material.color.setHex(e),r("oshiDot").style.background=a.color,r("oshiName").textContent=displayMember(a)||__T("推し"),xi(),Sa(),window.__emitAct&&window.__emitAct("os",{i:t}),window.__syncPres&&window.__syncPres()}(function(){const K="masai.penCol.v1",PRESETS=["#ff2a4a","#ff7b1c","#ffe135","#22dd66","#1fd1a5","#38c6ff","#265cff","#a64dff","#ff55b8","#ffffff"];let st={l:"#e22b30",r:"#e22b30"},mode="b";try{const sv=JSON.parse(localStorage.getItem(K)||"null");if(sv&&/^#[0-9a-f]{6}$/i.test(sv.l||"")&&/^#[0-9a-f]{6}$/i.test(sv.r||""))st=sv}catch(e){}const pop=r("penColPop"),btn=r("cPenCol"),grid=r("pcGrid"),pick=r("penColPick"),hexEl=r("penColHex"),dL=r("pcDotL"),dR=r("pcDotR"),mB=r("pcModeB"),mL=r("pcModeL"),mR=r("pcModeR");function apply(){const cL=parseInt(st.l.slice(1),16),cR=parseInt(st.r.slice(1),16);ie.pMats[0].color.setHex(cL);ie.pgMats[0].color.setHex(cL);ie.pMats[1].color.setHex(cR);ie.pgMats[1].color.setHex(cR);const dot=r("penColDot");if(dot)dot.style.background=st.l.toLowerCase()===st.r.toLowerCase()?st.l:`linear-gradient(90deg,${st.l} 50%,${st.r} 50%)`;const cur=mode==="l"?st.l:st.r;if(pick)pick.value=cur;if(hexEl)hexEl.textContent=cur.toUpperCase();if(dL)dL.style.background=st.l;if(dR)dR.style.background=st.r;if(grid)grid.querySelectorAll(".pcSw").forEach(el=>el.classList.toggle("on",el.dataset.c===cur.toLowerCase()));window.__penCol={l:st.l,r:st.r};try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}window.dispatchEvent(new Event("pencolorchange"))}window.penColor={get value(){return{l:st.l,r:st.r}},get mode(){return mode},set:setCol};function setCol(c){if(!/^#[0-9a-f]{6}$/i.test(c))return;c=c.toLowerCase();if(mode==="b"){st.l=c;st.r=c}else if(mode==="l"){st.l=c}else{st.r=c}apply();window.__emitEquip&&window.__emitEquip()}function setMode(m){mode=m;mB&&mB.classList.toggle("on",m==="b");mL&&mL.classList.toggle("on",m==="l");mR&&mR.classList.toggle("on",m==="r");apply()}if(grid){PRESETS.forEach(c=>{const b=document.createElement("button");b.type="button";b.className="pcSw";b.dataset.c=c;b.style.background=c;b.style.color=c;b.title=c.toUpperCase();b.addEventListener("click",()=>setCol(c));grid.appendChild(b)})}pick&&pick.addEventListener("input",()=>setCol(pick.value));mB&&mB.addEventListener("click",()=>setMode("b"));mL&&mL.addEventListener("click",()=>setMode("l"));mR&&mR.addEventListener("click",()=>setMode("r"));const close=()=>{pop&&pop.classList.remove("open");btn&&btn.classList.remove("on")};r("pcClose")&&r("pcClose").addEventListener("click",close);btn&&btn.addEventListener("click",ev=>{ev.stopPropagation();const o=!pop.classList.contains("open");pop.classList.toggle("open",o);btn.classList.toggle("on",o)});document.addEventListener("pointerdown",ev=>{if(pop&&pop.classList.contains("open")&&!pop.contains(ev.target)&&ev.target!==btn&&!(btn&&btn.contains(ev.target)))close()});window.addEventListener("langchange",()=>apply());apply()})();function ln(){if(!PERFORMERS)return;M("oshi_switch"),cn((n.oshiI+1)%gt.length)}
+}function pressFn(){if(autoTap("arm-press"))return;if(Wt()||n.init==="arch"||n.init==="flip")return;M("arm_press");const now=_(),dt=now-n.prT,TAU=Math.PI*2;n.prT=now;const tgt=dt<1.8?Math.min(24,Math.max(4.5,(TAU*.75)/Math.max(.19,dt))):7.5;n.prV=n.prSt===0||n.prSt===3?tgt:Math.min(24,n.prV*.45+tgt*.55);if(n.prSt===0||n.prSt===3){n.prSt=1;n.prPh=0;n.prEnd=TAU*2}else if(n.prSt===1){n.prEnd=Math.max(n.prEnd,TAU*2)}else{n.prEnd=Math.max(n.prEnd,Math.ceil((n.prPh+TAU*1.5)/TAU)*TAU)}window.__emitActTh&&window.__emitActTh("pr",95,"pr",{v:+n.prV.toFixed(1)})}function fanFn(){if(autoTap("fan"))return;if(Wt()||n.init==="flip")return;n.itemR===0&&(n.itemR=1,_updPenUI());M("fan_wave");const now=_(),dt=now-n.fanT;n.fanT=now;n.fanHold=dt<1.1?Math.min(.52,Math.max(.22,dt*.85)):.34;const tgt=dt<1.1?Math.min(26.4,Math.max(5.4,(Math.PI*1.2)/Math.max(.14,dt))):9;n.fanV=n.fanV<1?(n.fanPh=0,tgt):Math.min(26.4,n.fanV*.18+tgt*.82);window.__emitActTh&&window.__emitActTh("fn",95,"fn",{v:+n.fanV.toFixed(1),h:+n.fanHold.toFixed(2)})}const _pNames=["素手","ペンラ","UO"];function _updPenUI(){[["L",n.itemL],["R",n.itemR]].forEach(([k,v])=>{const B=r("cPen"+k),L=r("mPen"+k);L&&(L.textContent=__T(_pNames[v]||_pNames[0]));B&&(B.classList.toggle("on",v===1),B.classList.toggle("uo",v===2))});const PB=r("cPeacock");PB&&PB.classList.toggle("pk",!!n.pkOn);n.pen=!!(n.itemL||n.itemR||n.pkOn)}function _onEquipUo(){if(n.uoSt===0)_startUoCrack(!1,!1);else if(n.uoSt===2&&_uoSpent(n))_startUoCrack(!1,!0)}function rnL(){Wt()||(M("penlight_l"),n.itemL=(n.itemL+1)%3,_updPenUI(),n.itemL===2&&_onEquipUo(),window.__emitEquip&&window.__emitEquip())}function rnR(){Wt()||(M("penlight_r"),n.pkOn=!1,n.pkDur=0,n.itemR=(n.itemR+1)%3,_updPenUI(),n.itemR===2&&_onEquipUo(),window.__emitEquip&&window.__emitEquip())}function peacockFn(){if(Wt()||_photo.st!==0||_photo.ejected)return;M("peacock");n.pkOn=!n.pkOn;n.pkDur=0;_updPenUI();window.__emitEquip&&window.__emitEquip()}function cn(t){t=Math.max(0,Math.min(gt.length-1,t|0)),n.oshiI=t,b.oshi=t;const e=gt[t],a=b.members[t];ke.material.color.setHex(e),r("oshiDot").style.background=a.color,r("oshiName").textContent=displayMember(a)||__T("推し"),xi(),Sa(),window.__emitAct&&window.__emitAct("os",{i:t}),window.__syncPres&&window.__syncPres()}(function(){const K="masai.penCol.v1",PRESETS=["#ff2a4a","#ff7b1c","#ffe135","#22dd66","#1fd1a5","#38c6ff","#265cff","#a64dff","#ff55b8","#ffffff"];let st={l:"#e22b30",r:"#e22b30",fl:0,fr:0},mode="b";try{const sv=JSON.parse(localStorage.getItem(K)||"null");if(sv&&/^#[0-9a-f]{6}$/i.test(sv.l||"")&&/^#[0-9a-f]{6}$/i.test(sv.r||""))st={l:sv.l,r:sv.r,fl:STICK_ROUNDS[sv.fl]?sv.fl:0,fr:STICK_ROUNDS[sv.fr]?sv.fr:0}}catch(e){}const pop=r("penColPop"),btn=r("cPenCol"),grid=r("pcGrid"),pick=r("penColPick"),hexEl=r("penColHex"),dL=r("pcDotL"),dR=r("pcDotR"),mB=r("pcModeB"),mL=r("pcModeL"),mR=r("pcModeR");function apply(){const cL=parseInt(st.l.slice(1),16),cR=parseInt(st.r.slice(1),16);setStick(ie,0,cL,st.fl);setStick(ie,1,cR,st.fr);const paint=(c,kind)=>kind?"var(--rainbow)":`linear-gradient(${c},${c})`,pL=paint(st.l,st.fl),pR=paint(st.r,st.fr),dot=r("penColDot");if(dot)dot.style.background=pL===pR?pL:`${pL} 0 0/50% 100% no-repeat,${pR} 100% 0/50% 100% no-repeat`;const cur=mode==="l"?st.l:st.r;if(pick)pick.value=cur;if(hexEl)hexEl.textContent=cur.toUpperCase();if(dL)dL.style.background=pL;if(dR)dR.style.background=pR;if(grid)grid.querySelectorAll(".pcSw").forEach(el=>el.classList.toggle("on",!(mode==="l"?st.fl:st.fr)&&el.dataset.c===cur.toLowerCase()));window.__penCol={...st};try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}window.dispatchEvent(new Event("pencolorchange"))}window.penColor={get value(){return{l:st.l,r:st.r}},get kinds(){return{l:st.fl,r:st.fr}},get mode(){return mode},set:setCol,setKind};function setKind(kind){if(mode!=="r")st.fl=kind;if(mode!=="l")st.fr=kind;apply();window.__emitEquip&&window.__emitEquip()}function setCol(c){if(!/^#[0-9a-f]{6}$/i.test(c))return;c=c.toLowerCase();if(mode!=="r"){st.l=c;st.fl=0}if(mode!=="l"){st.r=c;st.fr=0}apply();window.__emitEquip&&window.__emitEquip()}function setMode(m){mode=m;mB&&mB.classList.toggle("on",m==="b");mL&&mL.classList.toggle("on",m==="l");mR&&mR.classList.toggle("on",m==="r");apply()}if(grid){PRESETS.forEach(c=>{const b=document.createElement("button");b.type="button";b.className="pcSw";b.dataset.c=c;b.style.background=c;b.style.color=c;b.title=c.toUpperCase();b.addEventListener("click",()=>setCol(c));grid.appendChild(b)})}pick&&pick.addEventListener("input",()=>setCol(pick.value));mB&&mB.addEventListener("click",()=>setMode("b"));mL&&mL.addEventListener("click",()=>setMode("l"));mR&&mR.addEventListener("click",()=>setMode("r"));const close=()=>{pop&&pop.classList.remove("open");btn&&btn.classList.remove("on")};r("pcClose")&&r("pcClose").addEventListener("click",close);btn&&btn.addEventListener("click",ev=>{ev.stopPropagation();const o=!pop.classList.contains("open");pop.classList.toggle("open",o);btn.classList.toggle("on",o)});document.addEventListener("pointerdown",ev=>{if(pop&&pop.classList.contains("open")&&!pop.contains(ev.target)&&ev.target!==btn&&!(btn&&btn.contains(ev.target)))close()});window.addEventListener("langchange",()=>apply());apply()})();function ln(){if(!PERFORMERS)return;M("oshi_switch"),cn((n.oshiI+1)%gt.length)}
 // Only the first row reaches the rail. Whoever stands behind it has let go for good: the arms hang,
 // there is no leaning back on the rail before a jump, and the button is locked.
 const offRail=s=>s.wBack||s.behind,stepBack=s=>s.wBack&&!s.behind?.32:0;
@@ -2460,7 +2499,7 @@ window.__emitActTh=(key,ms,k,data)=>{
 };
 function _curPenCol(){
   const pc=window.__penCol||{l:"#e22b30",r:"#e22b30"};
-  return{l:/^#[0-9a-f]{6}$/i.test(pc.l||"")?pc.l.toLowerCase():"#e22b30",r:/^#[0-9a-f]{6}$/i.test(pc.r||"")?pc.r.toLowerCase():"#e22b30"};
+  return{l:/^#[0-9a-f]{6}$/i.test(pc.l||"")?pc.l.toLowerCase():"#e22b30",r:/^#[0-9a-f]{6}$/i.test(pc.r||"")?pc.r.toLowerCase():"#e22b30",fl:pc.fl|0,fr:pc.fr|0};
 }
 function _trackPresence(){
   if(!Be()||!u.joined)return;
@@ -2470,7 +2509,7 @@ function _trackPresence(){
       topic:u.topic,event:"presence",
       payload:{type:"presence",event:"track",payload:{
         pid:u.myPid,n:et.name||__T("ゲスト"),c:et.color,avatar:ie.avatar,
-        il:n.itemL|0,ir:n.itemR|0,pk:n.pkOn?1:0,pb:n.pkBri|0,cl:pc.l,cr:pc.r,o:n.oshiI|0,
+        il:n.itemL|0,ir:n.itemR|0,pk:n.pkOn?1:0,pb:n.pkBri|0,cl:pc.l,cr:pc.r,fl:pc.fl,fr:pc.fr,o:n.oshiI|0,
         bk:n.wBack?1:0,lf:n.wLift?1:0,wv:n.wave?1:0,ut:n.uoType,us:n.uoSt===2?1:0,ua:n.uoSt===2?Math.round(Math.max(0,n.uoAge)):-1,
         ej:_photo.ejected?1:0,au:autoShared(),
         t0:u.joinedAt,ord:u.seatOrd===u.mySeq?null:u.seatOrd,...window.mygoWotagei?.roomPresence()
@@ -2483,15 +2522,14 @@ function Ai(){clearTimeout(u.presT);u.presT=setTimeout(_trackPresence,320)}
 window.__syncPres=Ai;
 window.__emitEquip=()=>{
   const pc=_curPenCol();
-  window.__emitActTh("eq",95,"eq",{l:n.itemL|0,r:n.itemR|0,pk:n.pkOn?1:0,pb:n.pkBri|0,cl:pc.l,cr:pc.r});
+  window.__emitActTh("eq",95,"eq",{l:n.itemL|0,r:n.itemR|0,pk:n.pkOn?1:0,pb:n.pkBri|0,cl:pc.l,cr:pc.r,fl:pc.fl,fr:pc.fr});
   Ai();
 };
 
-function _setPeerCols(rig,cl,cr){
-  const cL=parseInt((/^#[0-9a-f]{6}$/i.test(cl||"")?cl:"#e22b30").slice(1),16);
-  const cR=parseInt((/^#[0-9a-f]{6}$/i.test(cr||"")?cr:"#e22b30").slice(1),16);
-  rig.pMats[0].color.setHex(cL);rig.pgMats[0].color.setHex(cL);
-  rig.pMats[1].color.setHex(cR);rig.pgMats[1].color.setHex(cR);
+// A page that does not know the two running lights sends none, and shows the plain colour of others.
+function _setPeerCols(rig,{cl,cr,fl,fr}){
+  const colour=c=>parseInt((/^#[0-9a-f]{6}$/i.test(c||"")?c:"#e22b30").slice(1),16);
+  setStick(rig,0,colour(cl),fl);setStick(rig,1,colour(cr),fr);
 }
 
 function Ii(){
@@ -2549,7 +2587,7 @@ function _syncPeersFromPres(){
       avatar:typeof m.avatar==="string"?m.avatar:null,
       il:Math.max(0,Math.min(2,m.il|0)),ir:Math.max(0,Math.min(2,m.ir|0)),
       pk:!!m.pk,pb:Math.max(200,Math.min(1600,+m.pb||900)),
-      cl:m.cl||"#e22b30",cr:m.cr||"#e22b30",
+      cl:m.cl||"#e22b30",cr:m.cr||"#e22b30",fl:m.fl|0,fr:m.fr|0,
       o:Math.max(0,Math.min(U.length-1,m.o|0)),
       bk:!!m.bk,lf:!!m.lf,wv:!!m.wv,ut:(m.ut==="elec"||m.ut==="std"||m.ut==="ex")?m.ut:"ex",us:!!m.us,ua:+m.ua||0,
       ej:!!m.ej,au:m.au,
@@ -2590,7 +2628,7 @@ function _syncPeersFromPres(){
     if(!(p.hideAt>_()))p.ej=item.ej;
     if(p.ej){_setRigHide(p.rig,!0);p.tag.style.display="none"}
     if(item.us&&p.S.uoSt===0){p.S.uoSt=2;p.S.uoIgn=!0;p.S.uoAge=Math.max(0,item.ua);p.S.uoBri=_calcUoBri(p.S.uoType,p.S.uoAge)}
-    _setPeerCols(p.rig,item.cl,item.cr);
+    _setPeerCols(p.rig,item);
   });
   u.list=list.map(x=>[x.pid,x.name,x.color]);
   window.RoomVoice?.setPlayers(u.list);
@@ -2758,7 +2796,7 @@ function _applyPeerAct(peer,act,t,age=0){
     s.itemR=Math.max(0,Math.min(2,act.r|0));
     if(act.pk!=null)s.pkOn=!!act.pk;
     if(act.pb!=null)s.pkBri=Math.max(200,Math.min(1600,+act.pb||900));
-    _setPeerCols(peer.rig,act.cl,act.cr);
+    _setPeerCols(peer.rig,act);
   }else if(k==="ph"){
     if(act.v){
       peer.flashT=t;peer.hideAt=t+.85;peer.ej=!1;_setRigHide(peer.rig,!1);
@@ -3214,6 +3252,8 @@ window.__circleActors={
       for(let i=0;i<2;i++){
         rig.pMats[i].color.copy(leaderRig.pMats[i].color);
         rig.pgMats[i].color.copy(leaderRig.pgMats[i].color);
+        rig.pMats[i].run.copy(leaderRig.pMats[i].run);
+        rig.pgMats[i].run.copy(leaderRig.pgMats[i].run);
       }
     }
     for(const field of circleActionFields)state[field]=leader[field]??noCircleActions[field];
@@ -4655,6 +4695,7 @@ aimGain+=((s.t==="oshi"?1:follow)-aimGain)*d;
 ut.lerp(L,h);
 ce.lerp(Y,d);
 gyro.step(e);const _cc=!!window.mygoWotagei?.circleCameraOn?.(),k=!_cc&&(s.t==="fpp"||ut.distanceTo(We.position)<.45);We.visible=ni.visible=!_photo.ejected&&(show||!k);{const p=!show&&s.t==="oshi"&&ut.distanceTo(ae)<.6;const showBand=showStagePerformers();ke.visible=showBand;U.forEach((g,y)=>{g.g.visible=showBand&&!(p&&y===n.oshiI)})}const S=s.t==="fpp"?mi():pa();Math.abs(G.fov-S)>.05&&(G.fov+=(S-G.fov)*(re?1:Math.min(1,e*5)),G.updateProjectionMatrix()),re=!1,G.position.copy(ut),s.t==="fpp"?G.up.copy(da):G.up.set(0,1,0);{const p=freeCamera.moved||Math.abs(W.yaw)+Math.abs(W.pitch)>.002||Math.abs(gyro.yaw)+Math.abs(gyro.pitch)>.06;p!==xa&&(xa=p,r("lookReset").hidden=!p)}vn.copy(ce);{const turn=W.yaw+gyro.yaw,tip=W.pitch+gyro.pitch;if(turn||tip){ot.subVectors(ce,ut).applyAxisAngle(zt,turn);N.copy(ot).normalize();const high=Math.asin(Math.max(-1,Math.min(1,N.y)));N.cross(zt);N.lengthSq()>1e-6&&ot.applyAxisAngle(N.normalize(),Math.max(-1.45,Math.min(1.45,high+tip))-high);vn.copy(ut).add(ot)}}_stepPhotoScene(t,e),G.lookAt(vn),window.mygoWotagei?.beforeRender(G,S,t*1000,stage?.views.label??__T(s.n),!show&&_photo.st===0),G.updateMatrixWorld(!0),fitVideoWithChat();
+runSticks(ie,t);u.peers.forEach(p=>runSticks(p.rig,t));
 if(stage){window.imasFans?.rest();stage.draw(Yt,P,G,U,ke,audience,ie,t)}
 else{
   const liteDpr=window.__renderRatio();

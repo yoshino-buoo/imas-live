@@ -76,6 +76,10 @@
     };
   } catch {}
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
+  // A light that runs through all colours lies over the one that was picked, which is kept.
+  const RUNNING = [null, ['流光', '流れる光'], ['彩虹', 'レインボー']];
+  const RAINBOW = ['#ff3030', '#ffd030', '#40e050', '#30d8f0', '#4060ff', '#e040f0'];
+  const shown = side => pen.kinds[side] ? RAINBOW : [pen.value[side]];
   const picked = side => {
     const chosen = item(state.pick[side]);
     return chosen && chosen.c === pen.value[side].toLowerCase() ? chosen : null;
@@ -84,13 +88,12 @@
   // ---- Crowd and stage lights ----------------------------------------------
   const colours = idols => [...new Set(idols.map(idol => idol.c).filter(Boolean))];
   function coloursOf(whose) {
-    const {l, r} = pen.value, own = [l, r];
-    if (whose === 'mine') return own;
+    if (whose === 'mine') return [...shown('l'), ...shown('r')];
     if (whose === 'all') return colours([...people.values()]);
     const out = new Set();
     for (const side of ['l', 'r']) {
       const chosen = picked(side);
-      if (!chosen) out.add(pen.value[side]);
+      if (!chosen) for (const c of shown(side)) out.add(c);
       else for (const c of colours(whose === 'group' ? chosen.group.idols : chosen.brand.idols)) out.add(c);
     }
     return [...out];
@@ -213,17 +216,22 @@
     mark();
   }
   const crowdButtons = [...document.querySelectorAll('#pmCrowd button')], lightButtons = [...document.querySelectorAll('#pmLights button')];
-  const lightInputs = [$('pmLight1'), $('pmLight2')];
+  const lightInputs = [$('pmLight1'), $('pmLight2')], runButtons = [...pop.querySelectorAll('[data-light]')];
   function mark() {
-    const sides = {l:picked('l'), r:picked('r')};
+    const {kinds} = pen, sides = {l:kinds.l ? null : picked('l'), r:kinds.r ? null : picked('r')};
     const current = pen.mode === 'r' ? sides.r : sides.l;
     for (const button of body.querySelectorAll('[data-pick]')) {
       const on = button.dataset.pick === current?.id;
       button.classList.toggle('on', on);
       button.setAttribute('aria-pressed', String(on));
     }
-    const names = ['l', 'r'].map(side => sides[side]?.n ?? pen.value[side].toUpperCase());
+    const names = ['l', 'r'].map(side => kinds[side] ? L(...RUNNING[kinds[side]]) : sides[side]?.n ?? pen.value[side].toUpperCase());
     $('pmNow').textContent = names[0] === names[1] ? names[0] : L('左 ', '左 ') + names[0] + ' / ' + L('右 ', '右 ') + names[1];
+    for (const button of runButtons) {
+      const on = (pen.mode === 'b' ? ['l', 'r'] : [pen.mode]).every(side => kinds[side] === +button.dataset.light);
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-pressed', String(on));
+    }
     for (const button of crowdButtons) {
       const on = button.dataset.crowd === state.crowd;
       button.classList.toggle('on', on);
@@ -236,6 +244,8 @@
     }
     lightInputs.forEach((input, i) => { input.hidden = state.lights !== 'own'; input.value = state.own[i]; });
   }
+  // Pressed again, the plain colour comes back.
+  for (const button of runButtons) button.addEventListener('click', () => pen.setKind(button.classList.contains('on') ? 0 : +button.dataset.light));
   for (const button of crowdButtons) button.addEventListener('click', () => {
     state.crowd = button.dataset.crowd;
     save();

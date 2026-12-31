@@ -165,14 +165,14 @@ html{background:#050a14}
 </script>
 <script src="./assets/language.js?v=ui-7"></script>
 <link rel="stylesheet" href="./assets/simulator.css?v=dock-7">
-<link rel="stylesheet" href="./assets/pen-menu.css?v=ui-5">
+<link rel="stylesheet" href="./assets/pen-menu.css?v=ui-6">
 <link rel="stylesheet" href="./assets/room-voice.css?v=imas-3">
 <link rel="stylesheet" href="./assets/room-song.css?v=2">
 <link rel="stylesheet" href="./assets/room-layout.css?v=dock-6">
 <link rel="stylesheet" href="./assets/wotagei.css?v=dock-2">
 <link rel="stylesheet" href="./assets/mayoiuta.css?v=dock-1">
 <link rel="stylesheet" href="./assets/shortcuts.css?v=5">
-<link rel="stylesheet" href="./assets/ui.css?v=ui-48">
+<link rel="stylesheet" href="./assets/ui.css?v=ui-49">
 <link rel="stylesheet" href="./assets/dock.css?v=31">
 <link rel="stylesheet" href="./assets/character-select.css?v=5">
 
@@ -260,7 +260,7 @@ html{background:#050a14}
   <div id="pmBody"></div>
   <div id="pmCrowd" role="group" aria-labelledby="pmCrowdLbl"><span id="pmCrowdLbl">周围观众</span><button type="button" data-crowd="mine">跟随我</button><button type="button" data-crowd="group">同组</button><button type="button" data-crowd="brand">同企划</button><button type="button" data-crowd="all">全企划</button></div>
   <div id="pmLights" role="group" aria-labelledby="pmLightsLbl"><span id="pmLightsLbl">舞台灯</span><button type="button" data-lights="auto">默认</button><button type="button" data-lights="mine">跟随我</button><button type="button" data-lights="group">同组</button><button type="button" data-lights="brand">同企划</button><button type="button" data-lights="own">自选</button><input id="pmLight1" type="color" aria-label="舞台灯颜色 1" hidden><input id="pmLight2" type="color" aria-label="舞台灯颜色 2" hidden></div>
-  <div class="pcFoot"><span id="pcCustLbl">自定义取色</span><input id="penColPick" type="color" value="#e22b30" aria-label="自定义取色"><code id="penColHex">#E22B30</code><span class="pcLR">L<i id="pcDotL"></i>R<i id="pcDotR"></i></span></div>
+  <div class="pcFoot"><span id="pcCustLbl">自定义取色</span><input id="penColPick" type="color" value="#e22b30" aria-label="自定义取色"><code id="penColHex">#E22B30</code><button type="button" data-light="1" title="彩色沿着棒身流动">流光</button><button type="button" data-light="2" title="整根棒慢慢变换颜色">彩虹</button><span class="pcLR">L<i id="pcDotL"></i>R<i id="pcDotR"></i></span></div>
   <div hidden><div class="pcGrid" id="pcGrid"></div></div>
 </div>
 
@@ -585,7 +585,7 @@ html{background:#050a14}
   <div class="tabp" data-tab="help" role="tabpanel">
     <p class="about">LiveM@s 是一款在浏览器中还原偶像 Live 最前排高跳打 Call（マサイ / Masai）与地下艺应援的 3D 模拟器。用 B 站或 YouTube 视频做背景，按企划和偶像选择应援色。支持手机触控、键盘与游戏手柄。</p>
     <!-- The version is the day of the release. Raise it with every one; a second on the same day is 2026.12.30.2 -->
-    <p class="hint">偶像大师改版，非官方同人作品。项目地址 <a href="https://github.com/yoshino-buoo/imas-live" target="_blank" rel="noopener noreferrer">yoshino-buoo/imas-live</a>，基于 <a href="https://github.com/Ames575/MygoLivePractice" target="_blank" rel="noopener noreferrer">Ames575/MygoLivePractice</a>，应援色来自 <a href="https://github.com/imas/imasparql" target="_blank" rel="noopener noreferrer">im@sparql</a>。当前版本 <span id="siteVersion">2027.01.01.4</span>。</p>
+    <p class="hint">偶像大师改版，非官方同人作品。项目地址 <a href="https://github.com/yoshino-buoo/imas-live" target="_blank" rel="noopener noreferrer">yoshino-buoo/imas-live</a>，基于 <a href="https://github.com/Ames575/MygoLivePractice" target="_blank" rel="noopener noreferrer">Ames575/MygoLivePractice</a>，应援色来自 <a href="https://github.com/imas/imasparql" target="_blank" rel="noopener noreferrer">im@sparql</a>。当前版本 <span id="siteVersion">2027.01.01.5</span>。</p>
     <div class="btns"><button id="replayTut" class="ghostBtn" type="button">重看新手引导</button></div>
     <details class="help"><summary>隐私说明</summary><ul>
       <li><b>联机</b> 房间里的人能看到你的昵称、动作和聊天。文字聊天会保存在本站服务器上，语音只转发，不录音</li>
@@ -801,7 +801,7 @@ html{background:#050a14}
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-54"></script>
+<script src="./assets/language-static.js?v=ui-55"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/venue.js?v=13"></script>
@@ -820,9 +820,9 @@ html{background:#050a14}
 <script src="./assets/stage-dancers.js?v=14"></script>
 <script src="./assets/stage-water.js?v=2"></script>
 <script src="./assets/stage-show.js?v=17"></script>
-<script src="./assets/simulator.js?v=ui-119"></script>
+<script src="./assets/simulator.js?v=ui-120"></script>
 <script src="./assets/imas-colors.js?v=2026-12-28-2"></script>
-<script src="./assets/pen-menu.js?v=ui-4"></script>
+<script src="./assets/pen-menu.js?v=ui-5"></script>
 
 <script src="./music/playlist.js?v=concert-1"></script>
 <script defer data-stage-export="createConcertAssets" src="./assets/concert-assets.js?v=1"></script>
