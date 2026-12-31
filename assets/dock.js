@@ -293,6 +293,7 @@
       const id = button.dataset.action;
       button.classList.toggle('autoRun', running.has(id));
       button.classList.toggle('on', lit(id, all.get(id)));
+      if (id === 'grip' || id === 'charge') button.disabled = editing < 0 && $('cBack').matches('.locked'); // Both need the rail.
       if (id === 'uo-break') button.setAttribute('aria-pressed', String(uo.state === 'on'));
       else if (auto.on && auto.ids.includes(id)) button.setAttribute('aria-pressed', String(running.has(id)));
       else button.removeAttribute('aria-pressed');
