@@ -37,7 +37,7 @@ window.concertCatalog = (() => {
   // Older playlist entries have no series metadata. Keep unknown shows selectable.
   const seriesById = new Map([
     ['relations', '765'],
-    ...['denpa-kanshou', 'diamond-joker', 'hanamuke-no-tori', 'hanazakari', 'hyakka-gekka', 'iv'].map(id => [id, 'million']),
+    ...['denpa-kanshou', 'diamond-joker', 'hanamuke-no-tori', 'hanazakari', 'hyakka-gekka', 'iv', 'kimi-hanabi'].map(id => [id, 'million']),
     ...['brand-new', 'muzyuryoku-shuttle', 'nation-blue', 'otahen-anthem', 'sunshine-see-may', 'tulip'].map(id => [id, 'cinderella']),
     ...['countdown-love', 'deinei-meimei', 'summer-night-paradise'].map(id => [id, 'shiny'])
   ]);

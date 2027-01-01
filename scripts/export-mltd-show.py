@@ -10,7 +10,8 @@ song3_CODE.acb, facial_chara, the pictures the script names, and for each member
 cb_COSTUME_LETTER with ch_COSTUME_NUMBER. --cast lists the members in the order
 of their places, each with the letter of the costume and the height in cm. Costumes
 with an x before the letter are the first one in other colours: they hold no more
-than the pictures, in cb_COSTUME_xb and ch_COSTUME_xb, and need cb_COSTUME_a too. --key is
+than the pictures, in cb_COSTUME_xb and ch_COSTUME_xb, and need cb_COSTUME_a too. A
+second hairstyle follows the number, as in a:027say_v2:156. --key is
 the number the songs of the game are locked with; it is not kept here.
 
 --stand gives each member one place for the whole song, as metres across (to the
@@ -22,6 +23,11 @@ meant for the picture at the end, which may need some more room here and there.
 --lift, from 0 to 1, brightens the members, the boards and the big screen, dark
 passages most of all: some scripts are written for a camera close by. --wash, also
 from 0 to 1, keeps the lamps and the big screen glowing where the script turns them off.
+
+The big screen is three to one and shows the middle of each film. --beside shows square
+films whole instead, that many next to each other, each further on than the one before.
+Films are softened, as they would show their pixels at that size. --sharp leaves them as
+they are, which suits films that are hardly enlarged, as with --beside 3.
 
 --sides-off leaves out the two lamps of our own hall in front of the stage, left and right.
 
@@ -418,13 +424,19 @@ class Member:
         for renderer in meshes:
             self.mesh(renderer, renderer.m_Mesh.read(), [bone(b.path_id) for b in renderer.m_Bones], out)
 
+    def rest(self, i):
+        """Where a bone is while nobody dances, and turned how."""
+        p, q = np.zeros(3), np.array([0., 0, 0, 1])
+        while i >= 0:
+            _, i, offset, turn_ = self.bones[i]
+            p, q = np.array(offset) + turned(np.array(turn_), p), times(np.array(turn_), q)
+        return p, q
+
     def hold(self, name, hand, path, out):
         """Something in the hand: a bone of its own, which rests where the thing was drawn."""
-        p, q, i = np.zeros(3), np.array([0., 0, 0, 1]), self.index[hand]
-        self.index[name], above = len(self.bones), i
-        while i >= 0:
-            _, i, offset, rest = self.bones[i]
-            p, q = np.array(offset) + turned(np.array(rest), p), times(np.array(rest), q)
+        above = self.index[hand]
+        p, q = self.rest(above)
+        self.index[name] = len(self.bones)
         self.bones.append([name, above, [round(float(v), 5) for v in turned(q * BACK, -p)], [round(float(v), 6) for v in q * BACK]])
         for item in objects(path, "MeshRenderer"):
             renderer = item.read()
@@ -441,9 +453,20 @@ class Member:
         weights = np.array(handler.m_BoneWeights, "f8").reshape(count, -1) if handler.m_BoneWeights else (np.arange(slots.shape[1]) == 0) * np.ones((count, 1))
         slots, weights = (np.pad(a, ((0, 0), (0, max(0, 4 - a.shape[1]))))[:, :4] for a in (slots, weights))
         weights = weights / weights.sum(1, keepdims=True)
+        # Most meshes are drawn where they belong on the body, but some, like a flower for the hair, around
+        # a middle of their own. What the mesh knows of its bones puts either kind in its place.
+        put = np.tile(np.eye(4)[:3], (len(bones), 1, 1))
+        for i, bind in enumerate(mesh.m_BindPose[:len(bones)]):
+            bind = np.array([[getattr(bind, f"e{row}{column}") for column in range(4)] for row in range(3)]) * np.outer(flip, [*flip, 1])
+            p, q = self.rest(bones[i])
+            put[i] = turned(q, bind.T).T
+            put[i, :, 3] += p
+        put = np.einsum("vk,vkij->vij", weights, put[slots])
+        normals = np.einsum("vij,vj->vi", put[:, :, :3], table(handler.m_Normals, 3) * flip)
+        normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
         about = {
             "name": renderer.m_GameObject.read().m_Name, "count": count,
-            "position": self.add((table(handler.m_Vertices, 3) * flip).astype("<f4")), "normal": self.add((table(handler.m_Normals, 3) * flip).astype("<f4")),
+            "position": self.add((np.einsum("vij,vj->vi", put[:, :, :3], table(handler.m_Vertices, 3) * flip) + put[:, :, 3]).astype("<f4")), "normal": self.add(normals.astype("<f4")),
             "uv": self.add(table(handler.m_UV0, 2).astype("<f4")), "joints": self.add(bones[slots].astype("<u2")), "weights": self.add(weights.astype("<f4")), "parts": []}
         for i, triangles in enumerate(handler.get_triangles()):
             order = np.array(triangles, "i8").reshape(-1, 3)[:, ::-1]
@@ -462,7 +485,7 @@ class Member:
                 name = channel.name.split(".")[-1]
                 if moves and name in CHANNELS:
                     self.faces[CHANNELS.index(name)] = [self.add(np.array([v.index for v in moves], "<u2")),
-                                                        self.add((np.array([[v.vertex.x, v.vertex.y, v.vertex.z] for v in moves]) * flip).astype("<f4"))]
+                                                        self.add(np.einsum("vij,vj->vi", put[[v.index for v in moves], :, :3], np.array([[v.vertex.x, v.vertex.y, v.vertex.z] for v in moves]) * flip).astype("<f4"))]
             about["face"] = True
         self.meshes.append(about)
 
@@ -575,6 +598,8 @@ def main():
     parser.add_argument("--wash", type=float, default=0, metavar="0 TO 1")
     parser.add_argument("--peak", type=float, metavar="0 TO 1")
     parser.add_argument("--sides-off", action="store_true")
+    parser.add_argument("--beside", type=int, default=1, metavar="FILMS")
+    parser.add_argument("--sharp", action="store_true")
     parser.add_argument("--fixed", action="store_true")
     parser.add_argument("--together", action="store_true",
                         help="passages the members dance half a second or so after each other are danced at once: the game cuts away while they fall behind")
@@ -606,12 +631,24 @@ def main():
         if w < 16:  # One plain colour.
             sheet.save(out / file, lossless=True)
             return
-        tall, large = w * FRAME[1] / FRAME[0], Image.new("RGB", (columns * FRAME[0], rows * FRAME[1]))
-        for i in range(columns * rows):
+        count, beside, large = columns * rows, args.beside, Image.new("RGB", (columns * FRAME[0], rows * FRAME[1]))
+        melt = FRAME[0] // beside // 8 if beside > 1 else 0  # So far they reach into each other.
+        size = (FRAME[0] + melt * (beside - 1)) // beside, FRAME[1]
+        tall = w * size[1] / size[0]
+
+        def frame(i):
             x, y = i % columns, i // columns
-            top = y * h + (h - tall) / 2  # Leave out a little above and below.
-            frame = sheet.crop((x * w, y * h, (x + 1) * w, (y + 1) * h)).resize(FRAME, Image.LANCZOS, (0, top - y * h, w, top - y * h + tall))
-            large.paste(frame.filter(ImageFilter.GaussianBlur(FRAME[0] / w * 1.25)), (x * FRAME[0], y * FRAME[1]))
+            top = (h - tall) / 2  # Leave out a little above and below.
+            drawn = sheet.crop((x * w, y * h, (x + 1) * w, (y + 1) * h)).resize(size, Image.LANCZOS, (0, top, w, top + tall))
+            return drawn if args.sharp else drawn.filter(ImageFilter.GaussianBlur(size[0] / w * 1.25))
+
+        edge = Image.linear_gradient("L").rotate(90).resize((max(1, melt), size[1]))
+        mask = Image.new("L", size, 255)
+        mask.paste(edge, (0, 0))
+        for i in range(count):
+            x, y = i % columns * FRAME[0], i // columns * FRAME[1]
+            for k in range(beside):
+                large.paste(frame((i + k * count // beside) % count), (x + k * (size[0] - melt), y), mask if k else None)
         large.save(out / file, quality=86, method=6)
 
     length = sound(bundle(f"song3_{args.song or args.code}.acb"), out / f"{args.id}.mp3", args.key)
@@ -665,6 +702,7 @@ def main():
             grips.append([grip(member, takes[take][0], bones, takes[take][1], where, turn_) for _, where, turn_ in held[take]])
         for i, (item, _, _) in enumerate(held[take]):
             member.hold(f"PROP_{i}", grips[take][i][0], bundle("chara_item_" + "_".join(item.split("_")[:2])), out)
+        number = number.split("_")[0]
         _, name, japanese, chinese = roster[number]
         faces = next(entry["expressions"] for entry in looks if entry["cid"] == number)
         sparse = lambda values: {i: round(v / 100, 3) for i, v in enumerate(values[:32]) if v}
