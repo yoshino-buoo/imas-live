@@ -68,7 +68,7 @@ THIN = {"skin": .002}, .008  # How far, in metres, skin and all else may end fro
 SIDE = 768  # Of the largest pictures. Nobody sees them from nearer.
 LATE = 8  # Pictures the lips' numbers come after the voice.
 AROUND = "around.webp"  # What foil and metal mirror.
-LOCKS, ALL = 44, 400  # Bones of hair that swing, and how many where only half of them are on at a time.
+LOCKS, ALL = 52, 400  # Bones of hair that swing, and how many where only half of them are on at a time.
 # On a stage all that swings in the game does so here: ribbons and belts, and whatever else hangs on a dress.
 LOOSE = (*scsp.KINDS, ("streamer", "streamer|^spine_bow|belt|ornament"), ("charm", "^(?!opai)"))
 # The page moves these bones itself and knows them by the names of the first shows.
@@ -525,6 +525,11 @@ def above(parents, i):
         i = parents[i]
 
 
+def hangs(item):
+    """Is it cloth? Hair swings by springs of its own, but a ribbon in it is cloth like any other."""
+    return item["script"] == "MagicaCloth" and next((kind for kind, name in LOOSE if re.search(name, item["on"].strip(), re.I)), "hair") != "hair"
+
+
 def sheets(member, names, bones, cloth, solids, parts):
     """All clothes that hang, with every number the game gives them (MagicaCloth 2, its manual says what
     each one means), and the round parts of the body they stay out of. The page moves them by the same rules."""
@@ -534,7 +539,7 @@ def sheets(member, names, bones, cloth, solids, parts):
     legs = {item["data"]["clothController"]: item["data"] for item in cloth if item["script"] == "SkirtConstraint"}
     place, exact = lambda i: member.world[i][:3, 3], lambda v, digits=4: [round(float(x), digits) for x in v]
     for item in cloth:
-        if item["script"] != "MagicaCloth" or re.match("hair|opai", item["on"], re.I):
+        if not hangs(item):
             continue
         its, chains = item["data"]["serializeData"], []
         for root in its["rootBones"]:
@@ -606,7 +611,7 @@ def dressed(folder, out, name, mirror, changes=(), size=SIDE):
     wanted |= {names[bone] for bone in human.names if bone in names} | {names[bone] for _, bone, _ in helper if bone in names and bone.startswith(SIDES)}
     wanted |= {names[s[end]] for s in springs["bones"] for end in ("bone", "tip")} | {names[b["bone"]] for b in springs["bodies"]}
     cloth, below = json.loads((folder / "cloth.json").read_text(encoding="utf-8")), {i: bone["parent"] for i, bone in enumerate(parts.bones)}
-    roots = {names[root] for item in cloth if item["script"] == "MagicaCloth" and not re.match("hair|opai", item["on"], re.I) for root in item["data"]["serializeData"]["rootBones"]}
+    roots = {names[root] for item in cloth if hangs(item) for root in item["data"]["serializeData"]["rootBones"]}
     wanted |= {names[item["bone"]] for item in parts.solids} | {i for i in below if roots & set(above(below, i))}
     member = Member(parts.bones, wanted)
     for kind, meshes in (("body", parts.body), ("hair", parts.hair)):

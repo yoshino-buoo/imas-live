@@ -310,8 +310,10 @@
       // Boards, not glass: the picture is clear at the feet and gone at the shoulders.
       #ifdef SHEER
         paint.rgb*=paint.a;
+      #else
+        paint.a=1.;
       #endif
-      gl_FragColor=vec4(paint.rgb*light*strength*exp(-high*1.9),1.);
+      gl_FragColor=vec4(paint.rgb*light*strength*exp(-high*1.9),paint.a);
     }`;
 
   // Every corner of a hard edge has a way out of its own, and a line drawn along them would break
@@ -480,7 +482,7 @@
           this.disposables.push(...materials);
         }
         const image = mesh.parts.map(p => new T.ShaderMaterial({vertexShader:FLOOR, fragmentShader:IMAGE, skinning:true, side:T.DoubleSide, defines:p.cut ? {CUT:1} : p.sheer ? {SHEER:1} : {},
-          ...(p.sheer ? {transparent:true, depthWrite:false, blending:T.AdditiveBlending} : {}), uniforms:{...this.uniforms, map:{value:picture(p.map)}}}));
+          ...(p.sheer ? {transparent:true, depthWrite:false, blending:T.CustomBlending, blendSrc:T.OneFactor, blendDst:T.OneMinusSrcAlphaFactor} : {}), uniforms:{...this.uniforms, map:{value:picture(p.map)}}}));
         mesh.parts.forEach((p, i) => { if (p.worn) this.wardrobe.push([...p.worn, image[i]]); });
         const mirrored = new T.SkinnedMesh(g, image);
         mirrored.name = about.id + ' · ' + mesh.name + ' · mirror';
