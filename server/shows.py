@@ -21,7 +21,9 @@ def _track(folder: Path) -> dict:
         raise ValueError("unexpected contents")
     if not (folder / file).is_file():
         raise ValueError(f"no {file}")
-    return {"file": file, "title": title, "bpm": bpm, "show": folder.name, "version": sha256(text).hexdigest()[:12]}
+    track = {"file": file, "title": title, "bpm": bpm, "show": folder.name, "version": sha256(text).hexdigest()[:12]}
+    # Songs that change their tempo on the way: [from second, beats a minute].
+    return {**track, "tempi": [[float(start), float(pace)] for start, pace in show["tempi"]]} if show.get("tempi") else track
 
 
 def register_shows(app: web.Application, playlist: Path, shows: Path) -> frozenset[str]:

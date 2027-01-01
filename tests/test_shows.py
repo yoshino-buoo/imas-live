@@ -36,6 +36,17 @@ class ShowTests(unittest.IsolatedAsyncioTestCase):
             part = await client.get("/music/hanazakari.mp3", headers={"Range": "bytes=1-2"})
             self.assertEqual((part.status, await part.read()), (206, b"p3"))
 
+    async def test_a_song_may_change_its_tempo(self):
+        self.show("iv", tempi=[[0, 123], [29.268, 151]])
+        self.show("steady")
+        app = web.Application()
+        register_shows(app, self.playlist, self.shows)
+        async with TestClient(TestServer(app)) as client:
+            text = await (await client.get("/music/playlist.js")).text()
+            tracks = {track["show"]: track for track in json.loads(text[text.rindex("= [") + 2:text.rindex(".concat")])}
+            self.assertEqual(tracks["iv"]["tempi"], [[0, 123], [29.268, 151]])
+            self.assertNotIn("tempi", tracks["steady"])
+
     async def test_skips_incomplete_or_unexpected_folders(self):
         self.show("silent", song=None)
         self.show("other", id="hanazakari")

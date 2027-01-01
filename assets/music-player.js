@@ -296,7 +296,8 @@
       option.dataset.index = idx;
       option.setAttribute("role", "option");
       option.setAttribute("aria-selected", String(tr.key === selectedKey));
-      option.textContent = tr.title + (tr.bpm ? " (" + tr.bpm + " BPM)" : "");
+      const paces = tr.tempi?.map(([, pace]) => pace);
+      option.textContent = tr.title + (paces ? ` (${Math.min(...paces)}–${Math.max(...paces)} BPM)` : tr.bpm ? " (" + tr.bpm + " BPM)" : "");
       fragment.appendChild(option);
     });
     options.appendChild(fragment);
@@ -423,22 +424,30 @@
     playTick(high);
   }
 
+  function setTempo(tempo) {
+    const bpmEl = $("bpm");
+    if (!tempo || !bpmEl) return;
+    bpmEl.value = Math.max(80, Math.min(220, Math.round(tempo)));
+    bpmEl.dispatchEvent(new Event("input"));
+  }
+
   function applyBeat() {
-    if (curTrack?.bpm) {
-      const bpmEl = $("bpm");
-      if (bpmEl) {
-        bpmEl.value = Math.max(80, Math.min(220, Math.round(curTrack.bpm)));
-        bpmEl.dispatchEvent(new Event("input"));
-      }
-    }
+    setTempo(curTrack?.tempi?.[0][1] || curTrack?.bpm);
     window.__resetBeat?.();
   }
 
-  for (const event of ["playing", "seeked"]) {
-    audio.addEventListener(event, () => {
-      if (loadedKey && (curTrack?.performance || curTrack?.show) && !audio.paused) window.__resetBeat(audio.currentTime);
-    });
+  // A song may change its tempo on the way. Beats are counted from where the present one begins.
+  let nextTempo = 0;
+  function keepBeat() {
+    clearTimeout(nextTempo);
+    if (!loadedKey || !(curTrack?.performance || curTrack?.show) || audio.paused) return;
+    const now = audio.currentTime, tempi = curTrack.tempi || [[0]];
+    const [from, tempo] = tempi.filter(([start]) => start <= now).pop() || tempi[0], next = tempi.find(([start]) => start > now);
+    setTempo(tempo);
+    window.__resetBeat(now - from);
+    if (next) nextTempo = setTimeout(keepBeat, (next[0] - now) * 1000 + 5);
   }
+  for (const event of ["playing", "seeked"]) audio.addEventListener(event, keepBeat);
 
   function setRoomSong(track, position, playing, delay = 0) {
     if (!roomJoined || !canControl() || !track?.shared) return;

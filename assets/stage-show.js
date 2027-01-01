@@ -330,9 +330,8 @@
     const places = cue.places(time), singers = cue.singers(time)?.[1], vowel = cue.lips(time)?.[1] ?? -1;
     cue.lamps.forEach((lamp, i) => { const c = lamp(time), k = calm(show, Math.max(...c)) ** 2; lamps[i].setRGB(...c.map(v => v * k)); });
     lampsOn = true;
-    const upright = innerWidth < innerHeight * .8 ? .72 : 1;
     cast.dancers.forEach((dancer, i) => {
-      const [wide, z, degrees] = places[i], x = wide * upright; // Nobody out of the picture on an upright phone.
+      const [x, z, degrees] = places[i];
       const face = cue.faces[i](time), light = cue.light[i](time);
       dancer.pose(time, dt, [x, DECK, DEPTH + z, degrees * Math.PI / 180]);
       dancer.express(face ? face[1] : 0, face?.[2], singers?.[i] ? cue.mouths?.[i](time)?.[1] ?? vowel : -1, dt);

@@ -8,16 +8,22 @@
 FOLDER holds bundles you already have: dan_CODE_01.imo, scrobj_CODE,
 song3_CODE.acb, facial_chara, the pictures the script names, and for each member
 cb_COSTUME_LETTER with ch_COSTUME_NUMBER. --cast lists the members in the order
-of their places, each with the letter of the costume and the height in cm. --key is
+of their places, each with the letter of the costume and the height in cm. Costumes
+with an x before the letter are the first one in other colours: they hold no more
+than the pictures, in cb_COSTUME_xb and ch_COSTUME_xb, and need cb_COSTUME_a too. --key is
 the number the songs of the game are locked with; it is not kept here.
 
 --stand gives each member one place for the whole song, as metres across (to the
 right as the audience sees it) and forwards: --stand=1:0,-1:0. Use it where the
-script moves them about behind its cuts.
+script moves them about behind its cuts. --then gives other places from a second on,
+--then 130=1.2:0,-1.2:0: they get there beforehand, a little with every step. It is
+meant for the picture at the end, which may need some more room here and there.
 
 --lift, from 0 to 1, brightens the members, the boards and the big screen, dark
 passages most of all: some scripts are written for a camera close by. --wash, also
 from 0 to 1, keeps the lamps and the big screen glowing where the script turns them off.
+
+--sides-off leaves out the two lamps of our own hall in front of the stage, left and right.
 
 --peak, below 1, holds the light back where it is brightest and leaves the rest alone.
 
@@ -236,7 +242,13 @@ def rgb(colour, scale=1):
     return [round(min(4, colour[k] * scale), 3) for k in "rgb"]
 
 
-def cues(path, members, picture, stand=None):
+def tempi(path):
+    """Each tempo of the song: from which second, from which tick of the script, beats a minute."""
+    found = next(data["ct"] for item in objects(path, "MonoBehaviour") if "ct" in (data := item.read_typetree()))
+    return [[round(change["absTime"], 3), change["tick"], change["tempo"]] for change in found]
+
+
+def cues(path, members, picture, length, stand=None):
     parts = {}
     for item in objects(path, "MonoBehaviour"):
         data = item.read_typetree()
@@ -246,9 +258,10 @@ def cues(path, members, picture, stand=None):
     # Layers above 0 belong to the special appeals.
     events = sorted((e for part in (common, wide) for e in part["scenario"] if e["layer"] == 0), key=lambda e: e["absTime"])
     of = lambda kind: (e for e in events if e["type"] == kind)
-    ticks = next(e for e in reversed(events) if e["tick"] > 0)
-    second = ticks["absTime"] / ticks["tick"]
-    at, last = lambda e: round(e["absTime"], 3), lambda e: round(e["duration"] * second, 3)
+    paces = tempi(path)
+    # How long something lasts is told in ticks, 480 to a beat, which are shorter where the song is faster.
+    second = lambda tick: sum((min(tick, end) - start) / 8 / pace for (_, start, pace), end in zip(paces, [p[1] for p in paces[1:]] + [float("inf")]) if tick > start)
+    at, last = lambda e: round(e["absTime"], 3), lambda e: round(second(e["tick"] + e["duration"]) - second(e["tick"]), 3)
     count = len(members)
     idols = script("import-mltd-models")
     paint, names = idols.colours(), {int(entry[0][:3]): entry[2] for entry in idols.ROSTER}
@@ -274,7 +287,7 @@ def cues(path, members, picture, stand=None):
         """The dance file is longer than the song: who dances which part of it, from when on, as seconds ahead of the song."""
         found = [[0, 0]]
         for e in of(PART):
-            if e["idol"] == 11 + i:
+            if e["idol"] == 11 + i and e["absTime"] < length:
                 ahead = round((e["seekFrame"] - int(e["absTime"] * 60)) / 60, 4)
                 if e["absTime"] == 0:
                     found[0][1] = ahead
@@ -292,7 +305,7 @@ def cues(path, members, picture, stand=None):
         screen.append([at(e), last(e), pictures.index(name) if name else -1, lit(e), rgb(flash) + [round(flash["a"], 3)],
                        e["vjparam"]["col"], e["vjparam"]["row"], e["vjparam"]["speed"]])
     return {
-        "places": [[0, stand]] if stand else [[at(e), [[-v["x"], v["z"], -v["w"]] for v in e["formation"][:count]]] for e in of(PLACES) if len(e["formation"]) >= count],
+        "places": stand if stand else [[at(e), [[-v["x"], v["z"], -v["w"]] for v in e["formation"][:count]]] for e in of(PLACES) if len(e["formation"]) >= count],
         "parts": [parts_of(i) for i in range(count)],
         "faces": [[[at(e), e["param"], int(bool(e["eyeclose"]))] for e in of(FACE) if e["idol"] == i] for i in range(count)],
         # Mostly one line for whoever sings. Songs in which two sing different words have one for each.
@@ -366,6 +379,7 @@ class Member:
     def __init__(self):
         self.bones, self.index, self.blob = [], {}, bytearray()
         self.meshes, self.shapes, self.springs, self.faces = [], [], [], {}
+        self.paint = {}  # Pictures to take instead of those the model names.
 
     def add(self, values):
         self.blob += b"\0" * (-len(self.blob) % 4)
@@ -455,6 +469,7 @@ class Member:
     def material(self, source, out):
         saved = source.m_SavedProperties
         pictures = {name: t.m_Texture.read() for name, t in saved.m_TexEnvs if t.m_Texture.path_id and name in ("_MainTex", "_SubTex")}
+        pictures = {name: self.paint.get(t.m_Name, t) for name, t in pictures.items()}
         colours, floats = dict(saved.m_Colors), dict(saved.m_Floats)
         shader, main = source.m_Shader.read().m_ParsedForm.m_Name, pictures["_MainTex"]
         image, eye = main.image.convert("RGBA"), shader.endswith("CharEye")
@@ -516,6 +531,23 @@ def unlock(data, target, key):
     return round((blocks * 1024 - delay - padding) / 44100, 3)
 
 
+def share(out):
+    """Cloth that shines and cloth that does not often come from one picture. Under two names it would travel twice."""
+    first, same = {}, {}
+    for path in sorted(out.glob("*.webp")):
+        same[path.name] = first.setdefault(path.read_bytes(), path.name)
+    about = {path: json.loads(path.read_text(encoding="utf-8")) for path in out.glob("*.json")}
+    parts = [part for member in about.values() for mesh in member["meshes"] for part in mesh["parts"]]
+    for part in parts:
+        part["map"] = same[part["map"]]
+    used = {part["map"] for part in parts} | {part[key][0] for part in parts for key in ("sheen", "shine") if key in part}
+    for name, kept in same.items():
+        if name != kept and name not in used:
+            (out / name).unlink()
+    for path, member in about.items():
+        path.write_text(json.dumps(member, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
 def keep(show, out):
     """Name the finished show by what is in it and put it where the page looks."""
     # Pages keep the files under this name until something in them changes.
@@ -538,9 +570,11 @@ def main():
     parser.add_argument("--costume", required=True)
     parser.add_argument("--cast", nargs="+", required=True, metavar="LETTER:NUMBER:HEIGHT")
     parser.add_argument("--stand", type=lambda text: text.split(","), metavar="ACROSS:FORWARDS,...")
+    parser.add_argument("--then", nargs="+", default=[], metavar="SECOND=ACROSS:FORWARDS,...")
     parser.add_argument("--lift", type=float, default=0, metavar="0 TO 1")
     parser.add_argument("--wash", type=float, default=0, metavar="0 TO 1")
     parser.add_argument("--peak", type=float, metavar="0 TO 1")
+    parser.add_argument("--sides-off", action="store_true")
     parser.add_argument("--fixed", action="store_true")
     parser.add_argument("--together", action="store_true",
                         help="passages the members dance half a second or so after each other are danced at once: the game cuts away while they fall behind")
@@ -554,9 +588,10 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9-]{1,32}", args.id):
         parser.error("the id may use small letters, digits and hyphens")
-    if args.stand and len(args.stand) != len(args.cast):
-        parser.error("--stand needs a place for every member")
-    stand = [[*map(float, place.split(":")), 0] for place in args.stand or []]
+    stand = [[float(start), [[*map(float, place.split(":")), 0] for place in places]] for start, places in
+             [(0, args.stand or []), *((start, places.split(",")) for start, places in (entry.split("=") for entry in args.then))]]
+    if (args.stand or args.then) and any(len(places) != len(args.cast) for _, places in stand):
+        parser.error("--stand and --then need a place for every member")
     bundle = lambda name: args.folder / f"{name}.unity3d"
     members = [entry.split(":") for entry in args.cast]
     roster = {entry[0]: entry for entry in script("import-mltd-models").ROSTER}
@@ -593,7 +628,10 @@ def main():
         raise SystemExit("The members do not hold the same things")
     grips = []  # For each dance.
     show = {"id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": args.wash, "file": f"{args.id}.mp3", "length": length,
-            "dance": {"fps": FPS, "frames": len(moves), "bones": bones}, **cues(bundle(f"scrobj_{args.script or args.code}"), members, picture, stand), "cast": []}
+            "dance": {"fps": FPS, "frames": len(moves), "bones": bones}, **cues(bundle(f"scrobj_{args.script or args.code}"), members, picture, length, args.stand and stand), "cast": []}
+    paces = tempi(bundle(f"scrobj_{args.script or args.code}"))
+    if len(paces) > 1:
+        show["tempi"] = [[start, pace] for start, _, pace in paces]
     if args.each:
         show["parts"] = [[[at, round(ahead + ends[i] / FPS, 4)] for at, ahead in part] for i, part in enumerate(show["parts"])]
     if args.together:
@@ -608,6 +646,8 @@ def main():
         part, offset = show["parts"][int(who)], lambda i: ends[int(i)] / FPS if args.each else 0
         after = [ahead_ for at_, ahead_ in part if at_ <= end][-1]
         part[:] = sorted([p for p in part if not start <= p[0] <= end] + [[start, round(ahead + offset(whose), 4)], [end, after]])
+    if args.sides_off:
+        show["sidesOff"] = True
     if args.fixed:
         show["fixed"] = True
     if args.peak:
@@ -616,6 +656,9 @@ def main():
     looks = next(objects(bundle("facial_chara"), "MonoBehaviour")).read_typetree()["charaParams"]
     for place, (letter, number, height) in enumerate(members):
         member, take = Member(), place if args.each else 0
+        if letter.startswith("x"):
+            member.paint = {t.m_Name.replace(f"_{letter}_", "_a_"): t for part in ("cb", "ch") for item in objects(bundle(f"{part}_{args.costume}_{letter}"), "Texture2D") for t in [item.read()]}
+            letter = "a"
         member.read(bundle(f"cb_{args.costume}_{letter}"), out)
         member.read(bundle(f"ch_{args.costume}_{number}"), out)
         if len(grips) <= take:  # All members have the same arms.
@@ -638,6 +681,7 @@ def main():
         show["dance"]["things"] = {"names": [f"PROP_{i}" for i in range(len(held[0]))], "fps": FPS * FINE, "frames": len(reach)}
         data += reach.astype("<f4").tobytes() + (ways * 32767).round().astype("<i2").tobytes()
     (out / "dance.bin").write_bytes(data)
+    share(out)
     keep(show, out)
 
 

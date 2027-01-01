@@ -27,7 +27,7 @@ window.concertCatalog = (() => {
       if (tracks.some(t => t.key === key)) return;
       const title = (typeof item === "object" && item.title) ? item.title : file.replace(/\.mp3$/i, "");
       const bpm = (typeof item === "object" && Number.isFinite(+item.bpm)) ? +item.bpm : null;
-      tracks.push({ key, file, title, bpm, fileObj: null, shared: true,
+      tracks.push({ key, file, title, bpm, tempi: item.tempi, fileObj: null, shared: true,
                     performance: window.SITE_CONFIG?.concertPack ? item.performance : undefined,
                     show: window.SITE_CONFIG?.concertPack ? undefined : item.show, version: item.version });
     });
@@ -37,7 +37,7 @@ window.concertCatalog = (() => {
   // Older playlist entries have no series metadata. Keep unknown shows selectable.
   const seriesById = new Map([
     ['relations', '765'],
-    ...['denpa-kanshou', 'diamond-joker', 'hanamuke-no-tori', 'hanazakari', 'hyakka-gekka'].map(id => [id, 'million']),
+    ...['denpa-kanshou', 'diamond-joker', 'hanamuke-no-tori', 'hanazakari', 'hyakka-gekka', 'iv'].map(id => [id, 'million']),
     ...['brand-new', 'muzyuryoku-shuttle', 'nation-blue', 'otahen-anthem', 'sunshine-see-may', 'tulip'].map(id => [id, 'cinderella']),
     ...['countdown-love', 'deinei-meimei', 'summer-night-paradise'].map(id => [id, 'shiny'])
   ]);
