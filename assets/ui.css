@@ -92,9 +92,10 @@ html{touch-action:pan-x pan-y}
 body .sheet.open{
   top:calc(var(--controls-bottom,56px) + 8px);max-height:var(--room,calc(100dvh - var(--controls-bottom,56px) - 20px));animation:pop-in .15s ease-out
 }
+body .sheet.open[data-turned]{animation:none} /* It takes the place of another tab. */
 /* panels.js sets where a panel opens (--x) and how tall it may be (--room).
    Panels with tabs or levels keep one height, so nothing jumps between them. */
-body #panel.open,#penColPop.open{height:min(620px,var(--room,100dvh))}
+body #panel.open,#penColPop.open,body:not(:has(#vidBtn[hidden])) :is(#vidPanel,#showPanel,#bgmPanel).open{height:min(620px,var(--room,100dvh))}
 .sheet .tabp.on{flex:1 1 auto}
 .sheet,#penColPop{
   border:1px solid var(--line);border-radius:var(--r-l);background:var(--solid);color:var(--text);
@@ -499,6 +500,10 @@ html.chat-open #bar #autoTempo{width:38px;padding:0;justify-content:center;font-
     padding-bottom:var(--safe-b);animation:sheet-in .22s ease-out
   }
   body #panel.open,#penColPop.open{height:min(68dvh,620px)}
+  /* Taller, for three rows of covers. The tools at the top stay free. */
+  body:not(:has(#vidBtn[hidden])) :is(#vidPanel,#showPanel,#bgmPanel).open{
+    height:80dvh;max-height:min(100dvh - var(--controls-bottom,110px) - 8px,100dvh - var(--keyboard,0px) - 12px)
+  }
   /* More hangs where messages usually appear, so they move to just above the dock */
   body:has(#dockMore:not([hidden])) #toast{top:auto;bottom:calc(var(--dock-space,150px) + 10px)}
   body:has(#dockMore:not([hidden])):has(.dkUo:not([hidden])) #toast{margin-bottom:48px}

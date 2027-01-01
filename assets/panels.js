@@ -62,6 +62,7 @@
   function turnTo(id) {
     if (isOpen(id)) return;
     turning = true;
+    $(id).toggleAttribute('data-turned', Object.keys(parts).some(isOpen));
     if (id === 'showPanel') {
       closeOthers(id);
       $(id).classList.add('open');
@@ -131,8 +132,9 @@
       if (parts[id]) takeTabs(id);
       place(id);
     }
+    else $(id).removeAttribute('data-turned');
     // The tutorial closes panels without telling their buttons.
-    else if ($(popups[id]).getAttribute('aria-expanded') === 'true') $(popups[id]).setAttribute('aria-expanded', 'false');
+    if (!isOpen(id) && $(popups[id]).getAttribute('aria-expanded') === 'true') $(popups[id]).setAttribute('aria-expanded', 'false');
   }).observe($(id), {attributes:true, attributeFilter:['class']});
   window.addEventListener('resize', placeOpen);
   // The chat ends above the dock on tablets (room-layout.css).
