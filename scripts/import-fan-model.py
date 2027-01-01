@@ -206,6 +206,25 @@ def refresh_index():
         ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def share_pictures(folder):
+    """Keep pictures that came out alike once. Several materials may use one picture, and the front
+    and the back of hair are the same where nothing is cut out. Under two names it travels twice."""
+    path, first, spare = folder / "model.json", {}, set()
+    model = json.loads(path.read_text(encoding="utf-8"))
+    for entry in model["meshes"]:
+        for key in ("map", "shade"):
+            name = entry[key]
+            entry[key] = first.setdefault(hashlib.sha256((folder / name).read_bytes()).digest(), name)
+            if entry[key] != name:
+                spare.add(name)
+    if spare:
+        path.write_text(json.dumps(model, ensure_ascii=False, indent=1), encoding="utf-8")
+    # The page shows a sheen and a halo in another way, so those keep a file of their own.
+    for name in spare - {name for entry in model["meshes"] for name in (entry.get("sheen"), entry.get("halo", {}).get("picture"))}:
+        (folder / name).unlink()
+    return spare
+
+
 def build(args, fail):
     if not args.id.isascii() or not args.id.isalnum() or args.id != args.id.lower():
         fail("id must be lowercase letters and digits")
@@ -486,6 +505,7 @@ def build(args, fail):
         "joints": {**{name: rig.position(source) for source, name in JOINTS.items()},
                    **{joint: rig.position(bone) for bone, joint in rig.swinging.items()}}, "meshes": meshes,
     }, ensure_ascii=False, indent=1), encoding="utf-8")
+    share_pictures(out)
     fan_grip.update(out)
     fan_figure.update(out)
     size = sum(path.stat().st_size for path in out.iterdir())
