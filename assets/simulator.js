@@ -61,8 +61,8 @@ const STICK_VERTEX=`#include <begin_vertex>
 // Two lights that do not stay one colour. 1 lets the colours of the rainbow run up the tube, 2 takes the
 // whole stick slowly through them. The first is painted in the shaders from "stickRun": on or off, and how
 // far it has come. The second only changes the colour of the material.
-// The tube shows STICK_PART of the rainbow at a time, two or three colours.
-const STICK_PART=.4,STICK_ROUNDS=[0,.4*STICK_PART,1/6]; // Rounds a second.
+// The tube shows STICK_PART of the rainbow at a time, about two colours. They run .56 of its length a second.
+const STICK_PART=.4/1.4,STICK_ROUNDS=[0,.56*STICK_PART,1/6]; // Rounds a second.
 const STICK_HUE=`uniform vec2 stickRun;
 const float PART=${STICK_PART.toFixed(3)};
 vec3 stickHue(float at){
@@ -1963,6 +1963,10 @@ const sceneActions = [
     press: () => callAction('wotageiWall') },
 ];
 const sceneActionById = new Map(sceneActions.map(action => [action.id, action]));
+// The letters are all taken. In the order of the places in the dock.
+const techniqueKeys = {
+  'technique:call-ovation': ['Digit1'], 'technique:call-offbeat-strike': ['Digit2'], 'technique:call-quick-swing': ['Digit3'],
+};
 const keyOverrides = new Map();
 const activeActionInputs = new Map();
 const keyDownActions = new Map();
@@ -1998,8 +2002,9 @@ function actionKeys(id, bindings = keyOverrides) {
     const code = bindings.get(id);
     return code ? [code] : [];
   }
-  const keys = sceneActionById.get(id)?.keys ?? [];
-  if (id !== 'peacock' || !bindings.size) return keys;
+  const keys = sceneActionById.get(id)?.keys ?? techniqueKeys[id] ?? [];
+  if (!bindings.size) return keys;
+  // A key the visitor gave to something else before it became the usual one here stays theirs.
   const assigned = new Set(bindings.values());
   return keys.filter(code => !assigned.has(code));
 }
@@ -2133,14 +2138,8 @@ addEventListener('keydown', event => {
     event.preventDefault();
     return;
   }
-  let action = sceneActions.find(item => actionKeys(item.id).includes(event.code));
-  if (!action) {
-    for (const [id, code] of keyOverrides) {
-      if (code !== event.code || !id.startsWith('technique:')) continue;
-      action = sceneAction(id);
-      if (action) break;
-    }
-  }
+  const pressed = item => actionKeys(item.id).includes(event.code);
+  const action = sceneActions.find(pressed) ?? techniqueActions().find(pressed);
   if (!action) return;
   event.preventDefault();
   if (event.repeat || keyDownActions.has(event.code)) return;
@@ -2508,7 +2507,7 @@ function _trackPresence(){
     u.ws.send(JSON.stringify({
       topic:u.topic,event:"presence",
       payload:{type:"presence",event:"track",payload:{
-        pid:u.myPid,n:et.name||__T("ゲスト"),c:et.color,avatar:ie.avatar,
+        pid:u.myPid,n:et.name||__T("プロデューサー"),c:et.color,avatar:ie.avatar,
         il:n.itemL|0,ir:n.itemR|0,pk:n.pkOn?1:0,pb:n.pkBri|0,cl:pc.l,cr:pc.r,fl:pc.fl,fr:pc.fr,o:n.oshiI|0,
         bk:n.wBack?1:0,lf:n.wLift?1:0,wv:n.wave?1:0,ut:n.uoType,us:n.uoSt===2?1:0,ua:n.uoSt===2?Math.round(Math.max(0,n.uoAge)):-1,
         ej:_photo.ejected?1:0,au:autoShared(),
@@ -2582,7 +2581,7 @@ function _syncPeersFromPres(){
     const m=metas[metas.length-1];
     list.push({
       pid:String(pid),
-      name:String(m.n||__T("ゲスト")).slice(0,12),
+      name:String(m.n||__T("プロデューサー")).slice(0,12),adm:m.adm===1,
       color:/^#[0-9a-f]{6}$/i.test(m.c||"")?m.c:"#f4f1ff",
       avatar:typeof m.avatar==="string"?m.avatar:null,
       il:Math.max(0,Math.min(2,m.il|0)),ir:Math.max(0,Math.min(2,m.ir|0)),
@@ -2630,7 +2629,7 @@ function _syncPeersFromPres(){
     if(item.us&&p.S.uoSt===0){p.S.uoSt=2;p.S.uoIgn=!0;p.S.uoAge=Math.max(0,item.ua);p.S.uoBri=_calcUoBri(p.S.uoType,p.S.uoAge)}
     _setPeerCols(p.rig,item);
   });
-  u.list=list.map(x=>[x.pid,x.name,x.color]);
+  u.list=list.map(x=>[x.pid,x.name,x.color,x.adm]);
   window.RoomVoice?.setPlayers(u.list);
   u.order=list.map(x=>x.pid);
   u.peak=Math.max(u.peak||0,list.length);
@@ -2934,9 +2933,10 @@ function _makeInviteUrl(code){
   return url.toString();
 }
 
+const isAdmin=pid=>u.list.some(member=>member[0]===pid&&member[3]);
 const roomChat=window.createRoomChat({
   sender:et,inRoom:()=>T,connected:()=>roomConnection.ready,
-  submit:message=>_sendAct("msg",message),tell:tt,queueViewportResize
+  submit:message=>_sendAct("msg",message),tell:tt,queueViewportResize,isAdmin:()=>isAdmin(u.myPid)
 });
 
 const roomMedia = window.createRoomMedia({room:u, connected:Be, toast:tt, chat:roomChat});
@@ -3044,13 +3044,13 @@ function _onRoomAction(act){
     // Everybody exchanges the two at once; those concerned then confirm their own seat.
     if(act.a===act.f&&swapSeats(act.a,act.b)&&act.b===u.myPid){
       _trackPresence();
-      const name=u.peers.get(act.a)?.name||__T("ゲスト");
+      const name=u.peers.get(act.a)?.name||__T("プロデューサー");
       tt(__I18N.lang==="ja"?name+" と場所が入れ替わりました":name+" 和你交换了位置");
     }
     return;
   }
   const peer=u.peers.get(act.f);window.mygoWotagei?.peerAct?.(act.f,act.k,act);
-  if(act.k==="msg"){const nm=(peer&&peer.name)||act.n||__T("ゲスト"),cl=act.c||(peer&&peer.tag&&peer.tag.style.borderColor)||"#e22b30";roomChat.add(nm,cl,act.m,!1);roomChat.showPeer(peer,act.m);return}
+  if(act.k==="msg"){const nm=(peer&&peer.name)||act.n||__T("プロデューサー"),cl=act.c||(peer&&peer.tag&&peer.tag.style.borderColor)||"#e22b30";roomChat.add(nm,cl,act.m,!1,isAdmin(act.f));roomChat.showPeer(peer,act.m);return}
   if(act.k==="vcd")return;
   if(act.k==="auto"){
     // Kept with what is known of this person, which is read again when others change.
@@ -3163,9 +3163,9 @@ function pe(){
   const ul=r("roomList"),shown=JSON.stringify([__I18N.lang,u.list]);
   if(ul.dataset.shown===shown)return;
   ul.dataset.shown=shown;ul.textContent="";
-  u.list.forEach(([pid,name,col])=>{
+  u.list.forEach(([pid,name,col,adm])=>{
     const li=document.createElement("li"),ic=document.createElement("i"),sp=document.createElement("span");
-    ic.style.background=col;sp.className="nm";sp.textContent=name+(pid===u.myPid?__T("（自分）"):"");
+    ic.style.background=col;sp.className=adm?"nm adm":"nm";sp.textContent=name+(pid===u.myPid?__T("（自分）"):"");
     li.append(ic,sp);
     if(pid!==u.myPid){
       const btEl=document.createElement("button");
@@ -3387,7 +3387,7 @@ r("roomCopy").addEventListener("click",async()=>{
 r("roomList").addEventListener("click",ev=>{
   const btEl=ev.target.closest("button");
   if(!btEl||!Be())return;
-  const targetPid=btEl.dataset.pid,name=u.peers.get(targetPid)?.name||__T("ゲスト");
+  const targetPid=btEl.dataset.pid,name=u.peers.get(targetPid)?.name||__T("プロデューサー");
   if(!swapSeats(u.myPid,targetPid))return;
   _sendAct("swp",{a:u.myPid,b:targetPid});_trackPresence();
   tt(__I18N.lang==="ja"?name+" と場所を交換しました":"已与 "+name+" 交换位置");

@@ -18,7 +18,7 @@ window.__I18N?.register?.({
 
 // The room relay owns chat history. Only confirmed messages enter the local log
 // when the peer negotiated chat_ack.
-window.createRoomChat = function ({sender, inRoom, connected, submit, tell, queueViewportResize}) {
+window.createRoomChat = function ({sender, inRoom, connected, submit, tell, queueViewportResize, isAdmin}) {
   const byId = id => document.getElementById(id);
   const log = byId('chatLog');
   const box = byId('chatBox');
@@ -114,7 +114,7 @@ window.createRoomChat = function ({sender, inRoom, connected, submit, tell, queu
   window.addEventListener('langchange', syncLanguage);
   syncLanguage();
 
-  function add(name, color, text, isSelf) {
+  function add(name, color, text, isSelf, admin) {
     const line = document.createElement('div');
     line.className = 'cm';
     const dot = document.createElement('i');
@@ -124,7 +124,7 @@ window.createRoomChat = function ({sender, inRoom, connected, submit, tell, queu
     const time = [now.getHours(), now.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
     line.append(dot);
     for (const [key, value] of [
-      ['cn', String(name || __T("ゲスト")).slice(0, 12)],
+      [admin ? 'cn adm' : 'cn', String(name || __T("プロデューサー")).slice(0, 12)],
       ['ct', time],
       ['cx', String(text || '').slice(0, 100)],
     ]) {
@@ -183,7 +183,7 @@ window.createRoomChat = function ({sender, inRoom, connected, submit, tell, queu
   let lastSend = -Infinity;
 
   function display(item) {
-    item.line = add(item.n, item.c, item.m, true);
+    item.line = add(item.n, item.c, item.m, true, isAdmin());
     lastBubble = item;
     bubble.textContent = item.m.slice(0, 36);
     bubble.classList.add('show');
@@ -221,7 +221,7 @@ window.createRoomChat = function ({sender, inRoom, connected, submit, tell, queu
     if (!connected()) return tell(__T('连接恢复后再发送'));
     const now = performance.now();
     if (now - lastSend < 500) return tell(__T("送信が早すぎます（0.5秒ほど待ってね）"));
-    const payload = {n: sender.name || __T("ゲスト"), c: sender.color, m: text};
+    const payload = {n: sender.name || __T("プロデューサー"), c: sender.color, m: text};
     const ref = submit(payload);
     if (!ref) return tell(__T('消息未发送，请重试'));
     lastSend = now;

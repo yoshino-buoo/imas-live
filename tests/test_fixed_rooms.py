@@ -524,6 +524,19 @@ class FixedRoomTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(restored["can_control"])
         self.assertEqual(restored["video"], {**DOUYU, "at": 0})
 
+    async def test_everybody_is_told_who_is_an_administrator(self):
+        self.topic = "realtime:live_room_told"
+        cookie = await self.login()
+        track = lambda name: {"event": "track", "payload": {"n": name, "c": "#ffffff", "adm": 1}}  # Both claim it.
+        admin = await self.join("admin", cookie, existing=False, track=False)
+        await self.send(admin, "presence", track("one"))
+        await self.event(admin, "presence_state")
+        guest = await self.join("guest", track=False)
+        await self.send(guest, "presence", track("two"))
+        state = await self.event(guest, "presence_state")
+        self.assertEqual({pid: member["metas"][0].get("adm") for pid, member in state.items()}, {"admin": 1, "guest": None})
+        self.assertNotIn("adm", (await self.event(admin, "presence_state"))["guest"]["metas"][0])
+
     async def test_admin_can_moderate_ordinary_room_without_taking_host(self):
         self.topic = ORDINARY_TOPIC
         host = await self.join("host", existing=False)

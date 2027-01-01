@@ -1010,8 +1010,10 @@ class RoomRelay:
 
         room = self._rooms[topic]
         if event == "presence" and payload.get("event") == "track":
-            presence = {key: value for key, value in data.items() if key != "rv"}
+            presence = {key: value for key, value in data.items() if key not in ("rv", "adm")}
             presence["pid"] = pid
+            if peer.admin_session is not None:  # Nobody can say this of themselves.
+                presence["adm"] = 1
             if pid not in room.seq:
                 room.seq[pid] = room.next_seq
                 room.next_seq += 1

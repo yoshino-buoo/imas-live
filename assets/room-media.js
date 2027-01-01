@@ -290,7 +290,7 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
       did = ja ? "再生位置を変更しました" : "调整了播放进度";
       minor = true;
     }
-    const name = by.name || __T("ゲスト"), text = ja ? name + " が" + did : name + " " + did;
+    const name = by.name || __T("プロデューサー"), text = ja ? name + " が" + did : name + " " + did;
     toast(text);
     if (!minor) chat.system(() => text);
   }

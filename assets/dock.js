@@ -12,7 +12,7 @@
 
   // Places from left to right: two for the left hand, two each side of jump, two for the right hand.
   // The four in the middle are the visitor's own choice.
-  const MID_KEY = 'imas.dock-middle.v1', usual = ['uo-spin', 'clap', 'headbang', 'shoulder'];
+  const MID_KEY = 'imas.dock-middle.v1', usual = ['uo-spin', 'technique:call-ovation', 'technique:call-offbeat-strike', 'technique:call-quick-swing'];
   const fixed = ['wave-left', 'arm-left', 'arm-right', 'wave-right'];
   let middle = [...usual];
   try {

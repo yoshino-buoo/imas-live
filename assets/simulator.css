@@ -571,6 +571,14 @@ html:lang(ja) #memMap:after { content: "客席"; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Behind the names of administrators, among the members and in the chat. The server says who is one. */
+:is(#roomList .nm, #chatLog .cn).adm::after {
+  content: "（管理员）";
+  color: #ffd58a;
+}
+:lang(ja) :is(#roomList .nm, #chatLog .cn).adm::after {
+  content: "（管理者）";
+}
 #roomList button {
   flex: none;
   min-height: 34px;
