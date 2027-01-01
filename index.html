@@ -169,7 +169,7 @@ html{background:#050a14}
   };
 })();
 </script>
-<script src="./assets/language.js?v=ui-8"></script>
+<script src="./assets/language.js?v=ui-9"></script>
 <link rel="stylesheet" href="./assets/simulator.css?v=dock-8">
 <link rel="stylesheet" href="./assets/pen-menu.css?v=ui-6">
 <link rel="stylesheet" href="./assets/room-voice.css?v=imas-3">
@@ -178,7 +178,7 @@ html{background:#050a14}
 <link rel="stylesheet" href="./assets/wotagei.css?v=dock-2">
 <link rel="stylesheet" href="./assets/mayoiuta.css?v=dock-1">
 <link rel="stylesheet" href="./assets/shortcuts.css?v=5">
-<link rel="stylesheet" href="./assets/ui.css?v=ui-49">
+<link rel="stylesheet" href="./assets/ui.css?v=ui-50">
 <link rel="stylesheet" href="./assets/dock.css?v=31">
 <link rel="stylesheet" href="./assets/character-select.css?v=5">
 
@@ -210,7 +210,7 @@ html{background:#050a14}
 
 <div id="bar" data-nosnippet>
   <div class="grp">
-    <button class="b" id="vidBtn" type="button" aria-expanded="false" aria-controls="vidPanel">背景视频</button>
+    <button class="b" id="vidBtn" type="button" aria-expanded="false" aria-controls="vidPanel">播放</button>
     <button class="b" id="videoReload" type="button" hidden>开启声音</button>
     <button class="b" id="statsBtn" type="button" aria-expanded="false" aria-controls="statsPanel" hidden></button>
     <a class="b" id="douyuWatch" target="_blank" rel="noopener noreferrer" hidden>斗鱼 ↗</a>
@@ -273,6 +273,11 @@ html{background:#050a14}
 <div id="statsPanel" class="sheet" data-nosnippet><div class="tabp on" id="statsBody"></div></div>
 
 <div id="vidPanel" class="sheet" data-nosnippet>
+  <div id="playTabs">
+    <button id="vidTab" type="button" aria-controls="vidPanel" aria-pressed="true">视频</button>
+    <button id="showOpen" type="button" aria-controls="showPanel" aria-pressed="false" hidden>舞台演出</button>
+    <button id="bgmOpen" type="button" aria-controls="bgmPanel" aria-pressed="false">背景音乐</button>
+  </div>
   <div class="tabp on">
     <div class="row" style="gap:6px">
       <input id="biliIn" type="text" aria-label="B 站、YouTube 视频/直播或斗鱼直播链接" placeholder="B 站、YouTube 视频/直播或斗鱼直播链接" autocomplete="off" spellcheck="false">
@@ -332,8 +337,6 @@ html{background:#050a14}
         <span id="biliYV">0</span>
       </div>
     </details>
-    <button id="showOpen" type="button" aria-expanded="false" aria-controls="showPanel" hidden>舞台演出</button>
-    <button id="bgmOpen" type="button" aria-controls="bgmPanel">背景音乐</button>
     <p class="hint" id="vidTip">可以直接点击画面操作 B 站 / YouTube 播放器。捕获标签页时，可以先打开原视频的网页全屏。</p>
     <p class="hint" id="biliLiveStatus" role="status" hidden></p>
   </div>
@@ -674,7 +677,7 @@ html{background:#050a14}
 
     <details class="help"><summary>房间（好友同屏联机）</summary><ul>
       <li><b>邀请</b> 创建房间后，复制链接发给好友</li>
-      <li><b>视频</b> 房间里的人都可以在「背景视频」里换视频、暂停和拖动进度，全房间同步。房主可以在「联机」里关闭成员控制，或在聊天栏的「管理」里禁止某个人。卡住或黑屏时点左上角的「状况」再点「刷新视频」，只重新加载自己这边，并回到当前进度</li>
+      <li><b>视频</b> 房间里的人都可以在「播放」里换视频、暂停和拖动进度，全房间同步。房主可以在「联机」里关闭成员控制，或在聊天栏的「管理」里禁止某个人。卡住或黑屏时点左上角的「状况」再点「刷新视频」，只重新加载自己这边，并回到当前进度</li>
       <li><b>站位</b> 在房间列表里点击「交换位置」</li>
     </ul></details>
 
@@ -815,7 +818,7 @@ html{background:#050a14}
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-58"></script>
+<script src="./assets/language-static.js?v=ui-59"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/venue.js?v=13"></script>
@@ -834,7 +837,7 @@ html{background:#050a14}
 <script src="./assets/stage-dancers.js?v=15"></script>
 <script src="./assets/stage-water.js?v=2"></script>
 <script src="./assets/stage-show.js?v=19"></script>
-<script src="./assets/simulator.js?v=ui-123"></script>
+<script src="./assets/simulator.js?v=ui-124"></script>
 <script src="./assets/imas-colors.js?v=2026-12-28-2"></script>
 <script src="./assets/pen-menu.js?v=ui-5"></script>
 
@@ -852,12 +855,12 @@ html{background:#050a14}
 <script defer data-stage-export="requestConcertStage" src="./assets/mayoiuta.js?v=ui-5" onerror="window.__stageLoadFailed?.()"></script>
 <script src="./assets/music-player.js?v=ui-14"></script>
 <script src="./assets/video-routes.js?v=1"></script>
-<script src="./assets/background-video.js?v=ui-28"></script>
+<script src="./assets/background-video.js?v=ui-29"></script>
 <script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=6"></script>
 <script src="./assets/live-sound.js?v=6"></script>
 <script src="./assets/auto-tempo.js?v=12"></script>
 <script src="./assets/start-guide.js?v=ui-1"></script>
-<script src="./assets/panels.js?v=ui-18"></script>
+<script src="./assets/panels.js?v=ui-19"></script>
 <script src="./assets/playback-stats.js?v=3"></script>
 
 <script src="./assets/fullscreen.js?v=ui-1"></script>

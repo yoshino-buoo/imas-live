@@ -6,7 +6,7 @@
         --title "花ざかりWeekend✿" --bpm 137 --key NUMBER
 
 FOLDER holds bundles you already have: dan_CODE_01.imo, scrobj_CODE,
-song3_CODE.acb, facial_chara, the pictures the script names, and for each member
+song3_CODE.acb, facial_chara, the cover jacket_CODE, the pictures the script names, and for each member
 cb_COSTUME_LETTER with ch_COSTUME_NUMBER. --cast lists the members in the order
 of their places, each with the letter of the costume and the height in cm. Costumes
 with an x before the letter are the first one in other colours: they hold no more
@@ -571,11 +571,19 @@ def share(out):
         path.write_text(json.dumps(member, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
-def keep(show, out):
-    """Name the finished show by what is in it and put it where the page looks."""
+def cover(jacket, out, load=lambda path: UnityPy.load(str(path)).objects):
+    """The cover of the record, for the list of songs."""
+    image = max((item.read().image for item in load(jacket) if item.type.name == "Texture2D"), key=lambda image: image.width)
+    image.convert("RGB").resize((256, 256), Image.LANCZOS).save(out / "cover.webp", quality=82, method=6)
+
+
+def keep(show, out, jacket, **how):
+    """Name the finished show by what is in it and put it where the page looks. It can do without a cover."""
     # Pages keep the files under this name until something in them changes.
     show["made"] = hashlib.sha256(json.dumps(show, sort_keys=True).encode() + b"".join(path.read_bytes() for path in sorted(out.iterdir()))).hexdigest()[:12]
     (out / "show.json").write_text(json.dumps(show, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    if jacket.is_file():
+        cover(jacket, out, **how)
     target = SHOWS / show["id"]
     if target.exists():
         shutil.rmtree(target)
@@ -720,7 +728,7 @@ def main():
         data += reach.astype("<f4").tobytes() + (ways * 32767).round().astype("<i2").tobytes()
     (out / "dance.bin").write_bytes(data)
     share(out)
-    keep(show, out)
+    keep(show, out, bundle(f"jacket_{args.code}"))
 
 
 if __name__ == "__main__":

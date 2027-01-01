@@ -51,5 +51,13 @@ window.concertCatalog = (() => {
     return [...groups].filter(([, tracks]) => tracks.length);
   }
 
-  return {installedTracks, trackUrl, fistWindows, stageGroups};
+  // "126 BPM", or "123–151 BPM" for a song that changes its tempo.
+  function tempoText(track) {
+    const paces = track.tempi?.map(([, pace]) => pace) || (track.bpm ? [+track.bpm] : []);
+    if (!paces.length) return '';
+    const low = Math.min(...paces), high = Math.max(...paces);
+    return (low === high ? low : low + '–' + high) + ' BPM';
+  }
+
+  return {installedTracks, trackUrl, fistWindows, stageGroups, tempoText};
 })();

@@ -432,7 +432,7 @@
     return true;
   }
 
-  // The songs have a page of their own behind the video panel (panels.js), however many there are.
+  // The songs have a tab of their own beside video and music (panels.js), however many there are.
   const opener = document.getElementById('showOpen'), box = document.getElementById('showList'), buttons = new Map();
   const categories = [
     {names:['偶像大师', 'アイドルマスター'], series:{
@@ -488,7 +488,21 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'showItem';
-    button.textContent = track.title;
+    const cover = document.createElement('span'), name = document.createElement('span'), tempo = document.createElement('span');
+    cover.className = 'showCover';
+    if (track.cover) {
+      const image = new Image();
+      image.loading = 'lazy'; // None is fetched before the list is opened.
+      image.decoding = 'async';
+      image.alt = '';
+      image.src = `./assets/local-shows/${track.show}/cover.webp?v=${track.cover}`;
+      cover.append(image);
+    }
+    tempo.textContent = window.concertCatalog.tempoText(track);
+    if (tempo.textContent) cover.append(tempo);
+    name.className = 'showName';
+    name.textContent = track.title;
+    button.append(cover, name);
     button.addEventListener('click', () => {
       if (window.__biliOn) { window.__toast(L('先停止视频，才能看舞台演出', '動画を止めるとステージを見られます')); return; }
       if (window.practiceMusic?.start(track.file)) window.panels?.closeOthers();

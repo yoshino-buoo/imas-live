@@ -8,14 +8,20 @@
   const L = (zh, ja) => window.__I18N?.lang === 'ja' ? ja : zh;
   const toggles = {vidPanel:'vidBtn', bgmPanel:'bgmBtn', showPanel:'showOpen', roomPanel:'roomBtn', panel:'setBtn', avatarPanel:'audienceAvatar', statsPanel:'statsBtn'};
   const titles = {
-    vidPanel:['背景视频','背景動画'], bgmPanel:['背景音乐','BGM'], showPanel:['舞台演出','ステージ'], roomPanel:['联机房间','オンラインルーム'],
+    vidPanel:['播放','再生'], bgmPanel:['播放','再生'], showPanel:['播放','再生'], roomPanel:['联机房间','オンラインルーム'],
     panel:['设置','設定'], avatarPanel:['选择人物','キャラクター'], statsPanel:['播放状况','再生状況']
   };
-  // Music has no button of its own until it plays, and belongs to the video panel. So do the stage shows.
+  // What plays is chosen in one place: a video, a stage show or music. Each has a panel, and one
+  // row of tabs, which moves into the one that opens. Music has a button of its own while it plays.
+  const parts = {vidPanel:'vidTab', showPanel:'showOpen', bgmPanel:'bgmOpen'};
   const trigger = id => { const button = $(toggles[id] || 'cPenCol'); return id === 'showPanel' || id === 'bgmPanel' && button.hidden ? $('vidBtn') : button; };
   const isOpen = id => !!$(id)?.classList.contains('open');
-  // The toolbar button also resets that panel's own state.
-  const close = id => { if (isOpen(id)) $(toggles[id]).click(); };
+  // The toolbar button also resets that panel's own state. The stage shows have none.
+  const close = id => {
+    if (!isOpen(id)) return;
+    if (id === 'showPanel') $(id).classList.remove('open');
+    else $(toggles[id]).click();
+  };
   let closing = false; // Set while buttons are pressed here only to close their own panel.
   function closeOthers(keep) {
     closing = true;
@@ -50,28 +56,32 @@
   // The colour menu is older than these panels and does not know their buttons.
   for (const button of Object.values(toggles)) $(button).addEventListener('click', () => { if (!closing && isOpen('penColPop')) $('pcClose').click(); });
   window.panels = {decorate, closeOthers};
-  $('showOpen').addEventListener('click', () => {
-    const open = !isOpen('showPanel');
-    if (open) closeOthers('showPanel');
-    $('showPanel').classList.toggle('open', open);
-    $('showOpen').setAttribute('aria-expanded', open);
-    if (open) $('showPanel').querySelector('.shBack').focus({preventScroll:true});
-  });
-  // The other panels close each other, but do not know this one.
+  // The other panels close each other, but do not know the stage shows.
   for (const id of ['vidBtn', 'bgmBtn', 'roomBtn', 'setBtn', 'hudBtn']) $(id).addEventListener('click', () => { if (!closing) close('showPanel'); });
-  // From the video panel to music or the stage shows, and back.
-  const backs = ['bgmPanel', 'showPanel'].map(id => {
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'shBack';
-    $(id).querySelector('.shHead').prepend(back);
-    back.addEventListener('click', () => $('vidBtn').click());
-    return back;
-  });
-  const labelBack = () => backs.forEach(back => back.setAttribute('aria-label', L('返回背景视频', '背景動画に戻る')));
-  labelBack();
-  window.addEventListener('langchange', labelBack);
-  $('bgmOpen').addEventListener('click', () => { $('bgmBtn').click(); backs[0].focus({preventScroll:true}); });
+  let turning = false; // Set while a tab presses the button of its panel.
+  function turnTo(id) {
+    if (isOpen(id)) return;
+    turning = true;
+    if (id === 'showPanel') {
+      closeOthers(id);
+      $(id).classList.add('open');
+    } else $(toggles[id]).click();
+    turning = false;
+  }
+  function takeTabs(id) {
+    const row = $('playTabs'), held = row.contains(document.activeElement);
+    $(id).querySelector('.shHead').after(row);
+    for (const [panel, tab] of Object.entries(parts)) $(tab).setAttribute('aria-pressed', String(panel === id));
+    if (held) $(parts[id]).focus({preventScroll:true});
+  }
+  for (const [id, tab] of Object.entries(parts)) $(tab).addEventListener('click', () => turnTo(id));
+  window.panels.toggle = id => isOpen(id) ? close(id) : turnTo(id); // For a key of its own.
+  // One button opens them, and closes whichever is open.
+  $('vidBtn').addEventListener('click', event => {
+    if (turning || closing || !['showPanel', 'bgmPanel'].some(id => isOpen(id) && trigger(id) === $('vidBtn'))) return;
+    event.stopImmediatePropagation();
+    closeOthers();
+  }, true);
 
   const occupied = 'button, a, input, select, textarea, label, summary, dialog, [role="dialog"], [role="listbox"], .sheet, #chatBox, #tut, #hero, #toast, #bgmCd';
   document.addEventListener('pointerdown', event => {
@@ -105,7 +115,8 @@
   const popups = {...toggles, penColPop:'cPenCol'};
   delete popups.avatarPanel; // A page of its own.
   function place(id) {
-    const panel = $(id), button = trigger(id).getBoundingClientRect();
+    // Turning from one tab to another keeps the place.
+    const panel = $(id), button = (parts[id] && !$('vidBtn').hidden ? $('vidBtn') : trigger(id)).getBoundingClientRect();
     if (!wide.matches || !button.width) return;
     const last = button.left > innerWidth / 2 ? innerWidth - GAP : innerWidth / 2 - STAGE;
     panel.style.setProperty('--x', Math.round(Math.max(GAP, Math.min(button.left - 5, last - panel.offsetWidth))) + 'px');
@@ -116,7 +127,10 @@
   const placeOpen = () => { for (const id of Object.keys(popups)) if (isOpen(id)) place(id); };
   window.addEventListener('load', placeOpen); // One is open from the start, before the dock is there.
   for (const id of Object.keys(popups)) new MutationObserver(() => {
-    if (isOpen(id)) place(id);
+    if (isOpen(id)) {
+      if (parts[id]) takeTabs(id);
+      place(id);
+    }
     // The tutorial closes panels without telling their buttons.
     else if ($(popups[id]).getAttribute('aria-expanded') === 'true') $(popups[id]).setAttribute('aria-expanded', 'false');
   }).observe($(id), {attributes:true, attributeFilter:['class']});

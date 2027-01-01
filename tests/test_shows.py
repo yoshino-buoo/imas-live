@@ -47,6 +47,19 @@ class ShowTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(tracks["iv"]["tempi"], [[0, 123], [29.268, 151]])
             self.assertNotIn("tempi", tracks["steady"])
 
+    async def test_a_song_may_have_a_cover(self):
+        self.show("tulip")
+        self.show("plain")
+        (self.shows / "tulip/cover.webp").write_bytes(b"picture")
+        app = web.Application()
+        register_shows(app, self.playlist, self.shows)
+        async with TestClient(TestServer(app)) as client:
+            text = await (await client.get("/music/playlist.js")).text()
+            tracks = {track["show"]: track for track in json.loads(text[text.rindex("= [") + 2:text.rindex(".concat")])}
+            # Pages keep a cover until its name changes.
+            self.assertRegex(tracks["tulip"]["cover"], r"^[0-9a-f]{12}$")
+            self.assertNotIn("cover", tracks["plain"])
+
     async def test_skips_incomplete_or_unexpected_folders(self):
         self.show("silent", song=None)
         self.show("other", id="hanazakari")

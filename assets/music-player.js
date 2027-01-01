@@ -296,8 +296,8 @@
       option.dataset.index = idx;
       option.setAttribute("role", "option");
       option.setAttribute("aria-selected", String(tr.key === selectedKey));
-      const paces = tr.tempi?.map(([, pace]) => pace);
-      option.textContent = tr.title + (paces ? ` (${Math.min(...paces)}–${Math.max(...paces)} BPM)` : tr.bpm ? " (" + tr.bpm + " BPM)" : "");
+      const tempo = window.concertCatalog.tempoText(tr);
+      option.textContent = tr.title + (tempo ? ` (${tempo})` : "");
       fragment.appendChild(option);
     });
     options.appendChild(fragment);

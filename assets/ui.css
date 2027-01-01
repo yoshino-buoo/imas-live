@@ -275,39 +275,43 @@ body .sheet select:not([multiple]){
 .sheet .tabp #keyList .keyGroup{color:var(--mute)}
 .sheet p a{color:var(--cy);text-underline-offset:2px}
 #uoMeter{margin-top:-6px}
-/* Music and the stage shows are pages behind the video panel */
-#bgmOpen,#showOpen{
-  display:flex;align-items:center;justify-content:space-between;flex:none;min-height:44px;margin:-14px -20px 0;padding:0 20px;border:0;border-top:1px solid var(--line);
-  background:none;color:var(--text);font-size:14px;font-weight:700;text-align:left
-}
-#bgmOpen::after,#showOpen::after,.shBack::before{
-  content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--i-down) center/contain no-repeat;mask:var(--i-down) center/contain no-repeat
-}
-#bgmOpen::after,#showOpen::after{width:15px;height:15px;color:var(--mute);transform:rotate(-90deg)}
-#bgmOpen:hover,#showOpen:hover{background:var(--fill)}
-#showOpen[hidden]{display:none}
+/* What plays: a video, a stage show or music */
+#playTabs{display:flex;flex:none;gap:4px;margin:4px 16px 8px;padding:4px;border-radius:12px;background:var(--fill)}
+#playTabs button{flex:1 1 0;min-width:0;min-height:36px;padding:6px 4px;border:0;border-radius:9px;background:none;color:var(--mute);font-size:13px;font-weight:700}
+#playTabs button:hover{color:var(--text)}
+#playTabs button[aria-pressed=true]{background:var(--fill-2);color:var(--text)}
+#playTabs button[hidden],body:has(#vidBtn[hidden]) #playTabs{display:none}
 #showList{display:flex;flex-direction:column;margin:-4px -20px 0}
 .showCategories{display:flex;flex-wrap:wrap;gap:4px;padding:0 16px 10px;border-bottom:1px solid var(--line)}
 .showCategories button{min-height:36px;padding:6px 12px;border:0;border-radius:999px;background:none;color:var(--mute);font-size:13px;font-weight:600}
 .showCategories button:hover{background:var(--fill)}
 .showCategories button[aria-pressed=true]{background:var(--fill-2);color:var(--text)}
-.showSongs:not([hidden]){display:flex;flex-direction:column}
-.showSongs h3{margin:0;padding:14px 20px 7px;color:var(--mute);font-size:13px;line-height:1.4}
-.showItem{
-  flex:none;min-height:48px;padding:8px 20px;border:0;border-top:1px solid var(--line);background:none;color:var(--text);
-  font-size:14px;font-weight:600;line-height:1.4;text-align:left;overflow-wrap:anywhere
+.showSongs:not([hidden]){display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:14px 10px;padding:4px 16px 0}
+.showSongs h3{grid-column:1/-1;margin:4px 0 -4px;color:var(--mute);font-size:13px;line-height:1.4}
+.showItem{display:flex;flex-direction:column;gap:7px;min-width:0;padding:0;border:0;background:none;color:var(--text);font-size:12px;font-weight:600;line-height:1.35;text-align:left}
+.showCover{--r:8px;position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:var(--r);overflow:hidden;background:var(--fill)}
+.showCover::before{content:"";width:28px;height:28px;background:var(--mute);-webkit-mask:var(--i-music) center/contain no-repeat;mask:var(--i-music) center/contain no-repeat}
+.showCover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.showCover::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+/* The tempo sits flush in the corner, on dark glass, and both ends run into the edge in a curve. Every curve has the radius
+   of the cover, so the tag is two of them high. One shape, or seams would show. 6 px are free on both sides of the digits.
+   --edge is the frame of the song that plays: the curves end at its inner side, and the tag goes on under it. Whole pixels, or Safari leaves a step. */
+.showCover span{--tag:rgba(12,13,22,.66);--edge:0px;position:absolute;z-index:1;right:0;top:0;padding-right:6px;color:#fff;font-size:10px;font-weight:700;line-height:calc(2*var(--r) + var(--edge));font-variant-numeric:tabular-nums;white-space:nowrap}
+.showCover span::before{
+  --shape:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 3'%3E%3Cpath d='M0 1A1 1 0 0 1 1 2A1 1 0 0 0 2 3V0H0Z'/%3E%3C/svg%3E") left top calc(var(--edge) - var(--r))/calc(2*var(--r)) calc(3*var(--r)) no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 1'%3E%3Cpath d='M0 0A1 1 0 0 1 1 1H2V0Z'/%3E%3C/svg%3E") right calc(var(--edge) - var(--r)) bottom/calc(2*var(--r)) var(--r) no-repeat,
+    linear-gradient(#000 0 0) right top/calc(100% - 2*var(--r) + .5px) calc(2*var(--r) + var(--edge)) no-repeat;
+  content:"";position:absolute;z-index:-1;inset:0 0 calc(-1*var(--r)) calc(-6px - var(--r));background:var(--tag);-webkit-mask:var(--shape);mask:var(--shape)
 }
-.showItem:first-child{border-top:0}
-.showItem:hover{background:var(--fill)}
+.showName{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.showItem:hover .showCover::after{box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),inset 0 0 0 99px rgba(255,255,255,.07)}
 .showItem[aria-current]{color:var(--cy)}
+.showItem[aria-current] .showCover::after{box-shadow:inset 0 0 0 2px var(--cy)}
+.showItem[aria-current] .showCover span{--tag:var(--cy);--edge:2px;--r:7px;color:#14151f}
 body.hud2 #showPanel{display:none}
 /* The far stage is in use until the song is over. */
 .stage-show #stageBtn{opacity:.4;pointer-events:none}
 .shHead :focus-visible{outline-offset:-2px}
-.shBack{display:grid;place-items:center;width:36px;height:36px;margin:0 4px 0 -10px;padding:0;border:0;border-radius:50%;background:none;color:var(--mute)}
-.shBack::before{transform:rotate(90deg)}
-.shBack:hover{background:var(--fill);color:var(--text)}
-body:has(#vidBtn[hidden]) .shBack{display:none}
 body:is(:has(#showPanel.open),:has(#bgmPanel.open):has(#bgmBtn[hidden])) #bar #vidBtn{background:var(--fill-2)}
 /* Menu: idols */
 #penColPop{

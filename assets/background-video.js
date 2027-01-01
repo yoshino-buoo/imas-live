@@ -365,7 +365,7 @@
     const tapForSound=!!currentFrame?.dataset.roomVideo&&(liveNotice==="muted"||liveNotice==="blocked");
     scrEl.inert=!canSet&&!tapForSound;
     vidBtn.textContent = openingPlayer ? T("正在打开视频") :
-      active ? (mode === "capture" ? T("共有中") : T("動画再生中")) : T("背景動画");
+      active ? (mode === "capture" ? T("共有中") : T("動画再生中")) : T("再生");
     vidBtn.classList.toggle("playing", active);
     inp.placeholder=T("B 站、YouTube、企鹅体育、虎牙或斗鱼链接");
     inp.setAttribute("aria-label", inp.placeholder);

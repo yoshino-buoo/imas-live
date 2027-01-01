@@ -8,7 +8,7 @@
 
 FOLDER holds files of the game you already have: 3d_cutt_SCRIPT, a dance for each member as
 3d_cutt_an_chr_sonSONG_01_legacy and so on, the films of the big screen as
-3d_uvm_uv_movie_musicSONG_001, the sound, and for each member the head, body, pictures and
+3d_uvm_uv_movie_musicSONG_001, the sound, the cover jacket_SONG, and for each member the head, body, pictures and
 cloth of the costume, whose last three digits are the idol's own number.
 
 Most songs have only the first of these dances, which all members share, and a few passages
@@ -564,7 +564,7 @@ def main():
         print(f"{japanese}: {sum(m['count'] for m in member.meshes)} vertices, {len(member.bones)} bones, {len(member.springs)} springs, {len(looks)} faces")
     moves, turns = (np.concatenate(part) for part in zip(*takes))
     (out / "dance.bin").write_bytes(moves.astype("<f4").tobytes() + (turns * 32767).round().astype("<i2").tobytes())
-    show.keep(result, out)
+    show.keep(result, out, args.folder / f"jacket_{args.song}.unity3d", load=idol.load)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,8 @@ game's screen, NAME.ivf as the lights call them, or the two pictures it shows wh
 says which member stands at which place. SONG.unity has the light that is always there. Where the one in the
 middle says something, SONG_sequence.json tells when; it goes into the song if the files of that picture of
 hers are there, CUT.playable and the bank it names. prism.acf, the sound setup that comes with the game,
-says how loud each kind of sound is against the others.
+says how loud each kind of sound is against the others. music_jacket_NUMBER.png is the
+cover, with the number SONG begins with.
 
 --cast lists the members in the order of the places, each with the height against the common
 body. They walk as in the dance, which has no jumps. The dance is written in Unity's muscles;
@@ -1081,7 +1082,7 @@ def main():
     show.keep({"id": args.id, "title": args.title, "bpm": args.bpm, "lift": args.lift, "wash": args.wash, **({"peak": args.peak} if args.peak else {}), **({"changes": [second for _, second in args.change]} if args.change else {}), "file": f"{args.id}.mp3", "length": length, "fixed": False,
                "dance": {"fps": RATE, "frames": len(moves), "bones": [NAMES.get(bone, bone) for bone in driven], "pack": pack},
                "places": [[0, [[0, 0, 0]] * len(cast)]], "parts": [[[0, round(i * count / RATE, 4)]] for i in range(len(cast))], "lips": [[0, -1]], "singers": [[0, [1] * len(cast)]],
-               **hall, "pictures": len(films) or 2, "sticks": [[0, colours * 4]], "orange": [[0, 0]], **result}, out)
+               **hall, "pictures": len(films) or 2, "sticks": [[0, colours * 4]], "orange": [[0, 0]], **result}, out, args.folder / f"music_jacket_{args.song.split('_')[0]}.png")
 
 
 if __name__ == "__main__":

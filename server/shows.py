@@ -22,6 +22,8 @@ def _track(folder: Path) -> dict:
     if not (folder / file).is_file():
         raise ValueError(f"no {file}")
     track = {"file": file, "title": title, "bpm": bpm, "show": folder.name, "version": sha256(text).hexdigest()[:12]}
+    if (cover := folder / "cover.webp").is_file():
+        track["cover"] = sha256(cover.read_bytes()).hexdigest()[:12]
     # Songs that change their tempo on the way: [from second, beats a minute].
     return {**track, "tempi": [[float(start), float(pace)] for start, pace in show["tempi"]]} if show.get("tempi") else track
 
