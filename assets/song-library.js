@@ -38,7 +38,9 @@
   function search() {
     const wanted = window.imasNames.fold(find.value);
     let found = 0;
-    for (const {row, words} of rows.values()) found += !(row.hidden = !words.includes(wanted));
+    // By a class, not by hidden: some styles ask the whole page for that one, and Safari would
+    // look it all through again for each row, which took seconds.
+    for (const {row, words} of rows.values()) found += !row.classList.toggle('off', !words.includes(wanted));
     none.hidden = found > 0;
     panel.querySelector('.tabp').scrollTop = 0;
   }
@@ -61,7 +63,7 @@
     show(true);
     const row = rows.get(player.on?.track)?.row;
     if (!row) return;
-    if (row.hidden) {
+    if (row.classList.contains('off')) {
       find.value = '';
       search();
     }

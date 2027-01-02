@@ -343,7 +343,7 @@ body.hud2 #showPanel{display:none}
 /* The songs kept on the server: a page behind the music page, one line for each */
 #bgmPanel #songOpen::after{transform:rotate(-90deg)}
 #songOpen small{margin-left:auto;color:var(--mute);font-size:12px;font-weight:500}
-#songOpen[hidden],.songRow[hidden],[data-inner] #playTabs,#bgmPanel:not(.library) :is(#songSearch,#songList,#songNone),#bgmPanel.library .tabp>:not(#bgmCtrl,#songList,#songNone){display:none}
+#songOpen[hidden],.songRow.off,[data-inner] #playTabs,#bgmPanel:not(.library) :is(#songSearch,#songList,#songNone),#bgmPanel.library .tabp>:not(#bgmCtrl,#songList,#songNone){display:none}
 .sheet #songSearch{flex:none;min-height:44px;margin:4px 16px 8px}
 #songList{display:flex;flex-direction:column;margin:-6px -12px 0}
 .songRow{display:flex;align-items:center;gap:12px;min-height:56px;padding:7px 12px;border:0;border-radius:10px;background:none;color:var(--text);font-size:14px;text-align:left}
