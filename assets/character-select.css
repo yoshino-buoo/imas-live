@@ -38,9 +38,9 @@ body #avatarPanel.open{
 .csName{font-size:30px;font-weight:800;line-height:1.2}
 .csReading{min-height:1.4em;color:var(--mute);font-size:13px}
 .csWear{min-height:50px;border:0;border-radius:var(--r-m);background:var(--own);color:var(--ink);font-size:16px;font-weight:700;transition:filter .15s}
-.csWear:hover{filter:brightness(1.1)}
+@media(hover:hover){.csWear:hover{filter:brightness(1.1)}}
 .csSimple{align-self:center;min-height:36px;padding:0 12px;border:0;background:none;color:var(--mute);font-size:13px}
-.csSimple:hover{color:var(--text)}
+@media(hover:hover){.csSimple:hover{color:var(--text)}}
 .csSimple[hidden]{display:none}
 
 /* ---- Everybody ---------------------------------------------------------- */
@@ -53,7 +53,7 @@ body #avatarPanel.open{
   background:none;color:var(--mute);font-size:15px;font-weight:700
 }
 .csTab small{font-size:12px;font-weight:500;opacity:.75}
-.csTab:hover{background:var(--fill)}
+@media(hover:hover){.csTab:hover{background:var(--fill)}}
 .csTab.on{background:var(--fill-2);color:var(--text)}
 #avatarPanel .csSearch{
   position:absolute;top:22px;right:84px;width:230px;min-height:40px;padding:0 12px;box-sizing:border-box;border:1px solid var(--line);border-radius:var(--r-s);

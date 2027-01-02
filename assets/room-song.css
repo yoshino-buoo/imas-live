@@ -81,9 +81,13 @@
   font-weight: 600;
 }
 
-#bgmPanel .bgmOption.active,
-#bgmPanel .bgmOption:hover {
+#bgmPanel .bgmOption.active {
   background: var(--fill-2);
+}
+@media (hover: hover) {
+  #bgmPanel .bgmOption:hover {
+    background: var(--fill-2);
+  }
 }
 
 #bgmPanel :is(.bgmOptions, #bgmLocalFiles, #bgmGo, .bgmPicker)[hidden] {

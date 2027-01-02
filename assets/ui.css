@@ -57,7 +57,7 @@ html{touch-action:pan-x pan-y}
   background:none;color:var(--text);font-size:13px;font-weight:600;transition:background .15s
 }
 :is(#bar,#topR) .b[hidden]{display:none}
-:is(#bar,#topR) .b:hover{background:var(--fill)}
+@media(hover:hover){:is(#bar,#topR) .b:hover{background:var(--fill)}}
 :is(#bar,#topR) .b:active{background:var(--fill-2)}
 :is(#bar,#topR) .b:is([aria-expanded=true],.on){background:var(--fill-2)}
 :is(#bar,#topR) .b kbd{margin:0}
@@ -115,13 +115,13 @@ body #panel.open,#penColPop.open,body:not(.follows) :is(#vidPanel,#showPanel,#bg
 .shClose::before,#chatMin::before,#penColPop .pcX::before{
   content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--i-close) center/contain no-repeat;mask:var(--i-close) center/contain no-repeat
 }
-:is(.shClose,#chatMin,#penColPop .pcX):hover{background:var(--fill);color:var(--text)}
+@media(hover:hover){:is(.shClose,#chatMin,#penColPop .pcX):hover{background:var(--fill);color:var(--text)}}
 .sheet .tabp{gap:14px;padding:10px 20px 20px}
 .sheet .row{min-height:32px}
 .sheet .hint{font-size:12.5px;line-height:1.6}
 .sheet .tabs{gap:2px;padding:2px 16px 10px;border-bottom:1px solid var(--line)}
 .sheet .tab{flex:1 0 auto;padding:7px 10px;border:0;border-radius:999px;font-size:13px;font-weight:600}
-.sheet .tab:hover{background:var(--fill)}
+@media(hover:hover){.sheet .tab:hover{background:var(--fill)}}
 .sheet .tab.on{background:var(--fill-2);color:var(--text)}
 .sheet .tabp[data-tab]{padding-top:16px}
 .setFoot{display:flex;align-items:center;justify-content:space-between;flex:none;padding:10px 20px;border-top:1px solid var(--line);color:var(--mute)}
@@ -180,9 +180,9 @@ body .sheet select:not([multiple]){
 #roomOut:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 #roomJoinRow .ghostBtn{flex:none}
 .sheet :is(.btns>.hint~button,.btns>.hint~.pair button,.row>b~button){min-height:34px;padding:4px 14px;font-size:13px}
-.sheet .tutBtn:hover:not(:disabled){filter:brightness(1.08)}
+@media(hover:hover){.sheet .tutBtn:hover:not(:disabled){filter:brightness(1.08)}}
 .sheet .ghostBtn,#capBtn{border:1px solid transparent;background:var(--fill);color:var(--text)}
-.sheet .ghostBtn:hover,#capBtn:hover{background:var(--fill-2);border-color:transparent;color:var(--text)}
+@media(hover:hover){.sheet .ghostBtn:hover,#capBtn:hover{background:var(--fill-2);border-color:transparent;color:var(--text)}}
 #biliTimeRow label{flex:none}
 #biliTimeRow input{flex:1;min-width:0}
 /* One place for two: the sound button while there is none, else how the video is doing */
@@ -234,7 +234,7 @@ body .sheet select:not([multiple]){
 .seekTimes{font-size:13px;font-variant-numeric:tabular-nums;color:var(--mute)}
 .sheet .seekTimes input{width:92px;min-height:32px;padding:4px 10px;font:inherit;color:var(--text)}
 .seekSteps button[data-step]{min-width:52px;min-height:40px;padding:0 10px;border:0;border-radius:var(--r-s);background:var(--fill);color:var(--text);font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums}
-.seekSteps button[data-step]:hover{background:var(--fill-2)}
+@media(hover:hover){.seekSteps button[data-step]:hover{background:var(--fill-2)}}
 #roomVideoPause{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:var(--hot);color:#fff}
 #roomVideoPause::before{
   content:"";width:20px;height:20px;background:currentColor;--p:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5v14M16 5v14'/%3E%3C/svg%3E");
@@ -252,8 +252,8 @@ body .sheet select:not([multiple]){
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:58px;padding:6px 2px;border:0;border-radius:var(--r-s);
   background:var(--fill);color:var(--text);font-size:12px;font-weight:600;line-height:1.25;text-align:center;text-decoration:none
 }
-.vidActs :is(button,a,label):hover{background:var(--fill-2)}
-#bgmCtrl .vidActs :is(button,label):hover{filter:brightness(1.2)}
+@media(hover:hover){.vidActs :is(button,a,label):hover{background:var(--fill-2)}}
+@media(hover:hover){#bgmCtrl .vidActs :is(button,label):hover{filter:brightness(1.2)}}
 /* A switch that looks like the buttons beside it */
 .vidActs label{position:relative;cursor:pointer}
 .sheet .vidActs label input{position:absolute;inset:0;width:100%;height:100%;margin:0;border-radius:inherit;opacity:0;cursor:pointer}
@@ -303,7 +303,7 @@ body .sheet select:not([multiple]){
 /* What plays: a video, a stage show or music */
 #playTabs{display:flex;flex:none;gap:4px;margin:4px 16px 8px;padding:4px;border-radius:12px;background:var(--fill)}
 #playTabs button{flex:1 1 0;min-width:0;min-height:36px;padding:6px 4px;border:0;border-radius:9px;background:none;color:var(--mute);font-size:13px;font-weight:700}
-#playTabs button:hover{color:var(--text)}
+@media(hover:hover){#playTabs button:hover{color:var(--text)}}
 #playTabs button[aria-pressed=true]{background:var(--fill-2);color:var(--text)}
 /* A dot marks the page of what is on */
 #playTabs button[data-on]::before{content:"";display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;background:var(--cy);vertical-align:2px}
@@ -311,7 +311,7 @@ body .sheet select:not([multiple]){
 #showList{display:flex;flex-direction:column;margin:-4px -20px 0}
 .showCategories{display:flex;flex-wrap:wrap;gap:4px;padding:0 16px 10px;border-bottom:1px solid var(--line)}
 .showCategories button{min-height:36px;padding:6px 12px;border:0;border-radius:999px;background:none;color:var(--mute);font-size:13px;font-weight:600}
-.showCategories button:hover{background:var(--fill)}
+@media(hover:hover){.showCategories button:hover{background:var(--fill)}}
 .showCategories button[aria-pressed=true]{background:var(--fill-2);color:var(--text)}
 .showSongs:not([hidden]){display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:14px 10px;padding:4px 16px 0}
 .showSongs h3{grid-column:1/-1;margin:4px 0 -4px;color:var(--mute);font-size:13px;line-height:1.4}
@@ -331,7 +331,7 @@ body .sheet select:not([multiple]){
   content:"";position:absolute;z-index:-1;inset:0 0 calc(-1*var(--r)) calc(-6px - var(--r));background:var(--tag);-webkit-mask:var(--shape);mask:var(--shape)
 }
 .showName{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.showItem:hover .showCover::after{box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),inset 0 0 0 99px rgba(255,255,255,.07)}
+@media(hover:hover){.showItem:hover .showCover::after{box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),inset 0 0 0 99px rgba(255,255,255,.07)}}
 .showItem[aria-current]{color:var(--cy)}
 .showItem[aria-current] .showCover::after{box-shadow:inset 0 0 0 2px var(--cy)}
 .showItem[aria-current] .showCover span{--tag:var(--cy);--edge:2px;--r:7px;color:#14151f}
@@ -399,9 +399,9 @@ kbd{font-weight:600}
 .roomVoiceButton{min-height:32px;padding:4px 12px;border-color:transparent;border-radius:999px;background:var(--fill);color:var(--text);font-size:12.5px;font-weight:600}
 .roomVoiceButton[aria-pressed=false]{color:var(--mute)}
 .roomVoiceButton[aria-pressed=true]{border-color:transparent;background:#fff;color:#161722}
-.roomVoiceButton:hover:not(:disabled){border-color:var(--line)}
+@media(hover:hover){.roomVoiceButton:hover:not(:disabled){border-color:var(--line)}}
 #chatQuick button{min-height:32px;padding:4px 12px;border-color:transparent;border-radius:999px;background:var(--fill);color:var(--text)}
-#chatQuick button:hover{background:var(--fill-2)}
+@media(hover:hover){#chatQuick button:hover{background:var(--fill-2)}}
 #chatQuick [data-edit]{position:sticky;right:-14px;width:46px;margin-right:-14px;padding:0 14px 0 0;border-radius:0;background:linear-gradient(90deg,transparent,var(--solid) 12px)}
 #chatQuick [data-edit]::before{
   content:"";display:block;width:16px;height:16px;margin:auto;background:var(--mute);
@@ -427,9 +427,9 @@ kbd{font-weight:600}
 .roomVoiceList,.roomVoiceDialog>.roomVoiceStatus{padding-inline:18px}
 .roomVoiceClose{display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:var(--mute);font-size:0}
 .roomVoiceClose::before{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--i-close) center/contain no-repeat;mask:var(--i-close) center/contain no-repeat}
-.roomVoiceClose:hover{background:var(--fill);color:var(--text)}
+@media(hover:hover){.roomVoiceClose:hover{background:var(--fill);color:var(--text)}}
 .sheet .bind{min-height:34px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--fill);color:var(--text);font-weight:600}
-.sheet .bind:hover{background:var(--fill-2)}
+@media(hover:hover){.sheet .bind:hover{background:var(--fill-2)}}
 #syncTimeIn{width:auto}
 /* More lies over the chat where both reach the same corner */
 #pad:has(#dockMore:not([hidden])){z-index:9}
@@ -501,6 +501,9 @@ html.chat-open #bar #autoTempo{width:38px;padding:0;justify-content:center;font-
   }
   #bar .grp:first-child>:is(.b,#viewControl){flex:1 1 0;max-width:86px}
   #viewControl .b{flex:1}
+  /* No room for both: the view itself is the button's name */
+  #camWord{display:none}
+  #camName{display:block;max-width:100%;overflow:hidden;color:inherit;text-overflow:ellipsis;white-space:nowrap}
   #bar .grp:first-child .b::before{width:21px;height:21px}
   #bar .grp:first-child #audienceAvatar[aria-haspopup]{padding:0 2px;justify-content:center;gap:2px}
   #bar .grp:first-child #audienceAvatar[aria-haspopup]::before{width:23px;height:23px}

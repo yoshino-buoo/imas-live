@@ -1128,8 +1128,10 @@ body.hud2 #penColPop {
     transform 0.12s,
     box-shadow 0.12s;
 }
-#penColPop .pcSw:hover {
-  transform: scale(1.12);
+@media (hover: hover) {
+  #penColPop .pcSw:hover {
+    transform: scale(1.12);
+  }
 }
 #penColPop .pcSw.on {
   border-color: #fff;
@@ -1488,8 +1490,10 @@ body.hud2 #chatBox {
   padding: 0 4px;
   cursor: pointer;
 }
-#chatMin:hover {
-  color: #fff;
+@media (hover: hover) {
+  #chatMin:hover {
+    color: #fff;
+  }
 }
 #chatLog {
   flex: 1;
@@ -1555,9 +1559,11 @@ body.hud2 #chatBox {
   cursor: pointer;
   white-space: nowrap;
 }
-#chatQuick button:hover {
-  background: rgba(243, 79, 109, 0.26);
-  border-color: var(--cy);
+@media (hover: hover) {
+  #chatQuick button:hover {
+    background: rgba(243, 79, 109, 0.26);
+    border-color: var(--cy);
+  }
 }
 #chatFoot {
   display: flex;
@@ -1591,8 +1597,10 @@ body.hud2 #chatBox {
   font-weight: 700;
   cursor: pointer;
 }
-#chatSend:hover {
-  filter: brightness(1.08);
+@media (hover: hover) {
+  #chatSend:hover {
+    filter: brightness(1.08);
+  }
 }
 #roomJoinRow {
   display: flex;
@@ -1632,9 +1640,11 @@ body.hud2 #chatBox {
   background: rgba(243, 79, 109, 0.14);
   color: #dff3ff;
 }
-#capBtn:hover {
-  background: rgba(243, 79, 109, 0.25);
-  border-color: var(--cy);
+@media (hover: hover) {
+  #capBtn:hover {
+    background: rgba(243, 79, 109, 0.25);
+    border-color: var(--cy);
+  }
 }
 #syncTimeIn {
   width: 130px;
@@ -1651,8 +1661,10 @@ body.hud2 #chatBox {
   background: rgba(79, 227, 164, 0.18);
   color: #e6fff4;
 }
-#syncGoBtn:hover {
-  background: rgba(79, 227, 164, 0.32);
+@media (hover: hover) {
+  #syncGoBtn:hover {
+    background: rgba(79, 227, 164, 0.32);
+  }
 }
 #syncCatchRow {
   display: flex;

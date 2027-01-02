@@ -30,8 +30,10 @@
   border-radius: 8px;
   font-size: 21px;
 }
-#chatMin:hover {
-  background: #243447;
+@media (hover: hover) {
+  #chatMin:hover {
+    background: #243447;
+  }
 }
 #chatLog {
   flex: 1 1 auto;
@@ -596,8 +598,10 @@ body:has(#photoHud:not([hidden])) :is(#bar, #topR) {
   font-size: 13px;
   font-weight: 600;
 }
-.phActBtn:hover {
-  background: var(--fill-2);
+@media (hover: hover) {
+  .phActBtn:hover {
+    background: var(--fill-2);
+  }
 }
 .phHint {
   font-size: 11.5px;
@@ -842,6 +846,8 @@ body:has(#photoHud:not([hidden])) :is(#bar, #topR) {
   background: var(--hot);
   color: #fff;
 }
-:is(#ejectSaveBtn, #ejectReturnBtn):hover {
-  filter: brightness(1.12);
+@media (hover: hover) {
+  :is(#ejectSaveBtn, #ejectReturnBtn):hover {
+    filter: brightness(1.12);
+  }
 }

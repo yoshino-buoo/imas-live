@@ -43,9 +43,11 @@
   color: #aac1d9;
 }
 
-.roomVoiceButton:hover:not(:disabled),
-.roomVoiceClose:hover {
-  border-color: #78d5ef;
+@media (hover: hover) {
+  .roomVoiceButton:hover:not(:disabled),
+  .roomVoiceClose:hover {
+    border-color: #78d5ef;
+  }
 }
 
 .roomVoiceButton:focus-visible,
@@ -167,9 +169,11 @@
   color: #ffc5cd;
 }
 
-.roomVoiceButton.danger:hover {
-  border-color: #ffc5cd;
-  background: #482331;
+@media (hover: hover) {
+  .roomVoiceButton.danger:hover {
+    border-color: #ffc5cd;
+    background: #482331;
+  }
 }
 
 .roomVoiceList .roomVoiceEmpty {
