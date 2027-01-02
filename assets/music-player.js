@@ -11,9 +11,13 @@
     "加载中": "読み込み中",
     "正在演出": "上演中",
     "播放自己的 MP3，文件不会上传": "お手持ちのMP3を再生できます。ファイルはアップロードされません",
-    "加载并 5 秒倒数播放": "読み込んで5秒後に再生",
     "从头播放": "最初から再生",
-    "暂停": "一時停止"
+    "暂停": "一時停止",
+    "播放方式": "再生方法",
+    "单首": "1曲のみ",
+    "单首循环": "1曲リピート",
+    "顺序": "連続再生",
+    "随机": "シャッフル"
   });
   const btn = $("bgmBtn"), panel = $("bgmPanel"), picker = $("bgmPicker"),
         selectBtn = $("bgmSel"), selectedLabel = $("bgmSelectedLabel"), options = $("bgmOptions"),
@@ -23,7 +27,7 @@
         goBtn = $("bgmGo"), listenBtn = $("bgmListen"), statEl = $("bgmStat"), ctrlEl = $("bgmCtrl"),
         nowEl = $("bgmNow"), stateEl = $("bgmState"), coverEl = $("bgmCover"), seekEl = $("bgmSeek"), timeEl = $("bgmTime"),
         playBtn = $("bgmPlay"), re5Btn = $("bgmRe5"), stopBtn = $("bgmStop"),
-        volEl = $("bgmVol"), volV = $("bgmVolV"), loopEl = $("bgmLoop"),
+        volEl = $("bgmVol"), volV = $("bgmVolV"), modeBtn = $("bgmMode"),
         cdWrap = $("bgmCd"), cdSong = $("bgmCdSong"), cdNum = $("bgmCdNum"),
         cdCancel = $("bgmCdCancel"), audio = $("bgmAudio");
 
@@ -35,6 +39,8 @@
   const onWall = track => !edition && window.concertCatalog.stageGroups([track]).length > 0;
   const showPanel = $("showPanel");
   const library = () => tracks.some(track => track.library); // See song-library.js.
+  // A song with a show has more to fetch than its sound, and keeps to its page of covers.
+  const isStaged = track => !!track?.show;
   let curTrack = null;
   let loadedKey = "";
   let blobUrl = "";
@@ -42,10 +48,8 @@
   let cdTimer = 0;
   let loadSeq = 0;
   let unlocked = false;
-  let actx = null;
-  let state = "idle"; // idle | loading | countdown | playing | paused | ended
+  let state = "idle"; // idle | loading | countdown (the last moment before a room starts together) | playing | paused | ended
   let loadPct = -1;
-  let cdSec = 5;
   let seeking = false;
   let seekDirty = false;
   let shownTracks = [];
@@ -53,7 +57,9 @@
   let activeOption = -1;
   let roomJoined = false;
   let soloSelection = "";
-  let soloLoop = false;
+  let mode = "once", soloMode = mode; // What follows a song: nothing, itself, the next of its page, or any other.
+  let heard = new Set(); // At random nothing comes twice before everything was on.
+  let askedAt = -1; // The revision of the room at which the next song was asked for.
   let entrySong = null;
   let roomSong = null;
   let roomSongKey = "";
@@ -63,7 +69,7 @@
   let roomLoadError = false;
   let localLoadError = false;
   let ejectMuted = false;
-  let loadingShow = null; // The show that is being fetched.
+  let loading = null; // The show that is being fetched, or the song this page has chosen for its room.
   const syncBgmVol = () => { audio.volume = (Number(volEl.value) / 100) * (ejectMuted ? 0.14 : 1); };
 
   const roomState = () => window.RoomMedia?.state;
@@ -76,25 +82,7 @@
     return m + ":" + (s < 10 ? "0" : "") + s;
   }
 
-  function playTick(high) {
-    try {
-      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-      if (actx.state === "suspended") actx.resume();
-      const osc = actx.createOscillator(), g = actx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = high ? 1320 : 880;
-      g.gain.setValueAtTime(high ? 0.14 : 0.09, actx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + (high ? 0.18 : 0.09));
-      osc.connect(g); g.connect(actx.destination);
-      osc.start(); osc.stop(actx.currentTime + (high ? 0.19 : 0.1));
-    } catch {}
-  }
-
   function unlockAudio(primeEl) {
-    try {
-      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-      if (actx.state === "suspended") actx.resume();
-    } catch {}
     if (unlocked || !primeEl) return;
     unlocked = true;
     try {
@@ -116,15 +104,32 @@
   }
 
   // A song is on from the moment it is chosen until it is over or stopped.
-  const isOn = () => !!loadingShow || roomLoadError || state === "loading" || state === "countdown" || state === "playing" ||
-    state === "paused" && (needsGesture || audio.currentTime > 0);
-  const songOn = () => isOn() ? loadingShow || curTrack : null;
+  const isOn = () => !!loading || roomLoadError || state === "loading" || state === "countdown" || state === "playing" ||
+    state === "paused" && (needsGesture || audio.currentTime > 0) || state === "ended" && roomJoined && hasNext(curTrack);
+  const songOn = () => isOn() ? loading || curTrack : null;
+
+  const MODES = {once: "单首", one: "单首循环", list: "顺序", random: "随机"};
+  const modesOf = track => Object.keys(MODES).slice(0, onWall(track) ? 2 : 4); // A show is not followed by another.
+  const modeOf = track => modesOf(track).includes(mode) ? mode : "once";
+  const queueOf = track => track.library ? tracks.filter(item => item.library) : shownTracks;
+  const hasNext = track => modeOf(track) === "random" || modeOf(track) === "list" && queueOf(track).at(-1) !== track;
+  function nextOf(track) {
+    if (!hasNext(track)) return null;
+    const queue = queueOf(track);
+    if (mode === "list") return queue[queue.indexOf(track) + 1];
+    heard.add(track.key);
+    let left = queue.filter(item => !heard.has(item.key));
+    if (!left.length) {
+      heard = new Set([track.key]);
+      left = queue.filter(item => item !== track);
+    }
+    return left[Math.floor(Math.random() * left.length)] || track;
+  }
 
   function stateText(staged) {
     if (roomLoadError) return T("歌曲加载失败");
-    if (loadingShow) return T("加载中");
+    if (loading || state === "countdown" || roomJoined && state === "loading") return T("加载中");
     if (state === "loading") return T("読み込み中…") + (loadPct >= 0 ? " " + loadPct + "%" : "");
-    if (state === "countdown") return T("読み込み完了！カウントダウン中：") + cdSec + "s";
     if (state === "playing" || needsGesture) return T(staged ? "正在演出" : "再生中");
     return T("一時停止中");
   }
@@ -134,7 +139,7 @@
     else if (state === "paused") play("再開", true);
     else if (state === "ended") play("もう一度再生", true);
     if (curTrack && !cdWrap.hidden && cdWrap.classList.contains("show")) {
-      cdSong.textContent = curTrack.title + (loadingShow ? " · " + T("加载中") : "");
+      cdSong.textContent = (loading || curTrack).title + " · " + T("加载中");
     }
     // What to do on the music page while nothing has been chosen there.
     const wait = roomJoined && !roomState()?.ready ? roomState()?.supported === false ? "该服务器暂不支持房间音乐同步" : "正在连接房间…"
@@ -156,13 +161,13 @@
   }
   window.practiceMusic = {
     get performance() { return currentTrack()?.performance; },
-    // Start an installed song from the countdown. False where somebody else chooses the music.
+    // Start an installed song. False where somebody else chooses the music.
     start(file) {
       const track = tracks.find(item => item.file === file && (!roomJoined || item.shared));
       if (!track || !canControl()) return false;
       choose(track);
       document.querySelectorAll(".sheet.open").forEach(sheet => sheet.classList.remove("open"));
-      loadSelectedAndCountdown();
+      loadSelected();
       return true;
     },
     // The songs kept on the server, once their list is there. A room may have been waiting for it.
@@ -171,11 +176,11 @@
       if (roomSong && songs.some(track => track.file === roomSong.file)) followRoomSong(roomSong);
       else updStatusText();
     },
-    // One of them was tapped. Its page stays until the countdown, and shows how far the loading is.
+    // One of them was tapped. Its page stays until it starts, and shows how far the loading is.
     play(track) {
       if (!canControl()) return;
       choose(track);
-      loadSelectedAndCountdown();
+      loadSelected();
     },
     get control() { return canControl(); },
     get fetched() { return state === "loading" && !roomJoined ? Math.max(0, loadPct) : null; },
@@ -185,7 +190,7 @@
       const track = songOn();
       return track ? {track, staged: onWall(track)} : null;
     },
-    // The stage show that belongs to the song in use: from the countdown until it is stopped or over.
+    // The stage show that belongs to the song in use: from its loading until it is stopped or over.
     get show() {
       const track = currentTrack();
       if (!track?.show) return null;
@@ -235,13 +240,14 @@
     // Members of a room have no use for an empty page.
     $("bgmOpen").hidden = roomJoined && !shownTracks.length && !library();
     if (selectBtn.disabled && !options.hidden) closePicker();
-    cdCancel.hidden = !editable || state !== "countdown" && !loadingShow;
+    cdCancel.hidden = !editable;
 
     ctrlEl.hidden = !song;
     if (!song) return;
     const staged = onWall(song), home = (staged ? showPanel : panel).querySelector(".tabp");
     if (ctrlEl.parentElement !== home) home.prepend(ctrlEl);
-    ctrlEl.classList.toggle("fetching", !!loadingShow || loadedKey !== song.key);
+    const fetching = !!loading || state === "loading" || loadedKey !== song.key;
+    ctrlEl.classList.toggle("fetching", fetching);
     nowEl.textContent = song.title;
     stateEl.textContent = stateText(staged);
     const picture = window.concertCatalog.coverUrl(song);
@@ -251,7 +257,16 @@
       if (picture) coverEl.append(Object.assign(new Image(), {alt: "", src: picture}));
     }
     transport.hidden = !editable;
-    seekEl.disabled = !editable;
+    transport.inert = fetching;
+    seekEl.disabled = !editable || fetching;
+    if (fetching) {
+      seekEl.value = 0;
+      timeEl.textContent = "0:00 / 0:00";
+    }
+    const how = modeOf(song), name = T(MODES[how]);
+    modeBtn.dataset.mode = how;
+    if (modeBtn.textContent !== name) modeBtn.textContent = name; // Safari drops a click when the text under it is replaced.
+    modeBtn.setAttribute("aria-label", T("播放方式") + " " + name);
     re5Btn.textContent = T(staged ? "从头开演" : "从头播放");
     listenBtn.hidden = !(roomJoined && roomSong?.playing && (needsGesture || roomLoadError));
     listenBtn.textContent = roomLoadError ? T("重试") : T("同步收听");
@@ -419,16 +434,17 @@
   dirIn.addEventListener("change", e => { onLocalFiles(e.target.files); dirIn.value = ""; });
   fileIn.addEventListener("change", e => { onLocalFiles(e.target.files); fileIn.value = ""; });
 
-  function clearCountdown() {
-    if (cdTimer) { clearInterval(cdTimer); clearTimeout(cdTimer); cdTimer = 0; }
-    cdWrap.classList.remove("show", "load");
-    loadingShow = null;
+  function endLoading() {
+    clearInterval(cdTimer);
+    clearTimeout(cdTimer);
+    cdWrap.classList.remove("show");
+    loading = null;
   }
 
   function stopAll(resetLoaded) {
     loadSeq++;
     if (abortCtrl) { try { abortCtrl.abort(); } catch {} abortCtrl = null; }
-    clearCountdown();
+    endLoading();
     try { audio.pause(); } catch {}
     try { if (audio.readyState > 0) audio.currentTime = 0; } catch {}
     if (resetLoaded) {
@@ -437,14 +453,6 @@
       state = "idle";
     } else state = loadedKey ? "paused" : "idle";
     updStatusText();
-  }
-
-  function drawCountdown(text, high) {
-    cdNum.textContent = text;
-    cdNum.classList.remove("pop");
-    void cdNum.offsetWidth;
-    cdNum.classList.add("pop");
-    playTick(high);
   }
 
   function setTempo(tempo) {
@@ -475,15 +483,16 @@
   }
   for (const event of ["playing", "seeked"]) audio.addEventListener(event, keepBeat);
 
-  function setRoomSong(track, position, playing, delay = 0) {
+  // With after, only if nothing has changed in the room since that revision.
+  function setRoomSong(track, position, playing, delay = 0, {waits = false, after} = {}) {
     if (!roomJoined || !canControl() || !track?.shared) return;
-    sendRoomSong({
-      file: track.file, position, playing, loop: loopEl.checked, delay
-    });
+    sendRoomSong({file: track.file, position, playing, ...order(track), delay, ...waits && {loading: true}}, after);
   }
+  const order = track => ({loop: modeOf(track) === "one", ...["list", "random"].includes(mode) && {mode}});
+  const orderIn = song => song.mode || (song.loop ? "one" : "once");
 
-  function sendRoomSong(song) {
-    if (window.RoomMedia.set("song", song)) {
+  function sendRoomSong(song, after) {
+    if (window.RoomMedia.set("song", song, after) && after === undefined) {
       pendingRoomSong = { ...song, at: roomClock() + (song.delay || 0), expires: performance.now() + 3000 };
     }
   }
@@ -492,13 +501,18 @@
     return pendingRoomSong && performance.now() < pendingRoomSong.expires ? pendingRoomSong : null;
   }
 
+  const placeIn = song => song.position + (song.playing ? Math.max(0, (roomClock() - song.at) / 1000) : 0);
+  const samePlace = (a, b) => { // In a loop the end lies beside the start.
+    const length = audio.duration || Infinity, apart = Math.abs(placeIn(a) - placeIn(b)) % length;
+    return Math.min(apart, length - apart) < .3;
+  };
+
   let songMovedAt = -Infinity;
   function syncRoomPlayback(forceSeek = false) {
     const song = roomSong;
     // Only a start waits for its moment. A pause or stop a few milliseconds ahead of the clock here would be lost.
-    if (!song || roomLoadError || song.playing && roomClock() < song.at) return;
-    const elapsed = song.playing ? Math.max(0, (roomClock() - song.at) / 1000) : 0;
-    let position = song.position + elapsed;
+    if (!song || roomLoadError || song.loading || song.playing && roomClock() < song.at) return;
+    let position = placeIn(song);
     const duration = audio.duration;
     const ended = song.playing && !song.loop && Number.isFinite(duration) && position >= duration;
     if (Number.isFinite(duration) && duration > 0) {
@@ -513,7 +527,8 @@
     if (!song.playing || ended) {
       audio.pause();
       state = ended ? "ended" : "paused";
-    } else if (audio.paused && !needsGesture && !playAttempt) {
+      if (ended) askForNext();
+    } else if (audio.paused && !audio.ended && !needsGesture && !playAttempt) {
       const attempt = playAttempt = audio.play();
       attempt.then(() => {
         if (playAttempt !== attempt) return;
@@ -535,44 +550,37 @@
     updStatusText();
   }
 
+  // Whoever may choose asks for what comes next, and the server takes the first of them.
+  function askForNext() {
+    const {revision} = roomState();
+    if (loading || askedAt === revision || !canControl() || !hasNext(curTrack)) return;
+    askedAt = revision;
+    startInRoom(nextOf(curTrack), {after: revision});
+  }
+
   function startRoomSchedule(song) {
-    let lastShown = 0;
-    const countdown = () => {
-      if (roomSong !== song) return;
-      const remaining = Math.ceil((song.at - roomClock()) / 1000);
-      if (remaining < 1) {
-        const showStart = cdWrap.classList.contains("show");
-        clearCountdown();
-        if (curTrack.show) applyBeat();
-        if (showStart) {
-          cdWrap.classList.add("show");
-          drawCountdown("START!", true);
-          cdTimer = setTimeout(clearCountdown, 480);
-          applyBeat();
-        }
-        syncRoomPlayback(true);
-      } else if (remaining !== lastShown && !curTrack.show) {
-        lastShown = remaining;
-        cdSec = remaining;
-        cdSong.textContent = curTrack.title;
-        drawCountdown(String(remaining), false);
-        updStatusText();
-      }
-    };
-    if (song.playing && song.at > roomClock()) {
-      state = "countdown";
-      if (song.position === 0) clearView(); // Going on after a pause is no reason to close a page.
-      if (!curTrack.show) cdWrap.classList.add("show");
-      cdTimer = setInterval(countdown, 50);
-      countdown();
-    } else {
-      syncRoomPlayback(true);
+    if (song.loading) { // It waits at its start until whoever chose it has loaded it.
+      audio.pause();
+      if (audio.readyState > 0) audio.currentTime = 0;
+      state = "loading";
+      updStatusText();
+      return;
     }
+    const wait = song.playing ? song.at - roomClock() : 0;
+    if (wait > 0) {
+      state = "countdown";
+      if (song.position === 0 && isStaged(curTrack)) clearView(); // Going on after a pause is no reason to close a page.
+      cdTimer = setTimeout(() => { if (roomSong === song) startRoomSchedule(song); }, wait);
+      updStatusText();
+      return;
+    }
+    if (song.playing && song.position === 0 && wait > -2000) applyBeat();
+    syncRoomPlayback(true);
   }
 
   function followRoomSong(song, reload = false) {
     const track = tracks.find(item => item.shared && item.file === song?.file);
-    if (!loadingShow || !track?.show || song.playing) clearCountdown(); // The host is still loading it.
+    if (loading !== track || song.playing) endLoading(); // Else whoever chose it is still loading it.
     playAttempt = null;
     needsGesture = false;
     roomLoadError = false;
@@ -597,7 +605,7 @@
       audio.pause();
     }
     curTrack = track;
-    loopEl.checked = audio.loop = song.loop;
+    audio.loop = song.loop;
     updStatusText();
     startRoomSchedule(song);
   }
@@ -608,9 +616,9 @@
     if (joined !== roomJoined) {
       if (joined) {
         soloSelection = selectedKey;
-        soloLoop = loopEl.checked;
+        soloMode = mode;
         if (curTrack?.shared && !audio.paused && !audio.ended) {
-          entrySong = { file: curTrack.file, position: audio.currentTime, playing: true, loop: audio.loop };
+          entrySong = { file: curTrack.file, position: audio.currentTime, playing: true, ...order(curTrack) };
         }
       } else {
         entrySong = null;
@@ -625,7 +633,8 @@
       stopAll(true);
       if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = ""; }
       audio.preload = joined ? "auto" : "none";
-      loopEl.checked = audio.loop = joined ? false : soloLoop;
+      mode = joined ? "once" : soloMode;
+      audio.loop = false;
       closePicker();
       rebuildSelect(joined ? "" : soloSelection);
     }
@@ -636,20 +645,27 @@
       entrySong = null;
       if (room.host && !room.song && room.revision === 0) sendRoomSong(song);
     }
-    if (pendingRoomSong && room.song && ["file", "position", "playing", "loop"].every(key =>
+    if (pendingRoomSong && room.song && ["file", "position", "playing", "loop", "mode", "loading"].every(key =>
       pendingRoomSong[key] === room.song[key])) pendingRoomSong = null;
     const nextKey = room.song ? JSON.stringify(room.song) : "";
     if (nextKey === roomSongKey) { updStatusText(); return; }
+    const before = roomSong;
     roomSong = room.song;
     roomSongKey = nextKey;
-    followRoomSong(roomSong);
+    if (roomSong && !songPending()) mode = orderIn(roomSong);
+    // Nothing but the order was changed: it plays on without a jump.
+    if (before?.playing && roomSong?.playing && before.file === roomSong.file && !roomLoadError && !needsGesture &&
+        state === "playing" && samePlace(before, roomSong)) {
+      audio.loop = roomSong.loop;
+      updStatusText();
+    } else followRoomSong(roomSong);
   }
 
   function playFromStart() {
     // Sync stage BPM (if specified) & beat phase right at song start!
     applyBeat();
     syncBgmVol();
-    audio.loop = loopEl.checked;
+    audio.loop = modeOf(curTrack) === "one";
     audio.currentTime = 0;
     const p = audio.play();
     state = "playing";
@@ -663,29 +679,32 @@
     }
   }
 
-  // A show has far more to fetch than its song. Counting down meanwhile would only stutter,
-  // so this shows how far the loading is, and the song starts when everything is there.
+  // A show has far more to fetch than its song, so how far it is stands over the whole view.
+  // For a song its card says enough.
   function openLoading(track) {
-    clearCountdown();
-    loadingShow = track;
+    endLoading();
+    loading = track;
+    if (!isStaged(track)) return;
     clearView();
     cdSong.textContent = track.title + " · " + T("加载中");
     cdNum.textContent = "0%";
-    cdNum.classList.remove("pop");
-    cdWrap.classList.add("show", "load");
+    cdWrap.classList.add("show");
     let shown = 0;
     cdTimer = setInterval(() => {
       shown = Math.max(shown, Math.floor((stageLoaded(track) * .75 + soundLoaded(track) * .25) * 100));
       cdNum.textContent = Math.min(99, shown) + "%";
     }, 60);
   }
-  const stageLoaded = track => window.stageShow?.loaded(track) ?? 1;
-  const soundLoaded = track => loadedKey === track.key ? roomJoined ? Math.min(1, audio.readyState / 3) : 1 : Math.max(0, loadPct) / 101;
+  const stageLoaded = track => track.show ? window.stageShow?.loaded(track) ?? 1 : 1;
+  const soundLoaded = track => roomJoined
+    ? roomSong?.file === track.file && !roomSong.playing && loadedKey === track.key ? Math.min(1, audio.readyState / 3) : 0
+    : loadedKey === track.key ? 1 : Math.max(0, loadPct) / 101;
 
   // True once the stage and the sound are ready, false if something else was started instead.
-  async function showLoaded(track, seq) {
+  async function allLoaded(track, seq) {
     const start = performance.now();
-    while (seq === loadSeq && loadingShow) {
+    while (seq === loadSeq && loading) {
+      if (!isStaged(track) && performance.now() - start > 6000) return true; // Then the room does not wait any longer.
       if (soundLoaded(track) === 1 && (stageLoaded(track) === 1 || performance.now() - start > 60000)) return true; // Else the music alone.
       await new Promise(resolve => setTimeout(resolve, 60));
     }
@@ -694,62 +713,28 @@
 
   async function startShow(seq) {
     try { audio.pause(); audio.currentTime = 0; } catch {}
-    if (!loadingShow) openLoading(curTrack);
+    if (!loading) openLoading(curTrack);
     state = "loading";
     updStatusText();
-    if (!await showLoaded(curTrack, seq)) return;
-    clearCountdown();
+    if (!await allLoaded(curTrack, seq)) return;
+    endLoading();
     playFromStart();
   }
 
-  // Everybody in the room fetches it first. The song starts for all when the host is ready.
-  async function startRoomShow(track) {
-    const seq = ++loadSeq;
-    setRoomSong(track, 0, false);
+  // Everybody in the room fetches it first. It starts for all when whoever chose it is ready.
+  async function startInRoom(track, {after, stay} = {}) {
+    const seq = ++loadSeq, staged = isStaged(track);
+    setRoomSong(track, 0, false, 0, {waits: !staged, after});
     openLoading(track);
     updStatusText();
-    const ready = await showLoaded(track, seq);
+    const ready = await allLoaded(track, seq);
     if (seq !== loadSeq) return;
-    clearCountdown();
-    if (ready) setRoomSong(track, 0, true, 1000);
+    endLoading();
+    if (ready) {
+      if (!staged && !stay && after === undefined) clearView();
+      setRoomSong(track, 0, true, staged ? 1000 : 400, {after: after === undefined ? after : roomState().revision});
+    }
     updStatusText();
-  }
-
-  function startFiveSecCountdown(seq) {
-    if (curTrack?.show) { startShow(seq); return; }
-    if (seq !== loadSeq || !curTrack) return;
-    clearCountdown();
-    try { audio.pause(); audio.currentTime = 0; } catch {}
-    state = "countdown";
-    cdSec = 5;
-    clearView();
-    cdSong.textContent = curTrack.title;
-    cdCancel.hidden = false;
-    cdWrap.classList.add("show");
-
-    drawCountdown("5", false);
-    updStatusText();
-
-    const tStart = performance.now();
-    let lastShown = 5;
-    cdTimer = setInterval(() => {
-      if (seq !== loadSeq) { clearCountdown(); return; }
-      const elapsed = (performance.now() - tStart) / 1000;
-      const rem = Math.ceil(5 - elapsed);
-      if (rem >= 1 && rem < lastShown) {
-        lastShown = rem;
-        cdSec = rem;
-        drawCountdown(String(rem), false);
-        updStatusText();
-      } else if (elapsed >= 5) {
-        clearInterval(cdTimer);
-        cdTimer = 0;
-        cdCancel.hidden = true;
-        drawCountdown("START!", true);
-        playFromStart();
-        cdTimer = setTimeout(() => { cdWrap.classList.remove("show"); }, 480);
-      }
-    }, 50);
   }
 
   function assignAndWaitReady(seq, newSrc, oldBlobToRevoke) {
@@ -789,7 +774,8 @@
     });
   }
 
-  async function loadSelectedAndCountdown() {
+  // Fetches what is chosen and plays it. One song that follows another closes no page.
+  async function loadSelected(follows = false) {
     const tr = selectedTrack();
     if (!tr || !canControl()) return;
     localLoadError = false;
@@ -798,18 +784,23 @@
     }
     if (roomJoined) {
       unlockAudio(!loadedKey);
-      if (tr.show) startRoomShow(tr);
-      else setRoomSong(tr, 0, true, 5000);
+      startInRoom(tr);
       return;
     }
 
     const isAsyncFetch = !tr.fileObj && /^https?:$/.test(location.protocol);
     unlockAudio(isAsyncFetch || !!tr.fileObj); // Both have to wait before they can load.
 
-    // If this exact track is ALREADY loaded in memory, go straight to the 5-second countdown without re-downloading!
+    const begin = seq => {
+      if (isStaged(tr)) { startShow(seq); return; }
+      if (!follows) clearView();
+      playFromStart();
+    };
+
+    // If this exact track is ALREADY loaded in memory, play it without re-downloading!
     if (loadedKey === tr.key && audio.src && !audio.src.startsWith("data:")) {
       curTrack = tr;
-      startFiveSecCountdown(++loadSeq);
+      begin(++loadSeq);
       return;
     }
 
@@ -820,7 +811,7 @@
     curTrack = tr;
     state = "loading";
     loadPct = -1;
-    if (tr.show) openLoading(tr);
+    if (isStaged(tr)) openLoading(tr);
     updStatusText();
 
     try {
@@ -831,7 +822,7 @@
         blobUrl = URL.createObjectURL(file);
         await assignAndWaitReady(seq, blobUrl, prevBlob);
       } else if (isAsyncFetch) {
-        // HTTP / GitHub Pages: stream ONLY this 1 selected MP3 completely into memory Blob before starting 5s countdown!
+        // HTTP / GitHub Pages: stream ONLY this 1 selected MP3 completely into memory Blob before it starts!
         abortCtrl = new AbortController();
         const url = trackUrl(tr);
         const resp = await fetch(url, { signal: abortCtrl.signal });
@@ -882,7 +873,7 @@
 
       if (seq !== loadSeq) return;
       loadedKey = tr.key;
-      startFiveSecCountdown(seq);
+      begin(seq);
     } catch (err) {
       if (seq !== loadSeq) return;
       localLoadError = true;
@@ -891,7 +882,7 @@
     }
   }
 
-  goBtn.addEventListener("click", loadSelectedAndCountdown);
+  goBtn.addEventListener("click", () => loadSelected());
   const retryRoomAudio = () => {
     if (!roomJoined || !roomSong?.playing) return;
     unlockAudio();
@@ -906,28 +897,13 @@
   re5Btn.addEventListener("click", () => {
     if (!canControl() || !loadedKey || !curTrack) return;
     unlockAudio();
-    if (roomJoined) {
-      if (curTrack.show) startRoomShow(curTrack);
-      else setRoomSong(curTrack, 0, true, 5000);
-      return;
-    }
-    startFiveSecCountdown(++loadSeq);
+    if (roomJoined) startInRoom(curTrack, {stay: true});
+    else if (isStaged(curTrack)) startShow(++loadSeq);
+    else playFromStart();
   });
   cdCancel.addEventListener("click", () => {
-    if (!canControl()) return;
-    if (loadingShow) {
-      if (roomJoined) { loadSeq++; clearCountdown(); updStatusText(); } else stopAll(true);
-      return;
-    }
-    if (roomJoined) {
-      if (roomSong) setRoomSong(curTrack, roomSong.position, false);
-      openPage();
-      return;
-    }
-    clearCountdown();
-    state = loadedKey ? "paused" : "idle";
-    updStatusText();
-    if (loadedKey) openPage();
+    if (!canControl() || !loading) return;
+    if (roomJoined) { loadSeq++; endLoading(); updStatusText(); } else stopAll(true);
   });
 
   playBtn.addEventListener("click", () => {
@@ -960,7 +936,7 @@
       setRoomSong(curTrack, 0, false);
       return;
     }
-    clearCountdown();
+    endLoading();
     audio.pause();
     audio.currentTime = 0;
     seekEl.value = 0;
@@ -985,7 +961,15 @@
     updStatusText();
   });
   audio.addEventListener("ended", () => {
-    if (!audio.loop) { state = "ended"; updStatusText(); }
+    if (audio.loop) return;
+    state = "ended";
+    if (roomJoined) setTimeout(syncRoomPlayback, 300); // The room's clock says when it is over for everybody.
+    else if (hasNext(curTrack)) {
+      choose(nextOf(curTrack));
+      loadSelected(true);
+      return;
+    }
+    updStatusText();
   });
 
   seekEl.addEventListener("pointerdown", () => { seeking = canControl(); });
@@ -1018,15 +1002,16 @@
     syncBgmVol();
     volV.textContent = v + "%";
   });
-  loopEl.addEventListener("change", () => {
-    if (!canControl()) return;
+  modeBtn.addEventListener("click", () => {
+    const track = songOn();
+    if (!canControl() || !track) return;
+    const modes = modesOf(track);
+    mode = modes[(modes.indexOf(modeOf(track)) + 1) % modes.length];
     if (roomJoined) {
-      const pending = songPending();
-      const song = pending || roomSong;
-      if (song?.file === curTrack?.file) {
-        setRoomSong(curTrack, pending?.position ?? audio.currentTime, song.playing, Math.max(0, Math.round(song.at - roomClock())));
-      }
-    } else audio.loop = loopEl.checked;
+      const song = songPending() || roomSong;
+      if (song?.file === track.file) setRoomSong(track, placeIn(song) % (audio.duration || Infinity), song.playing, Math.max(0, Math.round(song.at - roomClock())));
+    } else audio.loop = mode === "one";
+    updStatusText();
   });
 
   // Toggle BGM sheet mutually exclusively with Settings & Room panels

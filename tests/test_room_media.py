@@ -325,6 +325,28 @@ class RoomMediaTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(state["song"])
         self.assertIsNone(state["video"])
 
+    async def test_first_request_for_the_next_song_is_heard(self):
+        host, guest, watching = [await self.join(pid) for pid in ("host", "guest", "watching")]
+        await self.set_media(host, "song", {**SONG, "mode": "list"})
+        while (over := await self.read(watching, "room_media_state"))["song"] is None:
+            pass
+        self.assertEqual((over["song"]["mode"], over["by"]["pid"]), ("list", "host"))
+
+        # Both notice the end of the song. Whoever comes second changes nothing and is not told off.
+        first = {**SONG, "position": 0, "playing": False, "loading": True, "mode": "list"}
+        for socket, position in ((guest, 0), (host, 7)):
+            await self.send(socket, "room_media", {"kind": "song", "media": {**first, "position": position}, "after": over["revision"]}, "next")
+            self.assertEqual(await self.read(socket, "phx_reply"), {"status": "ok", "response": {}})
+        state = await self.read(watching, "room_media_state")
+        self.assertEqual((state["song"]["position"], state["song"]["loading"], state["revision"]), (0, True, over["revision"] + 1))
+        self.assertIsNone(state.get("by"))  # A song that follows by itself is nobody's doing.
+
+        await self.set_media(host, "song", SONG)
+        state = await self.read(watching, "room_media_state")
+        self.assertEqual((state["revision"], {"mode", "loading"} & state["song"].keys()), (over["revision"] + 2, set()))
+        for wrong in ({"mode": "backwards"}, {"mode": 1}, {"loading": True}, {"loading": 1, "playing": False}):
+            await self.set_media(host, "song", {**SONG, **wrong}, "invalid_media")
+
     async def test_douyu_syncs_with_current_and_late_guests(self):
         host = await self.join("host", douyu=True)
         guest = await self.join("guest", douyu=True)

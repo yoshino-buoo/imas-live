@@ -281,7 +281,7 @@ async function inspect(){
   await p.click('#normalMode');await step();
   assert.equal(await p.evaluate(()=>mayo.camera.uuid),normal);
   await menu(true);await p.click('#bgmStop');await assertIdle('concert stop');
-  await p.locator('#bgmLoop').uncheck();
+  while(await p.getAttribute('#bgmMode','data-mode')!=='once')await p.click('#bgmMode');
   await seek(duration-.5);await p.click('#bgmPlay');
   await p.waitForFunction(()=>bgmAudio.ended);
   await assertIdle('natural end');

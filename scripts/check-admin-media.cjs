@@ -180,7 +180,7 @@ async function song(p,title) {
     if(await q.evaluate(()=>!bgmListen.hidden)) {await panel(q,'bgm');await q.click('#bgmListen')}
   }));
   await all(file=>RoomMedia.state.song?.file===file&&!bgmAudio.paused&&bgmAudio.currentTime>.5&&
-    !bgmCd.classList.contains('show')&&!practiceMusic.idle,title+'.mp3');
+    !practiceMusic.idle,title+'.mp3');
   await roles();
 }
 async function leave(p) {

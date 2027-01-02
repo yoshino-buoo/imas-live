@@ -32,7 +32,18 @@ def _song(media: dict, song_files: frozenset[str]) -> dict:
     loop = media.get("loop")
     if not isinstance(file, str) or file not in song_files or type(playing) is not bool or type(loop) is not bool:
         raise ValueError("invalid room song")
-    return {"file": file, "position": _number(media.get("position"), 36000), "playing": playing, "loop": loop}
+    song = {"file": file, "position": _number(media.get("position"), 36000), "playing": playing, "loop": loop}
+    # What older clients do not know is only said where it applies: that another song follows
+    # this one, and that it waits at its start until whoever chose it has loaded it.
+    if (mode := media.get("mode")) is not None:
+        if mode not in ("list", "random"):
+            raise ValueError("invalid song order")
+        song["mode"] = mode
+    if media.get("loading", False) is not False:
+        if media["loading"] is not True or playing:
+            raise ValueError("invalid loading state")
+        song["loading"] = True
+    return song
 
 
 def _paused(media: dict) -> dict:

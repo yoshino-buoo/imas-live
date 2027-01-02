@@ -621,13 +621,17 @@ class RoomRelay:
         room = self._rooms[topic]
         if "media" not in payload:
             return "invalid_media"
+        # When a song is over, everybody who may choose asks for the next one. The first is heard.
+        after = payload.get("after")
+        if after is not None and after != room.media.revision:
+            return None
         try:
             selected = RoomMedia.prepare(kind, media, self._song_files)
         except ValueError:
             return "invalid_media"
         if kind == "video" and room.fixed_write_lock is not None:
             return await self._finish_fixed_room_write(self._update_fixed(topic, room, pid, peer, selected=selected))
-        self._apply_media(topic, room, pid, peer, kind, selected)
+        self._apply_media(topic, room, pid, peer, kind, selected, by_itself=after is not None)
         return None
 
     async def _update_fixed(
@@ -665,12 +669,13 @@ class RoomRelay:
 
     def _apply_media(
         self, topic: str, room: _Room, pid: str, peer: _Peer, kind: str, selected: dict | None,
+        *, by_itself: bool = False,
     ) -> None:
         room.media.apply(kind, selected)
         if room.closing:
             return
         name = peer.presence.get("n")
-        self._publish_media(topic, room, by={
+        self._publish_media(topic, room, by=None if by_itself else {
             "pid": pid, "name": name.strip()[:12] if isinstance(name, str) else "", "kind": kind,
         })
 

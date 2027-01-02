@@ -84,7 +84,8 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
     get tolerance() {
       return tolerance;
     },
-    set(kind, media) {
+    // With after, only if nothing has changed in the room since that revision.
+    set(kind, media, after) {
       if (!roomMediaState.ready || !roomMediaState.canControl || !room.joined || !connected()) return false;
       if (kind === "video" && media?.provider === "douyu" && !roomMediaState.douyu) return false;
       if (kind === "video" && media?.provider === "youtube" && !roomMediaState.youtube) return false;
@@ -93,7 +94,7 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
       const ref = String(++room.refN);
       try {
         room.ws.send(
-          JSON.stringify({ topic: room.topic, event: "room_media", payload: { kind, media }, ref }),
+          JSON.stringify({ topic: room.topic, event: "room_media", payload: { kind, media, after }, ref }),
         );
       } catch {
         return false;
@@ -284,7 +285,7 @@ window.createRoomMedia = function ({ room, connected, toast, chat }) {
       return;
     }
     // A song that has just been chosen starts once it is loaded; that was told already.
-    else if (!video && (before.loop !== after.loop || (!before.playing && before.position === 0))) return;
+    else if (!video && (before.loop !== after.loop || before.mode !== after.mode || (!before.playing && before.position === 0))) return;
     else if (stopped(before) !== stopped(after)) did = ja ? what + (stopped(after) ? "を一時停止しました" : "を再生しました") : (stopped(after) ? "暂停了" : "继续播放") + what;
     else {
       did = ja ? "再生位置を変更しました" : "调整了播放进度";

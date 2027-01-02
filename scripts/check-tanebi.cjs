@@ -87,13 +87,11 @@ function audienceElbow(id){
     assert.equal(await p.textContent('#bgmSelectedLabel'),titles[key]);
     await p.click('#bgmGo');
     await p.waitForFunction(s=>practiceMusic.performance===s&&bgmAudio.duration>90&&
-      bgmCd.classList.contains('show')&&practiceMusic.idle&&mayo.time===0,key,{timeout:45000});
-    await p.waitForFunction(()=>!bgmAudio.paused&&mayo.time>.10&&!practiceMusic.idle,null,{timeout:22000});
+      !bgmAudio.paused&&mayo.time>.10&&!practiceMusic.idle,key,{timeout:67000});
     const [time,audio,duration,live]=await p.evaluate(()=>[mayo.time,bgmAudio.currentTime,bgmAudio.duration,mayo.performing]);
     assert(time<2&&Math.abs(audio-time)<.4&&live,'Expected start at 0 '+JSON.stringify({time,audio,live}));
     assert(Math.abs(duration-periods[key])<.16,'duration '+duration);
     console.log('start',key,time.toFixed(3),duration);
-    await p.waitForFunction(()=>!bgmCd.classList.contains('show'));
     await menu(false);
   };
   const pause=async()=>{
@@ -162,7 +160,7 @@ function audienceElbow(id){
     await p.click('#liveMode');await tick();
     assert(await p.evaluate(()=>mayo.view==='auto'&&mayo.performing&&!bgmAudio.paused));
     await pause();
-    await p.locator('#bgmLoop').uncheck();
+    while(await p.getAttribute('#bgmMode','data-mode')!=='once')await p.click('#bgmMode');
     const held=await p.evaluate(frame);
     await p.waitForTimeout(210);
     assert.deepEqual((await p.evaluate(frame)).actors,held.actors,'Pause failed to hold bones');
