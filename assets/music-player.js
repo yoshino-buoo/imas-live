@@ -57,6 +57,7 @@
   let roomJoined = false;
   let soloSelection = "";
   let mode = "once", soloMode = mode; // What follows a song: nothing, itself, the next of its page, or any other.
+  let from = ""; // The series that was listed when a song of the library was chosen. Without one, all of them.
   let heard = new Set(); // At random nothing comes twice before everything was on.
   let trail = [], place = -1; // What was on one after the other, and where in it the present song is.
   let askedAt = -1; // The revision of the room at which the next song was asked for.
@@ -112,7 +113,7 @@
   const MODES = {once: "单首", one: "单首循环", list: "顺序", random: "随机"};
   const modesOf = track => Object.keys(MODES).slice(0, onWall(track) ? 2 : 4); // A show is not followed by another.
   const modeOf = track => modesOf(track).includes(mode) ? mode : "once";
-  const queueOf = track => track.library ? tracks.filter(item => item.library) : shownTracks;
+  const queueOf = track => track.library ? tracks.filter(item => item.library && (!from || item.library.series === from)) : shownTracks;
   // Whether another song follows by itself, and whether there is one to go on to by hand.
   const goesOn = track => modeOf(track) === "random" || modeOf(track) === "list" && hasNext(track);
   const hasNext = track => mode === "random" ? queueOf(track).length > 1 : queueOf(track).at(-1) !== track;
@@ -188,6 +189,7 @@
     start(file) {
       const track = tracks.find(item => item.file === file && (!roomJoined || item.shared));
       if (!track || !canControl()) return false;
+      from = "";
       choose(track);
       document.querySelectorAll(".sheet.open").forEach(sheet => sheet.classList.remove("open"));
       loadSelected();
@@ -200,11 +202,13 @@
       else updStatusText();
     },
     // One of them was tapped. Its page stays, and shows how far the loading is.
-    play(track) {
+    play(track, series) {
       if (!canControl()) return;
+      from = series;
       choose(track);
       loadSelected();
     },
+    get from() { return from; },
     get control() { return canControl(); },
     get fetched() { return state === "loading" && !roomJoined ? Math.max(0, loadPct) : null; },
     stop() { if (canControl() && loadedKey) stopBtn.click(); },
@@ -520,7 +524,7 @@
     if (!roomJoined || !canControl() || !track?.shared) return;
     sendRoomSong({file: track.file, position, playing, ...order(track), delay, ...waits && {loading: true}}, after);
   }
-  const order = track => ({loop: modeOf(track) === "one", ...["list", "random"].includes(mode) && {mode}});
+  const order = track => ({loop: modeOf(track) === "one", ...["list", "random"].includes(mode) && {mode}, ...track.library && from && {series: from}});
   const orderIn = song => song.mode || (song.loop ? "one" : "once");
 
   function sendRoomSong(song, after) {
@@ -678,14 +682,17 @@
       entrySong = null;
       if (room.host && !room.song && room.revision === 0) sendRoomSong(song);
     }
-    if (pendingRoomSong && room.song && ["file", "position", "playing", "loop", "mode", "loading"].every(key =>
+    if (pendingRoomSong && room.song && ["file", "position", "playing", "loop", "mode", "series", "loading"].every(key =>
       pendingRoomSong[key] === room.song[key])) pendingRoomSong = null;
     const nextKey = room.song ? JSON.stringify(room.song) : "";
     if (nextKey === roomSongKey) { updStatusText(); return; }
     const before = roomSong;
     roomSong = room.song;
     roomSongKey = nextKey;
-    if (roomSong && !songPending()) setMode(orderIn(roomSong));
+    if (roomSong && !songPending()) {
+      setMode(orderIn(roomSong));
+      from = roomSong.series || "";
+    }
     // Nothing but the order was changed: it plays on without a jump.
     if (before?.playing && roomSong?.playing && before.file === roomSong.file && !roomLoadError && !needsGesture &&
         state === "playing" && samePlace(before, roomSong)) {

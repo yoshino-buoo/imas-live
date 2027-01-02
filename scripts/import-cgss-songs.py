@@ -17,19 +17,17 @@ the server afterwards: rooms play only what was there when it started.
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-import hashlib
 import importlib.util
-import json
 import re
 import sqlite3
 import tempfile
 from pathlib import Path
 
 import lz4.block
-from PIL import Image
+
+import song_library as library
 
 HERE = Path(__file__).resolve().parent
-SONGS = HERE.parent / "assets/local-songs"
 
 
 def script(name):
@@ -62,33 +60,6 @@ def singers(text):
     return [name.strip() for name in names] or [by.replace("\n", "") for by in re.findall(r"^(?:Rem|M)ixed by .+(?:\n.+)*", "\n".join(lines), re.M)][:1]
 
 
-SOUNDS = dict(zip(
-    "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわゐゑをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽゔぁぃぅぇぉ",
-    "a i u e o ka ki ku ke ko sa shi su se so ta chi tsu te to na ni nu ne no ha hi fu he ho ma mi mu me mo ya yu yo ra ri ru re ro wa i e o n "
-    "ga gi gu ge go za ji zu ze zo da ji zu de do ba bi bu be bo pa pi pu pe po vu a i u e o".split()))
-
-
-def latin(kana):
-    """Hepburn without long marks, for those who have no Japanese keyboard."""
-    text = "".join(chr(ord(sign) - 96) if "ァ" <= sign <= "ヴ" else sign for sign in kana)
-    out = ""
-    for i, sign in enumerate(text):
-        if sign in "ゃゅょ" and out.endswith(("i", "u", "e")):
-            out = out[:-1] + ("" if out.endswith(("shi", "chi", "ji")) else "y") + {"ゃ": "a", "ゅ": "u", "ょ": "o"}[sign]
-        elif sign in "ぁぃぅぇぉ" and i and text[i - 1] in "ふゔてでしちじうつ":
-            out = out[:-1] + ("w" if text[i - 1] == "う" else "") + SOUNDS[sign]
-        elif sign == "っ":
-            out += SOUNDS.get(text[i + 1:i + 2], "")[:1].replace("c", "t")
-        elif sign.isalnum() and sign != "ー":
-            out += SOUNDS.get(sign, sign)
-    return out
-
-
-def order(song):
-    text = "".join(chr(ord(sign) - 96) if "ァ" <= sign <= "ヶ" else sign for sign in song["kana"])
-    return re.sub(r"[^ぁ-ゖa-z0-9]", "", text.lower()), song["id"]
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path)
@@ -111,7 +82,7 @@ def main():
         jackets = dict(table.execute("select music_data_id, jacket_id from live_data order by id desc"))
         table.close()
 
-    SONGS.mkdir(parents=True, exist_ok=True)
+    library.SONGS.mkdir(parents=True, exist_ok=True)
 
     def one(row):
         number, title, kana, tempo, about = row
@@ -119,28 +90,18 @@ def main():
         if not sound or args.numbers and number not in args.numbers:
             return None
         name = f"cgss-{number}"
-        song, cover, small = (SONGS / (name + end) for end in (".mp3", ".webp", "-s.webp"))
+        song, cover, small = library.files(name)
         if not song.is_file():
             part = song.with_suffix(".part.mp3")
             show.unlock(sound.read_bytes(), part, args.key)
             part.replace(song)
         jacket = next((files[file] for kind in ("vr_music_jacket", "jacket") if (file := f"{kind}_{jackets.get(number, 0):04d}.unity3d") in files), None)
         if jacket and not (cover.is_file() and small.is_file()):
-            pictures = [item.read().image for item in idol.load(jacket) if item.type.name == "Texture2D"]
-            picture = max(pictures, key=lambda image: image.width).convert("RGB")
-            picture.resize((256, 256), Image.LANCZOS).save(cover, quality=82, method=6)
-            picture.resize((80, 80), Image.LANCZOS).save(small, quality=50, method=6)
-        seen = hashlib.sha256(b"".join(path.read_bytes() for path in (song, cover, small) if path.is_file())).hexdigest()[:8]
-        return {"id": name, "title": clean(title), "artists": singers(about), "bpm": tempo,
-                "kana": kana, "latin": latin(kana), "cover": cover.is_file(), "version": seen}
+            library.pictures(name, max((item.read().image for item in idol.load(jacket) if item.type.name == "Texture2D"), key=lambda image: image.width))
+        return library.entry(name, "cinderella", clean(title), singers(about), tempo, kana)
 
     with ThreadPoolExecutor(8) as workers:
-        made = [song for song in workers.map(one, rows) if song]
-    index = SONGS / "index.json"
-    known = {song["id"]: song for song in json.loads(index.read_text(encoding="utf-8"))} if index.is_file() else {}
-    known.update((song["id"], song) for song in made)
-    index.write_text(json.dumps(sorted(known.values(), key=order), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"{len(made)} songs, {len(known)} in the list")
+        library.keep([song for song in workers.map(one, rows) if song])
 
 
 if __name__ == "__main__":

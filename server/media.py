@@ -14,6 +14,7 @@ BVID = re.compile(r"BV[A-Za-z0-9]{10}")
 LIVE_ROOM_ID = re.compile(r"[1-9][0-9]{0,11}")
 HUYA_ROOM_ID = re.compile(r"[A-Za-z0-9_-]{1,40}")
 YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+SERIES = re.compile(r"[a-z0-9]{1,16}")
 
 
 def now_ms() -> int:
@@ -39,6 +40,10 @@ def _song(media: dict, song_files: frozenset[str]) -> dict:
         if mode not in ("list", "random"):
             raise ValueError("invalid song order")
         song["mode"] = mode
+    if (series := media.get("series")) is not None:  # Which songs follow one another.
+        if not isinstance(series, str) or not SERIES.fullmatch(series):
+            raise ValueError("invalid song series")
+        song["series"] = series
     if media.get("loading", False) is not False:
         if media["loading"] is not True or playing:
             raise ValueError("invalid loading state")

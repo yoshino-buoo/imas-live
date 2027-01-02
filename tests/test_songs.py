@@ -18,9 +18,9 @@ def importer():
     path = Path(__file__).resolve().parents[1] / "scripts/import-cgss-songs.py"
     spec = importlib.util.spec_from_file_location("import_cgss_songs", path)
     module = importlib.util.module_from_spec(spec)
-    stubs = {name: types.ModuleType(name) for name in ("lz4", "lz4.block", "PIL")}
-    stubs["lz4"].block, stubs["PIL"].Image = stubs["lz4.block"], None
-    with mock.patch.dict(sys.modules, stubs):
+    stubs = {name: types.ModuleType(name) for name in ("lz4", "lz4.block")}
+    stubs["lz4"].block = stubs["lz4.block"]
+    with mock.patch.dict(sys.modules, stubs), mock.patch.object(sys, "path", [str(path.parent), *sys.path]):
         spec.loader.exec_module(module)
     return module
 
@@ -52,7 +52,19 @@ class SongTests(unittest.TestCase):
         self.assertEqual(songs.singers("THE IDOLM@STER CINDERELLA GIRLS!!\\n\\n安部菜々（CV：三宅麻理恵）\\n鷺沢文香（CV：M・A・O）\\n\\n作詞：ゆよゆっぺ"), ["安部菜々", "鷺沢文香"])
         self.assertEqual(songs.singers("作詞：yura\\n作曲：小西裕子\\n\\nRemixed by AJURIKA"), ["Remixed by AJURIKA"])
         for kana, latin in {"きょうはっぴー": "kyouhappi", "しゃいん": "shain", "まっちゃ": "matcha", "ジェット": "jetto", "ファイト": "faito", "ふゅーちゃー": "fyucha"}.items():
-            self.assertEqual(songs.latin(kana), latin)
+            self.assertEqual(songs.library.latin(kana), latin)
+
+    def test_the_list_keeps_the_songs_of_other_games(self):
+        library = importer().library
+        with mock.patch.object(library, "SONGS", self.folder):
+            (self.folder / "b-1.mp3").write_bytes(b"mp3")
+            library.keep([library.entry("b-1", "million", "電波感傷", ["歌織"], 165, "でんぱかんしょう"), library.entry("b-2", "million", "Tulip", [], 154, "ちゅーりっぷ")])
+            library.keep([library.entry("a-1", "cinderella", "あいくるしい", [], 84, "あいくるしい")])
+            songs = json.loads((self.folder / "index.json").read_text(encoding="utf-8"))
+        # Latin titles by the alphabet, then Japanese ones by their reading.
+        self.assertEqual([(song["id"], song["series"]) for song in songs], [("b-2", "million"), ("a-1", "cinderella"), ("b-1", "million")])
+        self.assertEqual((songs[2]["latin"], songs[2]["cover"]), ("denpakanshou", False))
+        self.assertNotEqual(songs[2]["version"], songs[0]["version"])
 
 
 class SendingTests(unittest.IsolatedAsyncioTestCase):

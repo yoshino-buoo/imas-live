@@ -178,7 +178,7 @@ html{background:#050a14}
 <link rel="stylesheet" href="./assets/wotagei.css?v=dock-2">
 <link rel="stylesheet" href="./assets/mayoiuta.css?v=dock-2">
 <link rel="stylesheet" href="./assets/shortcuts.css?v=5">
-<link rel="stylesheet" href="./assets/ui.css?v=ui-57">
+<link rel="stylesheet" href="./assets/ui.css?v=ui-58">
 <link rel="stylesheet" href="./assets/dock.css?v=31">
 <link rel="stylesheet" href="./assets/character-select.css?v=8">
 
@@ -347,7 +347,10 @@ html{background:#050a14}
 </div>
 
 <div id="bgmPanel" class="sheet" data-nosnippet>
-  <input id="songSearch" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+  <div id="songFind">
+    <input id="songSearch" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <select id="songSeries"></select>
+  </div>
   <div class="tabp on">
     <!-- The song that is on. music-player.js puts it on the page the song was chosen on. -->
     <div id="bgmCtrl" hidden>
@@ -609,7 +612,7 @@ html{background:#050a14}
   <div class="tabp" data-tab="help" role="tabpanel">
     <p class="about">LiveM@s 是一款在浏览器中还原偶像 Live 最前排高跳打 Call（マサイ / Masai）与地下艺应援的 3D 模拟器。用 B 站或 YouTube 视频做背景，按企划和偶像选择应援色。支持手机触控、键盘与游戏手柄。</p>
     <!-- The version is the day of the release. Raise it with every one; a second on the same day is 2026.12.30.2 -->
-    <p class="hint">偶像大师改版，非官方同人作品。项目地址 <a href="https://github.com/yoshino-buoo/imas-live" target="_blank" rel="noopener noreferrer">yoshino-buoo/imas-live</a>，基于 <a href="https://github.com/Ames575/MygoLivePractice" target="_blank" rel="noopener noreferrer">Ames575/MygoLivePractice</a>，应援色来自 <a href="https://github.com/imas/imasparql" target="_blank" rel="noopener noreferrer">im@sparql</a>。当前版本 <span id="siteVersion">2027.01.02.9</span>。</p>
+    <p class="hint">偶像大师改版，非官方同人作品。项目地址 <a href="https://github.com/yoshino-buoo/imas-live" target="_blank" rel="noopener noreferrer">yoshino-buoo/imas-live</a>，基于 <a href="https://github.com/Ames575/MygoLivePractice" target="_blank" rel="noopener noreferrer">Ames575/MygoLivePractice</a>，应援色来自 <a href="https://github.com/imas/imasparql" target="_blank" rel="noopener noreferrer">im@sparql</a>。当前版本 <span id="siteVersion">2027.01.02.10</span>。</p>
     <div class="btns"><button id="replayTut" class="ghostBtn" type="button">重看新手引导</button></div>
     <details class="help"><summary>隐私说明</summary><ul>
       <li><b>联机</b> 房间里的人能看到你的昵称、动作和聊天。文字聊天会保存在本站服务器上，语音只转发，不录音</li>
@@ -862,15 +865,15 @@ html{background:#050a14}
 <script defer src="./assets/fan-models.js?v=ui-25"></script>
 <script defer data-stage-export="createMayoViews" src="./assets/mayoiuta-views.js?v=i18n-1"></script>
 <script defer data-stage-export="requestConcertStage" src="./assets/mayoiuta.js?v=ui-5" onerror="window.__stageLoadFailed?.()"></script>
-<script src="./assets/music-player.js?v=ui-19"></script>
+<script src="./assets/music-player.js?v=ui-20"></script>
 <script src="./assets/video-routes.js?v=1"></script>
 <script src="./assets/background-video.js?v=ui-30"></script>
 <script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=6"></script>
 <script src="./assets/live-sound.js?v=6"></script>
 <script src="./assets/auto-tempo.js?v=12"></script>
 <script src="./assets/start-guide.js?v=ui-1"></script>
-<script src="./assets/panels.js?v=ui-23"></script>
-<script src="./assets/song-library.js?v=2"></script>
+<script src="./assets/panels.js?v=ui-24"></script>
+<script src="./assets/song-library.js?v=3"></script>
 <script src="./assets/playback-stats.js?v=3"></script>
 
 <script src="./assets/fullscreen.js?v=ui-1"></script>

@@ -6,7 +6,8 @@
   const $ = id => document.getElementById(id);
   const L = (zh, ja) => window.__I18N?.lang === 'ja' ? ja : zh;
   const NAMES = ['在线资源', 'オンライン楽曲'];
-  const panel = $('bgmPanel'), entry = $('songOpen'), find = $('songSearch'), cover = $('bgmCover'), box = $('songList'), none = $('songNone');
+  const SERIES = {million:['剧场', 'シアター'], cinderella:['346', '346']}; // Named as on the wall of stage shows.
+  const panel = $('bgmPanel'), entry = $('songOpen'), find = $('songSearch'), series = $('songSeries'), cover = $('bgmCover'), box = $('songList'), none = $('songNone');
   const player = window.practiceMusic, {coverUrl, libraryTracks, tempoText} = window.concertCatalog;
   let songs = [], rows = null, lit = null;
   if (window.SITE_CONFIG?.concertPack) return; // The original edition has songs of its own.
@@ -29,7 +30,7 @@
       pace.className = 'songPace';
       pace.textContent = tempoText(track);
       row.append(cover, text, pace);
-      row.addEventListener('click', () => player.play(track));
+      row.addEventListener('click', () => player.play(track, series.value)); // What is listed now follows it.
       // Titles are found by their reading too, singers in Chinese and in Latin letters.
       rows.set(track, {track, row, pace, words:[track.title, kana, latin].map(fold).concat(artists.map(artist => key(artist))).join('\n')});
     }
@@ -40,11 +41,15 @@
     let found = 0;
     // By a class, not by hidden: some styles ask the whole page for that one, and Safari would
     // look it all through again for each row, which took seconds.
-    for (const {row, words} of rows.values()) found += !row.classList.toggle('off', !words.includes(wanted));
+    for (const [{library}, {row, words}] of rows) {
+      const fits = (!series.value || library.series === series.value) && words.includes(wanted);
+      found += !row.classList.toggle('off', !fits);
+    }
     none.hidden = found > 0;
     panel.querySelector('.tabp').scrollTop = 0;
   }
   find.addEventListener('input', search);
+  series.addEventListener('change', search);
   find.addEventListener('keydown', event => { if (event.key === 'Enter') find.blur(); });
 
   function show(open) {
@@ -58,22 +63,29 @@
   }
   entry.addEventListener('click', () => show(true));
 
-  // The cover of the song that is on leads to its place in the list.
-  cover.addEventListener('click', () => {
+  // Back to the list the present song was chosen from.
+  function restore() {
     show(true);
-    const row = rows.get(player.on?.track)?.row;
-    if (!row) return;
-    if (row.classList.contains('off')) {
-      find.value = '';
-      search();
-    }
-    row.scrollIntoView({block:'center'});
+    find.value = '';
+    series.value = player.from;
+    search();
+  }
+  panel.addEventListener('opened', () => { if (!entry.hidden && player.on?.track.library) restore(); });
+  // The cover of the song that is on leads to its place in there.
+  cover.addEventListener('click', () => {
+    restore();
+    rows.get(player.on?.track)?.row.scrollIntoView({block:'center'});
   });
 
   function paint() {
     entry.hidden = !songs.length || !player.control;
     $('songCount').textContent = L(`${songs.length} 首`, `${songs.length}曲`);
-    find.placeholder = L('搜索歌名或偶像（中文 / 日文 / 罗马音）', '曲名・アイドル名で検索');
+    find.placeholder = L('搜索歌名或偶像', '曲名・アイドル名で検索');
+    series.setAttribute('aria-label', L('企划', 'シリーズ'));
+    for (const option of series.options) {
+      const name = L(...SERIES[option.value] || ['全部', 'すべて']);
+      if (option.textContent !== name) option.textContent = name; // It may be open just now.
+    }
     find.setAttribute('aria-label', L('搜索歌曲', '曲を検索'));
     none.textContent = L('没有找到', '見つかりません');
     if (entry.hidden && panel.classList.contains('library')) show(false);
@@ -98,6 +110,9 @@
       const answer = await fetch('./assets/local-songs/index.json', {cache:'no-cache'});
       if (answer.ok) songs = libraryTracks(await answer.json());
     } catch {} // A copy without a server has none.
+    const there = Object.keys(SERIES).filter(id => songs.some(({library}) => library.series === id));
+    series.append(...['', ...there].map(id => Object.assign(document.createElement('option'), {value:id})));
+    series.hidden = there.length < 2;
     if (songs.length) player.add(songs);
   };
   if (document.readyState === 'complete') load(); else window.addEventListener('load', load, {once:true});

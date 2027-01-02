@@ -344,7 +344,9 @@ class RoomMediaTests(unittest.IsolatedAsyncioTestCase):
         await self.set_media(host, "song", SONG)
         state = await self.read(watching, "room_media_state")
         self.assertEqual((state["revision"], {"mode", "loading"} & state["song"].keys()), (over["revision"] + 2, set()))
-        for wrong in ({"mode": "backwards"}, {"mode": 1}, {"loading": True}, {"loading": 1, "playing": False}):
+        await self.set_media(host, "song", {**SONG, "series": "million"})
+        self.assertEqual((await self.read(watching, "room_media_state"))["song"]["series"], "million")
+        for wrong in ({"series": "Million!"}, {"series": 1}, {"mode": "backwards"}, {"mode": 1}, {"loading": True}, {"loading": 1, "playing": False}):
             await self.set_media(host, "song", {**SONG, **wrong}, "invalid_media")
 
     async def test_douyu_syncs_with_current_and_late_guests(self):

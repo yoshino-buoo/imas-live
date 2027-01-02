@@ -184,6 +184,7 @@
       if (parts[id]) takeTabs(id);
       if (ofButton(id)) lastPart = id;
       if (now.part === id) $(id).querySelector('.tabp').scrollTop = 0; // The controls are at the top.
+      $(id).dispatchEvent(new Event('opened'));
       place(id);
     }
     else $(id).removeAttribute('data-turned');
