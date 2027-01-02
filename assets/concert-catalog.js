@@ -29,7 +29,7 @@ window.concertCatalog = (() => {
       const bpm = (typeof item === "object" && Number.isFinite(+item.bpm)) ? +item.bpm : null;
       tracks.push({ key, file, title, bpm, tempi: item.tempi, fileObj: null, shared: true,
                     performance: window.SITE_CONFIG?.concertPack ? item.performance : undefined,
-                    show: window.SITE_CONFIG?.concertPack ? undefined : item.show, version: item.version });
+                    show: window.SITE_CONFIG?.concertPack ? undefined : item.show, version: item.version, cover: item.cover });
     });
     return tracks;
   }
@@ -59,5 +59,8 @@ window.concertCatalog = (() => {
     return (low === high ? low : low + '–' + high) + ' BPM';
   }
 
-  return {installedTracks, trackUrl, fistWindows, stageGroups, tempoText};
+  // The picture of a stage song, or nothing where it has none.
+  const coverUrl = track => track.show && track.cover ? `./assets/local-shows/${track.show}/cover.webp?v=${track.cover}` : '';
+
+  return {installedTracks, trackUrl, fistWindows, stageGroups, tempoText, coverUrl};
 })();

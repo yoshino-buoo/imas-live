@@ -12,7 +12,7 @@
     panel:['设置','設定'], avatarPanel:['选择人物','キャラクター'], statsPanel:['播放状况','再生状況']
   };
   // What plays is chosen in one place: a video, a stage show or music. Each has a panel, and one
-  // row of tabs, which moves into the one that opens. Music has a button of its own while it plays.
+  // row of tabs, which moves into the one that opens. One button opens them (see its part below).
   const parts = {vidPanel:'vidTab', showPanel:'showOpen', bgmPanel:'bgmOpen'};
   const trigger = id => { const button = $(toggles[id] || 'cPenCol'); return id === 'showPanel' || id === 'bgmPanel' && button.hidden ? $('vidBtn') : button; };
   const isOpen = id => !!$(id)?.classList.contains('open');
@@ -76,13 +76,48 @@
     if (held) $(parts[id]).focus({preventScroll:true});
   }
   for (const [id, tab] of Object.entries(parts)) $(tab).addEventListener('click', () => turnTo(id));
-  window.panels.toggle = id => isOpen(id) ? close(id) : turnTo(id); // For a key of its own.
-  // One button opens them, and closes whichever is open.
-  $('vidBtn').addEventListener('click', event => {
-    if (turning || closing || !['showPanel', 'bgmPanel'].some(id => isOpen(id) && trigger(id) === $('vidBtn'))) return;
+  window.panels.show = turnTo;
+  window.panels.toggle = id => isOpen(id) ? close(id) : turnTo($(parts[id]).hidden ? nextPart() : id); // For a key of its own.
+
+  // ---- The play button -----------------------------------------------------
+  // It names what is on: the video, or else the song with its cover. It opens the page that
+  // controls it, or else the page used last, and closes whichever is open. Who may not choose
+  // what plays in a room sees it only while there is a song to follow, and no other page.
+  const playButton = $('vidBtn'), ofButton = id => isOpen(id) && trigger(id) === playButton;
+  let now = {}, lastPart = 'vidPanel';
+  const nextPart = () => now.part || ($(parts[lastPart]).hidden ? 'vidPanel' : lastPart);
+  playButton.addEventListener('click', event => {
+    if (turning || closing) return;
+    const open = Object.keys(parts).find(ofButton);
+    if ((open || nextPart()) === 'vidPanel') return; // background-video.js turns its own.
     event.stopImmediatePropagation();
-    closeOthers();
+    if (open) closeOthers();
+    else turnTo(nextPart());
   }, true);
+  function paintPlay() {
+    const video = window.stageVideo || {}, song = window.SITE_CONFIG?.concertPack ? null : window.practiceMusic?.on;
+    const next = video.label && !video.locked ? {part:'vidPanel', text:video.label}
+      : song ? {part:song.staged ? 'showPanel' : 'bgmPanel', text:song.track.title, song:true, cover:window.concertCatalog.coverUrl(song.track)}
+      : {text:L('播放', '再生')};
+    // Only what differs is written: Safari drops a click when the text under it is replaced.
+    if (next.text !== now.text || next.song !== now.song) {
+      const name = document.createElement('span'); // Cut off at its end where there is little room.
+      name.textContent = next.text;
+      playButton.replaceChildren(next.song ? name : next.text);
+    }
+    playButton.classList.toggle('song', !!next.song);
+    playButton.classList.toggle('cover', !!next.cover);
+    if (next.cover && next.cover !== now.cover) playButton.style.setProperty('--cover', `url("${new URL(next.cover, document.baseURI).href}")`);
+    now = next;
+    playButton.classList.toggle('playing', !!video.on && !next.song);
+    playButton.hidden = !!video.locked && !next.song;
+    document.body.classList.toggle('follows', !!video.locked);
+    const on = {vidPanel:video.on, showPanel:song?.staged, bgmPanel:song && !song.staged};
+    for (const [id, tab] of Object.entries(parts)) $(tab).toggleAttribute('data-on', !!on[id]);
+    if (video.locked) for (const id of Object.keys(parts)) if (id !== next.part && ofButton(id)) close(id);
+  }
+  for (const event of ['nowplaying', 'langchange']) window.addEventListener(event, paintPlay);
+  paintPlay();
 
   const occupied = 'button, a, input, select, textarea, label, summary, dialog, [role="dialog"], [role="listbox"], .sheet, #chatBox, #tut, #hero, #toast, #bgmCd';
   document.addEventListener('pointerdown', event => {
@@ -117,7 +152,7 @@
   delete popups.avatarPanel; // A page of its own.
   function place(id) {
     // Turning from one tab to another keeps the place.
-    const panel = $(id), button = (parts[id] && !$('vidBtn').hidden ? $('vidBtn') : trigger(id)).getBoundingClientRect();
+    const panel = $(id), button = (parts[id] && !playButton.hidden ? playButton : trigger(id)).getBoundingClientRect();
     if (!wide.matches || !button.width) return;
     const last = button.left > innerWidth / 2 ? innerWidth - GAP : innerWidth / 2 - STAGE;
     panel.style.setProperty('--x', Math.round(Math.max(GAP, Math.min(button.left - 5, last - panel.offsetWidth))) + 'px');
@@ -130,11 +165,14 @@
   for (const id of Object.keys(popups)) new MutationObserver(() => {
     if (isOpen(id)) {
       if (parts[id]) takeTabs(id);
+      if (ofButton(id)) lastPart = id;
+      if (now.part === id) $(id).querySelector('.tabp').scrollTop = 0; // The controls are at the top.
       place(id);
     }
     else $(id).removeAttribute('data-turned');
     // The tutorial closes panels without telling their buttons.
-    if (!isOpen(id) && $(popups[id]).getAttribute('aria-expanded') === 'true') $(popups[id]).setAttribute('aria-expanded', 'false');
+    if (parts[id]) playButton.setAttribute('aria-expanded', String(Object.keys(parts).some(ofButton)));
+    else if (!isOpen(id) && $(popups[id]).getAttribute('aria-expanded') === 'true') $(popups[id]).setAttribute('aria-expanded', 'false');
   }).observe($(id), {attributes:true, attributeFilter:['class']});
   window.addEventListener('resize', placeOpen);
   // The chat ends above the dock on tablets (room-layout.css).

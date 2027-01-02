@@ -359,14 +359,14 @@
     const live=selected?.type==="live";
     const canReplay=state.joined&&state.canControl&&nativeStage?.key===nativeKey(selected)&&nativeStage.video.ended;
     if(!canSet)hideVideoPanel();
-    vidBtn.hidden=!canSet;
     panel.inert=!canSet;
     // A browser may want the press on the player itself before it lets it sound.
     const tapForSound=!!currentFrame?.dataset.roomVideo&&(liveNotice==="muted"||liveNotice==="blocked");
     scrEl.inert=!canSet&&!tapForSound;
-    vidBtn.textContent = openingPlayer ? T("正在打开视频") :
-      active ? (mode === "capture" ? T("共有中") : T("動画再生中")) : T("再生");
-    vidBtn.classList.toggle("playing", active);
+    // The toolbar button is drawn in panels.js, which knows the songs as well.
+    window.stageVideo = {locked: !canSet, on: active, label: openingPlayer ? T("正在打开视频") :
+      active ? (mode === "capture" ? T("共有中") : T("動画再生中")) : ""};
+    window.dispatchEvent(new Event("nowplaying"));
     inp.placeholder=T("B 站、YouTube、企鹅体育、虎牙或斗鱼链接");
     inp.setAttribute("aria-label", inp.placeholder);
     inp.disabled=!canSet;
@@ -1670,7 +1670,6 @@
     applySize();
     updUI();
     panel.classList.remove("open");
-    vidBtn.setAttribute("aria-expanded", "false");
     showToast("ステージの大型スクリーンに投影しました！元タブで「ウェブ全画面」にすると最適です");
   }
 
@@ -1699,7 +1698,6 @@
 
   function hideVideoPanel() {
     panel.classList.remove("open");
-    vidBtn.setAttribute("aria-expanded", "false");
   }
 
   // The time of a video would run while everybody is still loading it, and all began late.
@@ -2156,7 +2154,6 @@
   vidBtn.addEventListener("click", () => {
     if(room.state.joined&&!room.state.canControl)return;
     const open = panel.classList.toggle("open");
-    vidBtn.setAttribute("aria-expanded", open);
     if (open) {
       loadSeekDuration();
       $("panel").classList.remove("open");
@@ -2170,7 +2167,6 @@
     const el = $(id);
     if (el) el.addEventListener("click", () => {
       panel.classList.remove("open");
-      vidBtn.setAttribute("aria-expanded", "false");
     });
   });
 

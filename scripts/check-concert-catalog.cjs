@@ -30,6 +30,10 @@ assert.deepEqual(grouped.map(([key, rows]) => [key, rows.map(t => t.show)]), [
   ['765', ['relations']], ['million', ['hanazakari']], ['cinderella', ['muzyuryoku-shuttle', 'future']],
   ['other', ['new']]
 ]);
+// Only a stage song with a picture has a cover.
+const [covered, bare] = installedTracks([{file:'a.mp3', show:'relations', cover:'12ab'}, {file:'b.mp3', show:'new'}]);
+assert.equal(window.concertCatalog.coverUrl(covered), './assets/local-shows/relations/cover.webp?v=12ab');
+assert.equal(window.concertCatalog.coverUrl(bare), '');
 assert.equal(plain[0].bpm, 190);
 assert.deepEqual(fistWindows.mayoiuta.map(cue=>cue.id), [0]);
 assert.deepEqual(fistWindows.tanebi.map(cue=>cue.id), [1,2]);

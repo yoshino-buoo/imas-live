@@ -86,7 +86,7 @@
   background: var(--fill-2);
 }
 
-#bgmPanel :is(.bgmOptions, #bgmLocalFiles, #bgmTransport, #bgmPrimaryRow, #bgmGo, #bgmListen)[hidden] {
+#bgmPanel :is(.bgmOptions, #bgmLocalFiles, #bgmGo, .bgmPicker)[hidden] {
   display: none;
 }
 

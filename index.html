@@ -169,16 +169,16 @@ html{background:#050a14}
   };
 })();
 </script>
-<script src="./assets/language.js?v=ui-9"></script>
-<link rel="stylesheet" href="./assets/simulator.css?v=dock-8">
+<script src="./assets/language.js?v=ui-10"></script>
+<link rel="stylesheet" href="./assets/simulator.css?v=dock-9">
 <link rel="stylesheet" href="./assets/pen-menu.css?v=ui-6">
 <link rel="stylesheet" href="./assets/room-voice.css?v=imas-3">
-<link rel="stylesheet" href="./assets/room-song.css?v=2">
+<link rel="stylesheet" href="./assets/room-song.css?v=3">
 <link rel="stylesheet" href="./assets/room-layout.css?v=dock-7">
 <link rel="stylesheet" href="./assets/wotagei.css?v=dock-2">
 <link rel="stylesheet" href="./assets/mayoiuta.css?v=dock-1">
 <link rel="stylesheet" href="./assets/shortcuts.css?v=5">
-<link rel="stylesheet" href="./assets/ui.css?v=ui-51">
+<link rel="stylesheet" href="./assets/ui.css?v=ui-52">
 <link rel="stylesheet" href="./assets/dock.css?v=31">
 <link rel="stylesheet" href="./assets/character-select.css?v=5">
 
@@ -348,6 +348,22 @@ html{background:#050a14}
 
 <div id="bgmPanel" class="sheet" data-nosnippet>
   <div class="tabp on">
+    <!-- The song that is on. music-player.js puts it on the page the song was chosen on. -->
+    <div id="bgmCtrl" hidden>
+      <div class="nowTop">
+        <span id="bgmCover" class="showCover"></span>
+        <div><b id="bgmNow"></b><small id="bgmState" role="status"></small></div>
+      </div>
+      <button id="bgmListen" class="tutBtn" type="button" hidden>同步收听</button>
+      <div class="row"><input id="bgmSeek" type="range" min="0" max="1000" value="0" aria-label="播放进度"><span id="bgmTime">0:00 / 0:00</span></div>
+      <div id="bgmTransport" class="vidActs">
+        <button id="bgmPlay" type="button">暂停</button>
+        <button id="bgmRe5" type="button">从头播放</button>
+        <label id="bgmLoopLbl"><input id="bgmLoop" type="checkbox"><span>循环</span></label>
+        <button id="bgmStop" type="button">停止</button>
+      </div>
+      <div class="row"><label for="bgmVol" id="bgmVolLbl">音量</label><input id="bgmVol" type="range" min="0" max="100" value="50"><span id="bgmVolV">50%</span></div>
+    </div>
     <div class="bgmPicker" id="bgmPicker">
       <button id="bgmSel" class="b bgmPickerButton" type="button" aria-haspopup="listbox"
               aria-expanded="false" aria-controls="bgmOptions">
@@ -361,22 +377,8 @@ html{background:#050a14}
       <input id="bgmDirIn" type="file" webkitdirectory multiple accept=".mp3,audio/*" hidden>
       <input id="bgmFileIn" type="file" multiple accept=".mp3,audio/*" hidden>
     </div>
-    <div id="bgmPrimaryRow" class="row">
-      <button id="bgmGo" class="tutBtn" type="button" disabled>加载并 5 秒倒数播放</button>
-      <button id="bgmListen" class="tutBtn" type="button" hidden>同步收听</button>
-    </div>
-    <div class="row"><span id="bgmStat">未加载</span></div>
-    <div id="bgmCtrl" hidden>
-      <div id="bgmNow"></div>
-      <div class="row"><input id="bgmSeek" type="range" min="0" max="1000" value="0"><span id="bgmTime">0:00 / 0:00</span></div>
-      <div id="bgmTransport" class="vidActs">
-        <button id="bgmPlay" type="button">暂停</button>
-        <button id="bgmRe5" type="button">从头播放</button>
-        <button id="bgmStop" type="button">停止</button>
-      </div>
-      <div class="row"><label for="bgmVol" id="bgmVolLbl">音量</label><input id="bgmVol" type="range" min="0" max="100" value="50"><span id="bgmVolV">50%</span></div>
-      <div class="row"><label for="bgmLoop" id="bgmLoopLbl">循环播放</label><input id="bgmLoop" type="checkbox"></div>
-    </div>
+    <button id="bgmGo" class="tutBtn" type="button" disabled>加载并 5 秒倒数播放</button>
+    <p class="hint" id="bgmStat" role="status" hidden></p>
   </div>
 </div>
 <div id="bgmCd" data-nosnippet>
@@ -601,7 +603,7 @@ html{background:#050a14}
   <div class="tabp" data-tab="help" role="tabpanel">
     <p class="about">LiveM@s 是一款在浏览器中还原偶像 Live 最前排高跳打 Call（マサイ / Masai）与地下艺应援的 3D 模拟器。用 B 站或 YouTube 视频做背景，按企划和偶像选择应援色。支持手机触控、键盘与游戏手柄。</p>
     <!-- The version is the day of the release. Raise it with every one; a second on the same day is 2026.12.30.2 -->
-    <p class="hint">偶像大师改版，非官方同人作品。项目地址 <a href="https://github.com/yoshino-buoo/imas-live" target="_blank" rel="noopener noreferrer">yoshino-buoo/imas-live</a>，基于 <a href="https://github.com/Ames575/MygoLivePractice" target="_blank" rel="noopener noreferrer">Ames575/MygoLivePractice</a>，应援色来自 <a href="https://github.com/imas/imasparql" target="_blank" rel="noopener noreferrer">im@sparql</a>。当前版本 <span id="siteVersion">2027.01.02</span>。</p>
+    <p class="hint">偶像大师改版，非官方同人作品。项目地址 <a href="https://github.com/yoshino-buoo/imas-live" target="_blank" rel="noopener noreferrer">yoshino-buoo/imas-live</a>，基于 <a href="https://github.com/Ames575/MygoLivePractice" target="_blank" rel="noopener noreferrer">Ames575/MygoLivePractice</a>，应援色来自 <a href="https://github.com/imas/imasparql" target="_blank" rel="noopener noreferrer">im@sparql</a>。当前版本 <span id="siteVersion">2027.01.02.2</span>。</p>
     <div class="btns"><button id="replayTut" class="ghostBtn" type="button">重看新手引导</button></div>
     <details class="help"><summary>隐私说明</summary><ul>
       <li><b>联机</b> 房间里的人能看到你的昵称、动作和聊天。文字聊天会保存在本站服务器上，语音只转发，不录音</li>
@@ -818,13 +820,13 @@ html{background:#050a14}
 
 
 <script src="./assets/site-config.js?v=ui-3"></script>
-<script src="./assets/language-static.js?v=ui-59"></script>
+<script src="./assets/language-static.js?v=ui-60"></script>
 <script src="./assets/three.min.js"></script>
 <script src="./assets/glow-textures.js?v=4"></script>
 <script src="./assets/venue.js?v=13"></script>
 <script src="./assets/venue-stage.js?v=13"></script>
 <script src="./assets/mayoiuta-crowd.js?v=6"></script>
-<script src="./assets/concert-catalog.js?v=imas-12"></script>
+<script src="./assets/concert-catalog.js?v=imas-13"></script>
 <script src="./assets/free-camera.js?v=3"></script>
 <script src="./assets/room-voice.js?v=ui-4"></script>
 <script src="./assets/room-clock.js?v=1"></script>
@@ -836,7 +838,7 @@ html{background:#050a14}
 <script src="./assets/gyro.js?v=1"></script>
 <script src="./assets/stage-dancers.js?v=16"></script>
 <script src="./assets/stage-water.js?v=2"></script>
-<script src="./assets/stage-show.js?v=19"></script>
+<script src="./assets/stage-show.js?v=20"></script>
 <script src="./assets/simulator.js?v=ui-124"></script>
 <script src="./assets/imas-colors.js?v=2026-12-28-2"></script>
 <script src="./assets/pen-menu.js?v=ui-5"></script>
@@ -853,14 +855,14 @@ html{background:#050a14}
 <script defer src="./assets/fan-models.js?v=ui-25"></script>
 <script defer data-stage-export="createMayoViews" src="./assets/mayoiuta-views.js?v=i18n-1"></script>
 <script defer data-stage-export="requestConcertStage" src="./assets/mayoiuta.js?v=ui-5" onerror="window.__stageLoadFailed?.()"></script>
-<script src="./assets/music-player.js?v=ui-14"></script>
+<script src="./assets/music-player.js?v=ui-15"></script>
 <script src="./assets/video-routes.js?v=1"></script>
-<script src="./assets/background-video.js?v=ui-29"></script>
+<script src="./assets/background-video.js?v=ui-30"></script>
 <script id="autoTempoCore" src="./assets/auto-tempo-core.js?v=6"></script>
 <script src="./assets/live-sound.js?v=6"></script>
 <script src="./assets/auto-tempo.js?v=12"></script>
 <script src="./assets/start-guide.js?v=ui-1"></script>
-<script src="./assets/panels.js?v=ui-20"></script>
+<script src="./assets/panels.js?v=ui-21"></script>
 <script src="./assets/playback-stats.js?v=3"></script>
 
 <script src="./assets/fullscreen.js?v=ui-1"></script>

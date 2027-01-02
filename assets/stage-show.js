@@ -490,12 +490,13 @@
     button.className = 'showItem';
     const cover = document.createElement('span'), name = document.createElement('span'), tempo = document.createElement('span');
     cover.className = 'showCover';
-    if (track.cover) {
+    const picture = window.concertCatalog.coverUrl(track);
+    if (picture) {
       const image = new Image();
       image.loading = 'lazy'; // None is fetched before the list is opened.
       image.decoding = 'async';
       image.alt = '';
-      image.src = `./assets/local-shows/${track.show}/cover.webp?v=${track.cover}`;
+      image.src = picture;
       cover.append(image);
     }
     tempo.textContent = window.concertCatalog.tempoText(track);

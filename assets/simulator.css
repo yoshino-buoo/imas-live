@@ -1251,28 +1251,6 @@ body.hud2 #pad button.off {
 #bgmGo {
   width: 100%;
 }
-#bgmStat {
-  font-size: 12px;
-  color: var(--cy);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-#bgmCtrl {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-#bgmCtrl[hidden] {
-  display: none;
-}
-#bgmNow {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--ok);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 #bgmTime {
   font-size: 13px;
   color: var(--mute);
