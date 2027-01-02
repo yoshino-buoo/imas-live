@@ -130,6 +130,9 @@
     if (roomLoadError) return T("歌曲加载失败");
     if (loading || state === "countdown" || roomJoined && state === "loading") return T("加载中");
     if (state === "loading") return T("読み込み中…") + (loadPct >= 0 ? " " + loadPct + "%" : "");
+    // The large button says whether it plays, so a song of the library can name its singers here.
+    const singers = curTrack?.library?.artists;
+    if (singers?.length) return singers.join("、");
     if (state === "playing" || needsGesture) return T(staged ? "正在演出" : "再生中");
     return T("一時停止中");
   }

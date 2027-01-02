@@ -178,8 +178,9 @@
   }
   const placeOpen = () => { for (const id of Object.keys(popups)) if (isOpen(id)) place(id); };
   window.addEventListener('load', placeOpen); // One is open from the start, before the dock is there.
-  for (const id of Object.keys(popups)) new MutationObserver(() => {
+  for (const id of Object.keys(popups)) new MutationObserver(([{oldValue}]) => {
     if (isOpen(id)) {
+      if (oldValue.split(' ').includes('open')) return; // It was open before, and only shows another page of its own.
       if (parts[id]) takeTabs(id);
       if (ofButton(id)) lastPart = id;
       if (now.part === id) $(id).querySelector('.tabp').scrollTop = 0; // The controls are at the top.
@@ -189,7 +190,7 @@
     // The tutorial closes panels without telling their buttons.
     if (parts[id]) playButton.setAttribute('aria-expanded', String(Object.keys(parts).some(ofButton)));
     else if (!isOpen(id) && $(popups[id]).getAttribute('aria-expanded') === 'true') $(popups[id]).setAttribute('aria-expanded', 'false');
-  }).observe($(id), {attributes:true, attributeFilter:['class']});
+  }).observe($(id), {attributes:true, attributeFilter:['class'], attributeOldValue:true});
   window.addEventListener('resize', placeOpen);
   // The chat ends above the dock on tablets (room-layout.css).
   new ResizeObserver(() => document.documentElement.style.setProperty('--dock-space', $('pad').offsetHeight + 'px')).observe($('pad'));

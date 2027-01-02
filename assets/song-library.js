@@ -6,7 +6,7 @@
   const $ = id => document.getElementById(id);
   const L = (zh, ja) => window.__I18N?.lang === 'ja' ? ja : zh;
   const NAMES = ['在线资源', 'オンライン楽曲'];
-  const panel = $('bgmPanel'), entry = $('songOpen'), find = $('songSearch'), box = $('songList'), none = $('songNone');
+  const panel = $('bgmPanel'), entry = $('songOpen'), find = $('songSearch'), cover = $('bgmCover'), box = $('songList'), none = $('songNone');
   const player = window.practiceMusic, {coverUrl, libraryTracks, tempoText} = window.concertCatalog;
   let songs = [], rows = null, lit = null;
   if (window.SITE_CONFIG?.concertPack) return; // The original edition has songs of its own.
@@ -46,12 +46,27 @@
   find.addEventListener('keydown', event => { if (event.key === 'Enter') find.blur(); });
 
   function show(open) {
-    if (open && !rows) build();
+    if (open && !rows) {
+      build();
+      paint(); // The song that is on may be one of them.
+    }
     panel.classList.toggle('library', open);
     window.panels.behind('bgmPanel', open ? NAMES : null, () => { show(false); entry.focus({preventScroll:true}); });
     panel.querySelector('.tabp').scrollTop = 0;
   }
   entry.addEventListener('click', () => show(true));
+
+  // The cover of the song that is on leads to its place in the list.
+  cover.addEventListener('click', () => {
+    show(true);
+    const row = rows.get(player.on?.track)?.row;
+    if (!row) return;
+    if (row.hidden) {
+      find.value = '';
+      search();
+    }
+    row.scrollIntoView({block:'center'});
+  });
 
   function paint() {
     entry.hidden = !songs.length || !player.control;
@@ -60,6 +75,8 @@
     find.setAttribute('aria-label', L('搜索歌曲', '曲を検索'));
     none.textContent = L('没有找到', '見つかりません');
     if (entry.hidden && panel.classList.contains('library')) show(false);
+    cover.disabled = entry.hidden || !player.on?.track.library;
+    cover.setAttribute('aria-label', L('在列表中显示这首歌', 'この曲を一覧で表示'));
     if (!rows) return;
     const now = rows.get(player.on?.track) || null;
     if (lit && lit !== now) {

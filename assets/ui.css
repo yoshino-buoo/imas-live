@@ -274,7 +274,8 @@ body .sheet select:not([multiple]){
 #bgmCtrl [hidden]{display:none}
 #bgmCtrl.fetching :is(#bgmSeek,#bgmTime,#bgmTransport){opacity:.4}
 .nowTop{display:flex;align-items:center;gap:12px}
-.nowTop .showCover{flex:none;width:48px}
+.nowTop .showCover{flex:none;width:48px;padding:0;border:0;color:inherit}
+@media(hover:hover){.nowTop .showCover:enabled:hover::after{box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),inset 0 0 0 99px rgba(255,255,255,.12)}}
 .nowTop .showCover::before{width:22px;height:22px}
 .nowTop>div{display:flex;flex-direction:column;gap:3px;min-width:0}
 .nowTop :is(b,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -345,7 +346,7 @@ body.hud2 #showPanel{display:none}
 #songOpen[hidden],.songRow[hidden],[data-inner] #playTabs,#bgmPanel:not(.library) :is(#songSearch,#songList,#songNone),#bgmPanel.library .tabp>:not(#bgmCtrl,#songList,#songNone){display:none}
 .sheet #songSearch{flex:none;min-height:44px;margin:4px 16px 8px}
 #songList{display:flex;flex-direction:column;margin:-6px -12px 0}
-.songRow{display:flex;align-items:center;gap:12px;min-height:56px;padding:7px 12px;border:0;border-radius:10px;background:none;color:var(--text);font-size:14px;text-align:left;content-visibility:auto;contain-intrinsic-size:auto 56px}
+.songRow{display:flex;align-items:center;gap:12px;min-height:56px;padding:7px 12px;border:0;border-radius:10px;background:none;color:var(--text);font-size:14px;text-align:left}
 @media(hover:hover){.songRow:hover{background:var(--fill)}}
 .songRow .showCover{--r:6px;flex:none;width:40px}
 .songRow .showCover::before{width:18px;height:18px}
