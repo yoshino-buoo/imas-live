@@ -473,6 +473,7 @@
     if (open === !more.hidden && (!open || by === opener)) return;
     if (open) opener = by;
     more.hidden = !open;
+    document.body.classList.toggle('more-open', open);
     if (!open && editing >= 0) { editing = -1; markSlots(); }
     for (const button of [moreButton, techButton]) button.setAttribute('aria-expanded', String(open && button === opener));
     if (open) { window.panels?.closeOthers(); paint(); placeMore(); }

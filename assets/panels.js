@@ -30,6 +30,12 @@
     if (keep !== 'penColPop' && isOpen('penColPop')) $('pcClose').click();
   }
 
+  // The page itself is told whether a panel is open. Styles could find out with body:has(), but then
+  // browsers look the whole page through again whenever a text in it changes, as the time of a song does.
+  const opening = new MutationObserver(() => document.body.classList.toggle('panel-open', [...Object.keys(toggles), 'penColPop'].some(isOpen)));
+  const report = panel => opening.observe(panel, {attributes:true, attributeFilter:['class']});
+  report($('penColPop'));
+
   const headers = new Map(), inner = new Map();
   function label() {
     for (const [id, {title, button}] of headers) {
@@ -51,6 +57,7 @@
     panel.setAttribute('aria-labelledby', title.id);
     headers.set(panel.id, {title, button});
     label();
+    report(panel);
   }
   for (const id of Object.keys(toggles)) if ($(id)) decorate($(id));
   window.addEventListener('langchange', label);
@@ -180,7 +187,7 @@
   window.addEventListener('load', placeOpen); // One is open from the start, before the dock is there.
   for (const id of Object.keys(popups)) new MutationObserver(([{oldValue}]) => {
     if (isOpen(id)) {
-      if (oldValue.split(' ').includes('open')) return; // It was open before, and only shows another page of its own.
+      if (oldValue?.split(' ').includes('open')) return; // It was open before, and only shows another page of its own.
       if (parts[id]) takeTabs(id);
       if (ofButton(id)) lastPart = id;
       if (now.part === id) $(id).querySelector('.tabp').scrollTop = 0; // The controls are at the top.

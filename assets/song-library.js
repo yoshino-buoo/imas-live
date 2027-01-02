@@ -7,9 +7,9 @@
   const L = (zh, ja) => window.__I18N?.lang === 'ja' ? ja : zh;
   const NAMES = ['在线资源', 'オンライン楽曲'];
   const SERIES = {million:['剧场', 'シアター'], cinderella:['346', '346']}; // Named as on the wall of stage shows.
-  const panel = $('bgmPanel'), entry = $('songOpen'), find = $('songSearch'), series = $('songSeries'), cover = $('bgmCover'), box = $('songList'), none = $('songNone');
+  const panel = $('bgmPanel'), pane = panel.querySelector('.tabp'), entry = $('songOpen'), find = $('songSearch'), series = $('songSeries'), cover = $('bgmCover'), box = $('songList'), none = $('songNone');
   const player = window.practiceMusic, {coverUrl, libraryTracks, tempoText} = window.concertCatalog;
-  let songs = [], rows = null, lit = null;
+  let songs = [], rows = null, lit = null, groups = [], wide = 0;
   if (window.SITE_CONFIG?.concertPack) return; // The original edition has songs of its own.
 
   function build() {
@@ -34,32 +34,65 @@
       // Titles are found by their reading too, singers in Chinese and in Latin letters.
       rows.set(track, {track, row, pace, words:[track.title, kana, latin].map(fold).concat(artists.map(artist => key(artist))).join('\n')});
     }
-    box.append(...[...rows.values()].map(({row}) => row));
+    const all = [...rows.values()].map(({row}) => row);
+    while (all.length) {
+      const group = document.createElement('div');
+      group.append(...all.splice(0, 10));
+      groups.push(group);
+    }
+    box.append(...groups);
   }
+  // Only the groups near the view are there, the others keep their place empty. Otherwise each move of
+  // the progress bar above takes the browser through all songs again, and the stage behind stutters.
+  const SPARE = 1500; // Kept ready above and below, for quick scrolling.
+  let ends = []; // Where each group ends in the list.
+  function near() {
+    if (!box.offsetWidth) return;
+    const view = pane.getBoundingClientRect(), top = box.getBoundingClientRect().top - view.top;
+    groups.forEach((group, i) => group.classList.toggle('away', top + ends[i] < -SPARE || top + (ends[i - 1] || 0) > view.height + SPARE));
+  }
+  // A title may need two lines: so all are shown for a moment to see how tall each group is.
+  function measure() {
+    if (!box.offsetWidth) return;
+    wide = box.offsetWidth;
+    for (const group of groups) group.classList.remove('away');
+    const heights = groups.map(group => group.getBoundingClientRect().height);
+    let end = 0;
+    ends = heights.map(height => end += height);
+    groups.forEach((group, i) => group.style.setProperty('--tall', heights[i] + 'px'));
+    near();
+  }
+  pane.addEventListener('scroll', () => { if (rows) near(); }, {passive:true});
+  new ResizeObserver(() => { if (rows && box.offsetWidth !== wide) measure(); }).observe(box);
+
   function search() {
     const wanted = window.imasNames.fold(find.value);
     let found = 0;
-    // By a class, not by hidden: some styles ask the whole page for that one, and Safari would
-    // look it all through again for each row, which took seconds.
+    // By a class, not by hidden: some styles ask for that one with :has(), and Safari would go
+    // through them again for each row, which took seconds.
     for (const [{library}, {row, words}] of rows) {
       const fits = (!series.value || library.series === series.value) && words.includes(wanted);
       found += !row.classList.toggle('off', !fits);
     }
     none.hidden = found > 0;
-    panel.querySelector('.tabp').scrollTop = 0;
+    pane.scrollTop = 0;
+    measure();
   }
   find.addEventListener('input', search);
   series.addEventListener('change', search);
   find.addEventListener('keydown', event => { if (event.key === 'Enter') find.blur(); });
 
   function show(open) {
-    if (open && !rows) {
+    const first = open && !rows;
+    if (first) {
       build();
       paint(); // The song that is on may be one of them.
     }
     panel.classList.toggle('library', open);
     window.panels.behind('bgmPanel', open ? NAMES : null, () => { show(false); entry.focus({preventScroll:true}); });
-    panel.querySelector('.tabp').scrollTop = 0;
+    pane.scrollTop = 0;
+    if (first) measure();
+    else if (open) near();
   }
   entry.addEventListener('click', () => show(true));
 
@@ -70,11 +103,18 @@
     series.value = player.from;
     search();
   }
-  panel.addEventListener('opened', () => { if (!entry.hidden && player.on?.track.library) restore(); });
+  panel.addEventListener('opened', () => {
+    if (!entry.hidden && player.on?.track.library) restore();
+    else if (rows) near();
+  });
   // The cover of the song that is on leads to its place in there.
   cover.addEventListener('click', () => {
     restore();
-    rows.get(player.on?.track)?.row.scrollIntoView({block:'center'});
+    const row = rows.get(player.on?.track)?.row;
+    if (!row) return;
+    row.parentElement.classList.remove('away');
+    row.scrollIntoView({block:'center'});
+    near();
   });
 
   function paint() {

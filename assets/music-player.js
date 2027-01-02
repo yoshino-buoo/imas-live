@@ -99,7 +99,8 @@
   }
 
   function showTime(now, length) {
-    timeEl.textContent = fmtTime(now) + " / " + fmtTime(length);
+    const text = fmtTime(now) + " / " + fmtTime(length);
+    if (timeEl.textContent !== text) timeEl.textContent = text;
     // Some digits are narrower than others. It keeps the room of the widest, or the bar beside it would stir.
     timeEl.dataset.room = (fmtTime(length) + " / " + fmtTime(length)).replace(/\d/g, "0");
   }

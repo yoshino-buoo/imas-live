@@ -198,7 +198,7 @@ body.hud2 #topR #hudBtn:is(:active, :focus-visible) {
     border-radius: 0;
     background: #12131d;
   }
-  html.chat-open #pad:has(#dockMore:not([hidden])) {
+  html.chat-open body.more-open #pad {
     z-index: 6;
   }
   html.chat-typing #chatBox :is(.roomVoiceStrip, #chatQuick) {
@@ -453,7 +453,7 @@ body.photo-mode #pad {
   padding: 4px 6px;
 }
 /* The camera has the whole screen. */
-body:has(#photoHud:not([hidden])) :is(#bar, #topR) {
+body.photo-hud :is(#bar, #topR) {
   visibility: hidden;
 }
 .phBot {

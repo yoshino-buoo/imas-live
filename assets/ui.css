@@ -366,6 +366,9 @@ body.hud2 #showPanel{display:none}
 #songSearch{flex:1;min-width:0}
 .sheet #songSeries{flex:none;width:auto;max-width:40%}
 #songList{display:flex;flex-direction:column;margin:-6px -12px 0}
+#songList>div{display:flex;flex-direction:column}
+#songList>.away{height:var(--tall)}
+#songList>.away>*{display:none}
 .songRow{display:flex;align-items:center;gap:12px;min-height:56px;padding:7px 12px;border:0;border-radius:10px;background:none;color:var(--text);font-size:14px;text-align:left}
 @media(hover:hover){.songRow:hover{background:var(--fill)}}
 .songRow .showCover{--r:6px;flex:none;width:40px}
@@ -426,7 +429,7 @@ kbd{font-weight:600}
 .heroGhost{border-color:transparent;padding:12px 18px;border-radius:var(--r-s);font-size:14px}
 #toast{top:calc(var(--controls-bottom,60px) + 12px);border:1px solid var(--line);border-radius:999px;background:var(--solid);font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 #toast button{color:var(--cy)}
-@media(min-width:700px){body:has(.sheet.open,#penColPop.open) #toast{top:auto;bottom:calc(var(--dock-space,120px) + 26px)}}
+@media(min-width:700px){body.panel-open #toast{top:auto;bottom:calc(var(--dock-space,120px) + 26px)}}
 #toast{box-sizing:border-box;width:max-content;max-width:min(520px,calc(100vw - 24px))}
 #tutTip{background:var(--solid);border-radius:var(--r-l)}
 #chatBox{background:var(--solid);border-color:var(--line)}
@@ -471,7 +474,7 @@ kbd{font-weight:600}
 @media(hover:hover){.sheet .bind:hover{background:var(--fill-2)}}
 #syncTimeIn{width:auto}
 /* More lies over the chat where both reach the same corner */
-#pad:has(#dockMore:not([hidden])){z-index:9}
+body.more-open #pad{z-index:9}
 
 /* ---- Narrow and touch screens ----------------------------------------- */
 @media(max-width:1499px){
@@ -571,8 +574,7 @@ html.chat-open #bar #autoTempo{width:38px;padding:0;justify-content:center;font-
     height:80dvh;max-height:min(100dvh - var(--controls-bottom,110px) - 8px,100dvh - var(--keyboard,0px) - 12px)
   }
   /* More hangs where messages usually appear, so they move to just above the dock */
-  body:has(#dockMore:not([hidden])) #toast{top:auto;bottom:calc(var(--dock-space,150px) + 10px)}
-  body:has(#dockMore:not([hidden])):has(.dkUo:not([hidden])) #toast{margin-bottom:48px}
+  body.more-open #toast{top:auto;bottom:calc(var(--dock-space,150px) + 10px);margin-bottom:48px}
   #penColPop{padding:14px 20px calc(12px + var(--safe-b))}
   #toast{border-radius:20px}
   .sheet :is(input[type=text],input[type=number],input[type=password],input[type=search],select,textarea){font-size:16px}

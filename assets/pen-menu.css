@@ -90,6 +90,6 @@
   font:700 15px var(--body);cursor:pointer
 }
 /* While a panel is open, a press on the video closes it (dismiss.js). */
-body:has(.sheet.open,#penColPop.open) #biliScreen :is(iframe,video){pointer-events:none!important}
+body.panel-open #biliScreen :is(iframe,video){pointer-events:none!important}
 /* See performers in site-config.js. */
 body.no-performers [data-performers]{display:none!important}

@@ -1843,7 +1843,8 @@ function _updUoUi(){
   if(b)b.classList.toggle("on",uo.state==="lighting"||on);
   if(st){
     const tn=n.uoType==="elec"?__T("電化UO"):n.uoType==="ex"?__T("大閃光極"):__T("通常UO");
-    st.textContent=tn+" · "+(n.uoSt===0?__T("未点灯"):(__T("輝度")+" "+bri+" / "+mx));
+    const text=tn+" · "+(n.uoSt===0?__T("未点灯"):(__T("輝度")+" "+bri+" / "+mx));
+    if(st.textContent!==text)st.textContent=text;
   }
   if(fl)fl.style.width=Math.round(Math.min(100,bri/mx*100))+"%";
   const seen=[uo.state,Math.ceil(uo.level*100),uo.left,uo.right,uo.inUse].join();
@@ -3795,22 +3796,28 @@ function _photoOpen(){
   _photo.t0=_();
   _photo.lastUiSec=-1;
   _photo.lastWarn=!1;
-  const hud=r("photoHud"),pat=r("phPatrolLbl"),tm=r("phTimer"),chip=r("cPhoto");
+  const pat=r("phPatrolLbl"),tm=r("phTimer"),chip=r("cPhoto");
   if(pat)pat.classList.remove("warn");
   if(tm)tm.textContent="00:00 · 1.0x";
   _updPhotoHudLang();
-  if(hud)hud.hidden=!1;
+  showPhotoHud(true);
   if(chip)chip.classList.add("on");
   document.body.classList.add("photo-mode");
   r("phShutBtn")?.focus({preventScroll:true});
+}
+// The page is told by a class: see panel-open in panels.js.
+function showPhotoHud(on){
+  const hud=r("photoHud");
+  if(hud)hud.hidden=!on;
+  document.body.classList.toggle("photo-hud",on);
 }
 function _photoCancel(){
   if(_photo.st!==1)return;
   _photo.st=0;
   document.body.classList.remove("photo-mode");
   if(_photo.phoneG)_photo.phoneG.visible=!1;
-  const hud=r("photoHud"),chip=r("cPhoto");
-  if(hud)hud.hidden=!0;
+  const chip=r("cPhoto");
+  showPhotoHud(false);
   if(chip)chip.classList.remove("on");
   ua=_photo.prevAutoCam;
   if(He!==_photo.prevCam){re=!0;gi(_photo.prevCam,!0)}
@@ -3835,8 +3842,8 @@ function _photoSnap(fromTimeout){
       }
     }).catch(()=>{});
   }
-  const hud=r("photoHud"),chip=r("cPhoto"),fl=r("photoFlash");
-  if(hud)hud.hidden=!0;
+  const chip=r("cPhoto"),fl=r("photoFlash");
+  showPhotoHud(false);
   if(chip)chip.classList.remove("on");
   if(fl&&!_photoReducedMotion.matches)fl.style.opacity="0.85";
   _playPhotoSfx("shutter");
@@ -3870,8 +3877,8 @@ function _peacockEject(){
     }).catch(()=>{});
   }
   if(_photo.phoneG)_photo.phoneG.visible=!1;
-  const hud=r("photoHud"),chip=r("cPhoto"),fl=r("photoFlash");
-  if(hud)hud.hidden=!0;
+  const chip=r("cPhoto"),fl=r("photoFlash");
+  showPhotoHud(false);
   if(chip)chip.classList.remove("on");
   if(fl)fl.style.opacity="0";
   _sendAct("ph",{v:1});
