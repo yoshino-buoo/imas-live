@@ -7,7 +7,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from server.songs import library_files
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+from server.songs import library_files, register_library
 
 
 def importer():
@@ -50,6 +53,40 @@ class SongTests(unittest.TestCase):
         self.assertEqual(songs.singers("作詞：yura\\n作曲：小西裕子\\n\\nRemixed by AJURIKA"), ["Remixed by AJURIKA"])
         for kana, latin in {"きょうはっぴー": "kyouhappi", "しゃいん": "shain", "まっちゃ": "matcha", "ジェット": "jetto", "ファイト": "faito", "ふゅーちゃー": "fyucha"}.items():
             self.assertEqual(songs.latin(kana), latin)
+
+
+class SendingTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())) / "local-songs"
+        folder.mkdir()
+        self.song = bytes(range(256)) * 8192  # Two megabytes.
+        (folder / "a-1.mp3").write_bytes(self.song)
+        (folder / "other.mp3").write_bytes(b"not listed")
+        (folder / "index.json").write_text('[{"id": "a-1"}]', encoding="utf-8")
+        app = web.Application()
+        self.assertEqual(register_library(app, folder), {"a-1.mp3"})
+        self.client = TestClient(TestServer(app))
+        self.addAsyncCleanup(self.client.close)
+        await self.client.start_server()
+
+    async def test_a_player_gets_some_seconds_at_once_and_the_rest_as_it_plays(self):
+        with mock.patch("server.songs.asyncio.sleep", mock.AsyncMock()) as waited:
+            for asked, start in (("bytes=0-", 0), ("bytes=100-2097151", 100)):
+                answer = await self.client.get("/assets/local-songs/a-1.mp3", headers={"Range": asked})
+                self.assertEqual((answer.status, answer.content_type, answer.headers["Accept-Ranges"]), (206, "audio/mpeg", "bytes"))
+                self.assertEqual(answer.headers["Content-Range"], f"bytes {start}-{len(self.song) - 1}/{len(self.song)}")
+                self.assertEqual(await answer.read(), self.song[start:])
+        self.assertGreater(waited.await_count, 50)
+
+    async def test_scripts_get_what_they_ask_for_at_once(self):
+        with mock.patch("server.songs.asyncio.sleep", mock.AsyncMock()) as waited:
+            whole = await self.client.get("/assets/local-songs/a-1.mp3")
+            self.assertEqual((whole.status, await whole.read()), (200, self.song))
+            part = await self.client.get("/assets/local-songs/a-1.mp3", headers={"Range": "bytes=10-1048585"})
+            self.assertEqual((part.status, await part.read()), (206, self.song[10:1048586]))
+            self.assertEqual((await self.client.get("/assets/local-songs/a-1.mp3", headers={"Range": "bytes=9999999-"})).status, 416)
+            self.assertEqual((await self.client.get("/assets/local-songs/other.mp3")).status, 404)
+        waited.assert_not_awaited()
 
 
 if __name__ == "__main__":

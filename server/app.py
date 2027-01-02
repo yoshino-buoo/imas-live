@@ -23,7 +23,7 @@ from .lookups import LOOKUP_ROUTES, lookup_middleware
 from .mayoiuta import register_concerts
 from .realtime import DEFAULT_MAX_ROOM_PLAYERS, ROOM_CODE, RoomRelay
 from .shows import register_shows
-from .songs import library_files
+from .songs import register_library
 
 
 SITE_ROOT = Path(__file__).resolve().parents[1]
@@ -133,7 +133,7 @@ def create_app(
         )
     else:
         song_files |= register_shows(app, music / "playlist.js", SITE_ROOT / "assets/local-shows")
-    song_files |= library_files(SITE_ROOT / "assets/local-songs")
+    song_files |= register_library(app, SITE_ROOT / "assets/local-songs")
     fixed_rooms = FixedRooms(fixed_rooms_path)
     admin = AdminAccess(
         admin_key if fixed_rooms.enabled else None, shared_key=shared_admin_key, age=ADMIN_AGE,

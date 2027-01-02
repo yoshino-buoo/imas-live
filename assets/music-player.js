@@ -7,11 +7,9 @@
     "等待房主或管理员选歌": "ホストまたは管理者の選曲を待っています",
     "歌曲加载失败": "曲を読み込めませんでした",
     "重试": "再試行",
-    "从头开演": "最初から",
     "加载中": "読み込み中",
     "正在演出": "上演中",
     "播放自己的 MP3，文件不会上传": "お手持ちのMP3を再生できます。ファイルはアップロードされません",
-    "从头播放": "最初から再生",
     "暂停": "一時停止",
     "播放方式": "再生方法",
     "单首": "1曲のみ",
@@ -27,6 +25,7 @@
         goBtn = $("bgmGo"), listenBtn = $("bgmListen"), statEl = $("bgmStat"), ctrlEl = $("bgmCtrl"),
         nowEl = $("bgmNow"), stateEl = $("bgmState"), coverEl = $("bgmCover"), seekEl = $("bgmSeek"), timeEl = $("bgmTime"),
         playBtn = $("bgmPlay"), re5Btn = $("bgmRe5"), stopBtn = $("bgmStop"),
+        prevBtn = $("bgmPrev"), nextBtn = $("bgmNext"),
         volEl = $("bgmVol"), volV = $("bgmVolV"), modeBtn = $("bgmMode"),
         cdWrap = $("bgmCd"), cdSong = $("bgmCdSong"), cdNum = $("bgmCdNum"),
         cdCancel = $("bgmCdCancel"), audio = $("bgmAudio");
@@ -59,6 +58,7 @@
   let soloSelection = "";
   let mode = "once", soloMode = mode; // What follows a song: nothing, itself, the next of its page, or any other.
   let heard = new Set(); // At random nothing comes twice before everything was on.
+  let trail = [], place = -1; // What was on one after the other, and where in it the present song is.
   let askedAt = -1; // The revision of the room at which the next song was asked for.
   let entrySong = null;
   let roomSong = null;
@@ -99,24 +99,28 @@
 
   // The large button's icon goes with its word.
   function play(word, go = false) {
-    playBtn.textContent = T(word);
+    const text = T(word);
+    if (playBtn.textContent !== text) playBtn.textContent = playBtn.title = text; // Safari drops a click when the text under it is replaced.
     playBtn.classList.toggle("go", go);
   }
 
   // A song is on from the moment it is chosen until it is over or stopped.
   const isOn = () => !!loading || roomLoadError || state === "loading" || state === "countdown" || state === "playing" ||
-    state === "paused" && (needsGesture || audio.currentTime > 0) || state === "ended" && roomJoined && hasNext(curTrack);
+    state === "paused" && (needsGesture || audio.currentTime > 0) || state === "ended" && roomJoined && goesOn(curTrack);
   const songOn = () => isOn() ? loading || curTrack : null;
 
   const MODES = {once: "单首", one: "单首循环", list: "顺序", random: "随机"};
   const modesOf = track => Object.keys(MODES).slice(0, onWall(track) ? 2 : 4); // A show is not followed by another.
   const modeOf = track => modesOf(track).includes(mode) ? mode : "once";
   const queueOf = track => track.library ? tracks.filter(item => item.library) : shownTracks;
-  const hasNext = track => modeOf(track) === "random" || modeOf(track) === "list" && queueOf(track).at(-1) !== track;
+  // Whether another song follows by itself, and whether there is one to go on to by hand.
+  const goesOn = track => modeOf(track) === "random" || modeOf(track) === "list" && hasNext(track);
+  const hasNext = track => mode === "random" ? queueOf(track).length > 1 : queueOf(track).at(-1) !== track;
   function nextOf(track) {
-    if (!hasNext(track)) return null;
     const queue = queueOf(track);
-    if (mode === "list") return queue[queue.indexOf(track) + 1];
+    if (mode !== "random") return queue[queue.indexOf(track) + 1];
+    const ahead = trail[place] === track && trail[place + 1]; // After a way back.
+    if (queue.includes(ahead)) return ahead;
     heard.add(track.key);
     let left = queue.filter(item => !heard.has(item.key));
     if (!left.length) {
@@ -124,6 +128,22 @@
       left = queue.filter(item => item !== track);
     }
     return left[Math.floor(Math.random() * left.length)] || track;
+  }
+  // At random the way back leads through what really was on.
+  function previousOf(track) {
+    const queue = queueOf(track), last = mode === "random" ? trail[trail[place] === track ? place - 1 : place] : queue[queue.indexOf(track) - 1];
+    return queue.includes(last) ? last : null;
+  }
+  function setMode(next) {
+    if (next !== mode) trail.splice(place + 1); // What lay ahead belonged to the other order.
+    mode = next;
+  }
+  function remember(track) {
+    if (onWall(track) || trail[place] === track) return;
+    heard.add(track.key);
+    if (trail[place - 1] === track) place--;
+    else if (trail[place + 1] === track) place++;
+    else trail.splice(++place, Infinity, track);
   }
 
   function stateText(staged) {
@@ -179,7 +199,7 @@
       if (roomSong && songs.some(track => track.file === roomSong.file)) followRoomSong(roomSong);
       else updStatusText();
     },
-    // One of them was tapped. Its page stays until it starts, and shows how far the loading is.
+    // One of them was tapped. Its page stays, and shows how far the loading is.
     play(track) {
       if (!canControl()) return;
       choose(track);
@@ -245,10 +265,15 @@
     if (selectBtn.disabled && !options.hidden) closePicker();
     cdCancel.hidden = !editable;
 
-    ctrlEl.hidden = !song;
+    const staged = !!song && onWall(song), home = song ? (staged ? showPanel : panel).querySelector(".tabp") : ctrlEl.parentElement;
+    if (ctrlEl.hidden !== !song || ctrlEl.parentElement !== home) {
+      // The card comes and goes above the list. Who has scrolled down keeps what is in view.
+      const {scrollTop, scrollHeight} = home;
+      ctrlEl.hidden = !song;
+      if (ctrlEl.parentElement !== home) home.prepend(ctrlEl);
+      if (scrollTop) home.scrollTop = scrollTop + home.scrollHeight - scrollHeight;
+    }
     if (!song) return;
-    const staged = onWall(song), home = (staged ? showPanel : panel).querySelector(".tabp");
-    if (ctrlEl.parentElement !== home) home.prepend(ctrlEl);
     const fetching = !!loading || state === "loading" || loadedKey !== song.key;
     ctrlEl.classList.toggle("fetching", fetching);
     nowEl.textContent = song.title;
@@ -260,8 +285,13 @@
       if (picture) coverEl.append(Object.assign(new Image(), {alt: "", src: picture}));
     }
     transport.hidden = !editable;
-    transport.inert = fetching;
     seekEl.disabled = !editable || fetching;
+    playBtn.disabled = fetching;
+    // A show is not left for another by a button: each has its stage and its people to load.
+    re5Btn.hidden = !staged;
+    re5Btn.disabled = fetching;
+    prevBtn.hidden = staged;
+    nextBtn.disabled = staged || !hasNext(song);
     if (fetching) {
       seekEl.value = 0;
       timeEl.textContent = "0:00 / 0:00";
@@ -270,7 +300,6 @@
     modeBtn.dataset.mode = how;
     if (modeBtn.textContent !== name) modeBtn.textContent = name; // Safari drops a click when the text under it is replaced.
     modeBtn.setAttribute("aria-label", T("播放方式") + " " + name);
-    re5Btn.textContent = T(staged ? "从头开演" : "从头播放");
     listenBtn.hidden = !(roomJoined && roomSong?.playing && (needsGesture || roomLoadError));
     listenBtn.textContent = roomLoadError ? T("重试") : T("同步收听");
   }
@@ -556,9 +585,9 @@
   // Whoever may choose asks for what comes next, and the server takes the first of them.
   function askForNext() {
     const {revision} = roomState();
-    if (loading || askedAt === revision || !canControl() || !hasNext(curTrack)) return;
+    if (loading || askedAt === revision || !canControl() || !goesOn(curTrack)) return;
     askedAt = revision;
-    startInRoom(nextOf(curTrack), {after: revision});
+    startInRoom(nextOf(curTrack), revision);
   }
 
   function startRoomSchedule(song) {
@@ -608,6 +637,7 @@
       audio.pause();
     }
     curTrack = track;
+    remember(track);
     audio.loop = song.loop;
     updStatusText();
     startRoomSchedule(song);
@@ -655,7 +685,7 @@
     const before = roomSong;
     roomSong = room.song;
     roomSongKey = nextKey;
-    if (roomSong && !songPending()) mode = orderIn(roomSong);
+    if (roomSong && !songPending()) setMode(orderIn(roomSong));
     // Nothing but the order was changed: it plays on without a jump.
     if (before?.playing && roomSong?.playing && before.file === roomSong.file && !roomLoadError && !needsGesture &&
         state === "playing" && samePlace(before, roomSong)) {
@@ -668,6 +698,7 @@
     // Sync stage BPM (if specified) & beat phase right at song start!
     applyBeat();
     syncBgmVol();
+    remember(curTrack);
     audio.loop = modeOf(curTrack) === "one";
     audio.currentTime = 0;
     const p = audio.play();
@@ -725,7 +756,7 @@
   }
 
   // Everybody in the room fetches it first. It starts for all when whoever chose it is ready.
-  async function startInRoom(track, {after, stay} = {}) {
+  async function startInRoom(track, after) {
     const seq = ++loadSeq, staged = isStaged(track);
     setRoomSong(track, 0, false, 0, {waits: !staged, after});
     openLoading(track);
@@ -733,10 +764,7 @@
     const ready = await allLoaded(track, seq);
     if (seq !== loadSeq) return;
     endLoading();
-    if (ready) {
-      if (!staged && !stay && after === undefined) clearView();
-      setRoomSong(track, 0, true, staged ? 1000 : 400, {after: after === undefined ? after : roomState().revision});
-    }
+    if (ready) setRoomSong(track, 0, true, staged ? 1000 : 400, {after: after === undefined ? after : roomState().revision});
     updStatusText();
   }
 
@@ -777,8 +805,8 @@
     });
   }
 
-  // Fetches what is chosen and plays it. One song that follows another closes no page.
-  async function loadSelected(follows = false) {
+  // Fetches what is chosen and plays it. Only a show closes the page, to be seen.
+  async function loadSelected() {
     const tr = selectedTrack();
     if (!tr || !canControl()) return;
     localLoadError = false;
@@ -794,11 +822,7 @@
     const isAsyncFetch = !tr.fileObj && /^https?:$/.test(location.protocol);
     unlockAudio(isAsyncFetch || !!tr.fileObj); // Both have to wait before they can load.
 
-    const begin = seq => {
-      if (isStaged(tr)) { startShow(seq); return; }
-      if (!follows) clearView();
-      playFromStart();
-    };
+    const begin = seq => isStaged(tr) ? startShow(seq) : playFromStart();
 
     // If this exact track is ALREADY loaded in memory, play it without re-downloading!
     if (loadedKey === tr.key && audio.src && !audio.src.startsWith("data:")) {
@@ -824,6 +848,11 @@
         if (seq !== loadSeq) return;
         blobUrl = URL.createObjectURL(file);
         await assignAndWaitReady(seq, blobUrl, prevBlob);
+      } else if (tr.library && isAsyncFetch && !window.__autoTempo?.on) {
+        // The browser fetches it while it plays, and the server sends only what is soon needed.
+        // The tempo detector would have to fetch it all once more, so with it the song comes whole, as below.
+        audio.preload = "auto";
+        await assignAndWaitReady(seq, trackUrl(tr), prevBlob);
       } else if (isAsyncFetch) {
         // HTTP / GitHub Pages: stream ONLY this 1 selected MP3 completely into memory Blob before it starts!
         abortCtrl = new AbortController();
@@ -885,7 +914,7 @@
     }
   }
 
-  goBtn.addEventListener("click", () => loadSelected());
+  goBtn.addEventListener("click", loadSelected);
   const retryRoomAudio = () => {
     if (!roomJoined || !roomSong?.playing) return;
     unlockAudio();
@@ -897,12 +926,32 @@
   };
   listenBtn.addEventListener("click", retryRoomAudio);
   syncBgmVol();
-  re5Btn.addEventListener("click", () => {
+  function fromStart() {
     if (!canControl() || !loadedKey || !curTrack) return;
     unlockAudio();
-    if (roomJoined) startInRoom(curTrack, {stay: true});
+    if (roomJoined) startInRoom(curTrack);
     else if (isStaged(curTrack)) startShow(++loadSeq);
     else playFromStart();
+  }
+  // To another song of the same list.
+  function turnTo(track) {
+    if (!canControl() || !track) return;
+    if (roomJoined) startInRoom(track);
+    else {
+      choose(track);
+      loadSelected();
+    }
+  }
+  re5Btn.addEventListener("click", fromStart);
+  nextBtn.addEventListener("click", () => {
+    const track = songOn();
+    if (track && hasNext(track)) turnTo(nextOf(track));
+  });
+  // As everywhere: back to the start of this song, or right at its start to the one before.
+  prevBtn.addEventListener("click", () => {
+    const track = songOn(), before = track && previousOf(track);
+    if (before && (track !== curTrack || window.practiceMusic.time < 3)) turnTo(before);
+    else fromStart();
   });
   cdCancel.addEventListener("click", () => {
     if (!canControl() || !loading) return;
@@ -934,11 +983,16 @@
   });
 
   stopBtn.addEventListener("click", () => {
-    if (!canControl() || !loadedKey) return;
+    if (!canControl()) return;
     if (roomJoined) {
-      setRoomSong(curTrack, 0, false);
+      const track = songOn();
+      loadSeq++;
+      endLoading();
+      setRoomSong(track, 0, false);
+      updStatusText();
       return;
     }
+    if (!loadedKey) { stopAll(true); return; } // It was still loading.
     endLoading();
     audio.pause();
     audio.currentTime = 0;
@@ -967,11 +1021,7 @@
     if (audio.loop) return;
     state = "ended";
     if (roomJoined) setTimeout(syncRoomPlayback, 300); // The room's clock says when it is over for everybody.
-    else if (hasNext(curTrack)) {
-      choose(nextOf(curTrack));
-      loadSelected(true);
-      return;
-    }
+    else if (goesOn(curTrack)) { turnTo(nextOf(curTrack)); return; }
     updStatusText();
   });
 
@@ -1009,7 +1059,7 @@
     const track = songOn();
     if (!canControl() || !track) return;
     const modes = modesOf(track);
-    mode = modes[(modes.indexOf(modeOf(track)) + 1) % modes.length];
+    setMode(modes[(modes.indexOf(modeOf(track)) + 1) % modes.length]);
     if (roomJoined) {
       const song = songPending() || roomSong;
       if (song?.file === track.file) setRoomSong(track, placeIn(song) % (audio.duration || Infinity), song.playing, Math.max(0, Math.round(song.at - roomClock())));
