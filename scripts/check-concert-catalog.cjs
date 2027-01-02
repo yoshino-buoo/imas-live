@@ -34,6 +34,14 @@ assert.deepEqual(grouped.map(([key, rows]) => [key, rows.map(t => t.show)]), [
 const [covered, bare] = installedTracks([{file:'a.mp3', show:'relations', cover:'12ab'}, {file:'b.mp3', show:'new'}]);
 assert.equal(window.concertCatalog.coverUrl(covered), './assets/local-shows/relations/cover.webp?v=12ab');
 assert.equal(window.concertCatalog.coverUrl(bare), '');
+// Songs kept on the server are fetched from a folder of their own, with a tiny picture for their list.
+const [kept, plainKept] = window.concertCatalog.libraryTracks([
+  {id:'cgss-1', title:'歌', bpm:150, cover:true, version:'ab'}, {id:'cgss-2', title:'曲', bpm:71, cover:false, version:'cd'}]);
+assert.equal(trackUrl(kept), './assets/local-songs/cgss-1.mp3?v=ab');
+assert.equal(window.concertCatalog.coverUrl(kept), './assets/local-songs/cgss-1.webp?v=ab');
+assert.equal(window.concertCatalog.coverUrl(kept, true), './assets/local-songs/cgss-1-s.webp?v=ab');
+assert.equal(window.concertCatalog.coverUrl(plainKept), '');
+assert.deepEqual([kept.shared, kept.file], [true, 'cgss-1.mp3']);
 assert.equal(plain[0].bpm, 190);
 assert.deepEqual(fistWindows.mayoiuta.map(cue=>cue.id), [0]);
 assert.deepEqual(fistWindows.tanebi.map(cue=>cue.id), [1,2]);

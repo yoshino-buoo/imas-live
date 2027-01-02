@@ -13,7 +13,7 @@ window.concertCatalog = (() => {
 
   function trackUrl(track) {
     const version = track.version ? "?v=" + encodeURIComponent(track.version) : "";
-    return "./music/" + encodeURIComponent(track.file) + version;
+    return (track.library ? "./assets/local-songs/" : "./music/") + encodeURIComponent(track.file) + version;
   }
 
   function installedTracks(list) {
@@ -33,6 +33,12 @@ window.concertCatalog = (() => {
     });
     return tracks;
   }
+
+  // The songs kept on the server, as assets/local-songs/index.json lists them.
+  const libraryTracks = list => list.map(song => ({
+    key: 'song:' + song.id, file: song.id + '.mp3', title: song.title, bpm: song.bpm, fileObj: null, shared: true,
+    version: song.version, library: song
+  }));
 
   // Older playlist entries have no series metadata. Keep unknown shows selectable.
   const seriesById = new Map([
@@ -59,8 +65,9 @@ window.concertCatalog = (() => {
     return (low === high ? low : low + '–' + high) + ' BPM';
   }
 
-  // The picture of a stage song, or nothing where it has none.
-  const coverUrl = track => track.show && track.cover ? `./assets/local-shows/${track.show}/cover.webp?v=${track.cover}` : '';
+  // The picture of a song, or nothing where it has none. Songs of the library have a tiny one for their list as well.
+  const coverUrl = (track, small) => track.library?.cover ? `./assets/local-songs/${track.library.id}${small ? '-s' : ''}.webp?v=${track.version}`
+    : track.show && track.cover ? `./assets/local-shows/${track.show}/cover.webp?v=${track.cover}` : '';
 
-  return {installedTracks, trackUrl, fistWindows, stageGroups, tempoText, coverUrl};
+  return {installedTracks, libraryTracks, trackUrl, fistWindows, stageGroups, tempoText, coverUrl};
 })();

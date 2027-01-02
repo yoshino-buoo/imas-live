@@ -109,13 +109,15 @@ body #panel.open,#penColPop.open,body:not(.follows) :is(#vidPanel,#showPanel,#bg
 :is(#vidPanel,#bgmPanel,#showPanel){max-width:none}
 .shHead{display:flex;align-items:center;flex:none;padding:14px 10px 6px 20px}
 .shHead h2{flex:1;margin:0;font-size:17px;font-weight:700}
-.shClose,#chatMin,#penColPop .pcX{
+.shClose,.shBack,#chatMin,#penColPop .pcX{
   display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:var(--mute);font-size:0
 }
 .shClose::before,#chatMin::before,#penColPop .pcX::before{
   content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--i-close) center/contain no-repeat;mask:var(--i-close) center/contain no-repeat
 }
-@media(hover:hover){:is(.shClose,#chatMin,#penColPop .pcX):hover{background:var(--fill);color:var(--text)}}
+@media(hover:hover){:is(.shClose,.shBack,#chatMin,#penColPop .pcX):hover{background:var(--fill);color:var(--text)}}
+.shBack{margin:0 4px 0 -10px}
+.shBack::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:var(--i-down) center/contain no-repeat;mask:var(--i-down) center/contain no-repeat;transform:rotate(90deg)}
 .sheet .tabp{gap:14px;padding:10px 20px 20px}
 .sheet .row{min-height:32px}
 .sheet .hint{font-size:12.5px;line-height:1.6}
@@ -126,11 +128,11 @@ body #panel.open,#penColPop.open,body:not(.follows) :is(#vidPanel,#showPanel,#bg
 .sheet .tabp[data-tab]{padding-top:16px}
 .setFoot{display:flex;align-items:center;justify-content:space-between;flex:none;padding:10px 20px;border-top:1px solid var(--line);color:var(--mute)}
 .setFoot .b{height:34px;padding:0 14px;border-radius:var(--r-s);background:var(--fill);color:var(--text)}
-.sheet :is(input[type=text],input[type=number],input[type=password],select,textarea),#pmSearch,#heroLink{
+.sheet :is(input[type=text],input[type=number],input[type=password],select,textarea),#songSearch,#pmSearch,#heroLink{
   min-height:40px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-s);background:rgba(0,0,0,.28);color:var(--text)
 }
-.sheet :is(input[type=text],input[type=number],select,textarea):focus-visible{outline:2px solid var(--hot);outline-offset:0}
-.sheet input:placeholder-shown,#pmSearch,#heroLink{text-overflow:ellipsis}
+.sheet :is(input[type=text],input[type=number],#songSearch,select,textarea):focus-visible{outline:2px solid var(--hot);outline-offset:0}
+.sheet input:placeholder-shown,#songSearch,#pmSearch,#heroLink{text-overflow:ellipsis}
 .sheet ::placeholder,#pmSearch::placeholder,#heroLink::placeholder{color:#8a8ea3}
 /* Browsers each draw sliders and choices in their own way. Here they look the same:
    the picture frame of the handle paints the line, warm up to it and pale after it. */
@@ -336,6 +338,21 @@ body .sheet select:not([multiple]){
 .showItem[aria-current] .showCover::after{box-shadow:inset 0 0 0 2px var(--cy)}
 .showItem[aria-current] .showCover span{--tag:var(--cy);--edge:2px;--r:7px;color:#14151f}
 body.hud2 #showPanel{display:none}
+/* The songs kept on the server: a page behind the music page, one line for each */
+#bgmPanel #songOpen::after{transform:rotate(-90deg)}
+#songOpen small{margin-left:auto;color:var(--mute);font-size:12px;font-weight:500}
+#songOpen[hidden],.songRow[hidden],[data-inner] #playTabs,#bgmPanel:not(.library) :is(#songSearch,#songList,#songNone),#bgmPanel.library .tabp>:not(#bgmCtrl,#songList,#songNone){display:none}
+.sheet #songSearch{flex:none;min-height:44px;margin:4px 16px 8px}
+#songList{display:flex;flex-direction:column;margin:-6px -12px 0}
+.songRow{display:flex;align-items:center;gap:12px;min-height:56px;padding:7px 12px;border:0;border-radius:10px;background:none;color:var(--text);font-size:14px;text-align:left;content-visibility:auto;contain-intrinsic-size:auto 56px}
+@media(hover:hover){.songRow:hover{background:var(--fill)}}
+.songRow .showCover{--r:6px;flex:none;width:40px}
+.songRow .showCover::before{width:18px;height:18px}
+.songRow>span:nth-child(2){display:flex;flex:1;flex-direction:column;gap:2px;min-width:0}
+.songRow b{font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.songRow small{overflow:hidden;color:var(--mute);font-size:12px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap}
+.songRow .songPace{flex:none;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.songRow[aria-current] :is(b,.songPace){color:var(--cy)}
 /* The far stage is in use until the song is over. */
 .stage-show #stageBtn{opacity:.4;pointer-events:none}
 .shHead :focus-visible{outline-offset:-2px}
@@ -536,7 +553,7 @@ html.chat-open #bar #autoTempo{width:38px;padding:0;justify-content:center;font-
   body:has(#dockMore:not([hidden])):has(.dkUo:not([hidden])) #toast{margin-bottom:48px}
   #penColPop{padding:14px 20px calc(12px + var(--safe-b))}
   #toast{border-radius:20px}
-  .sheet :is(input[type=text],input[type=number],input[type=password],select,textarea){font-size:16px}
+  .sheet :is(input[type=text],input[type=number],input[type=password],input[type=search],select,textarea){font-size:16px}
   .sheet .row>select{min-width:0;max-width:58%}
   .heroCard{padding:24px 20px 18px}
   .heroSteps em{display:none}

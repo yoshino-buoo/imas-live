@@ -30,10 +30,11 @@
     if (keep !== 'penColPop' && isOpen('penColPop')) $('pcClose').click();
   }
 
-  const headers = new Map();
+  const headers = new Map(), inner = new Map();
   function label() {
     for (const [id, {title, button}] of headers) {
-      title.textContent = L(...titles[id]);
+      title.textContent = L(...inner.get(id) || titles[id]);
+      title.previousElementSibling?.setAttribute('aria-label', L('返回', '戻る'));
       button.setAttribute('aria-label', L('关闭', '閉じる'));
     }
   }
@@ -55,7 +56,22 @@
   window.addEventListener('langchange', label);
   // The colour menu is older than these panels and does not know their buttons.
   for (const button of Object.values(toggles)) $(button).addEventListener('click', () => { if (!closing && isOpen('penColPop')) $('pcClose').click(); });
-  window.panels = {decorate, closeOthers};
+  // A page behind the first one of a panel has its own title and a way back, in place of the tabs.
+  function behind(id, names, back) {
+    const {title} = headers.get(id);
+    title.previousElementSibling?.remove();
+    $(id).toggleAttribute('data-inner', !!names);
+    if (names) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'shBack';
+      button.addEventListener('click', back);
+      title.before(button);
+      inner.set(id, names);
+    } else inner.delete(id);
+    label();
+  }
+  window.panels = {decorate, closeOthers, behind};
   // The other panels close each other, but do not know the stage shows.
   for (const id of ['vidBtn', 'bgmBtn', 'roomBtn', 'setBtn', 'hudBtn']) $(id).addEventListener('click', () => { if (!closing) close('showPanel'); });
   let turning = false; // Set while a tab presses the button of its panel.

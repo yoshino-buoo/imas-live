@@ -95,6 +95,12 @@ python3 scripts/shows-pack.py pack
 python3 scripts/shows-pack.py import imas-shows.zip
 ```
 
+### 在线资源
+
+背景音乐页可以有一个「在线资源」页，列出放在服务器上的歌曲，可按歌名、读音和偶像名搜索，房间内同步播放。`scripts/import-cgss-songs.py 文件夹 --key 数字` 把自己已有的デレステ歌曲（`master.mdb`、`song_编号.acb` 和 `jacket_编号.unity3d`）转成 MP3、封面和列表用的小图，用法见脚本开头。结果在 `assets/local-songs/`，Git 会忽略它，发布包也不含它。没有这个文件夹时不显示入口，增减歌曲后要重启服务。列表只加载滚动到的小图，封面和歌曲在播放时才下载。
+
+从背景音乐页放歌时，舞台大屏显示封面、歌名和进度。
+
 ### 在另一台电脑上使用角色模型
 
 Git 仓库不含角色模型。在已有模型的电脑上打包，默认写入 `dist/imas-models.zip`：

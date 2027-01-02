@@ -34,6 +34,7 @@
   // Stage songs are chosen on the wall of covers, so the music page leaves them out.
   const onWall = track => !edition && window.concertCatalog.stageGroups([track]).length > 0;
   const showPanel = $("showPanel");
+  const library = () => tracks.some(track => track.library); // See song-library.js.
   let curTrack = null;
   let loadedKey = "";
   let blobUrl = "";
@@ -139,7 +140,7 @@
     const wait = roomJoined && !roomState()?.ready ? roomState()?.supported === false ? "该服务器暂不支持房间音乐同步" : "正在连接房间…"
       : !canControl() ? "等待房主或管理员选歌"
       : localLoadError ? "歌曲加载失败"
-      : !shownTracks.length ? "播放自己的 MP3，文件不会上传" : "";
+      : !shownTracks.length && !roomJoined ? "播放自己的 MP3，文件不会上传" : "";
     statEl.hidden = !wait || isOn() && !canControl();
     statEl.textContent = wait && T(wait);
     updateControls();
@@ -164,6 +165,20 @@
       loadSelectedAndCountdown();
       return true;
     },
+    // The songs kept on the server, once their list is there. A room may have been waiting for it.
+    add(songs) {
+      tracks.push(...songs);
+      if (roomSong && songs.some(track => track.file === roomSong.file)) followRoomSong(roomSong);
+      else updStatusText();
+    },
+    // One of them was tapped. Its page stays until the countdown, and shows how far the loading is.
+    play(track) {
+      if (!canControl()) return;
+      choose(track);
+      loadSelectedAndCountdown();
+    },
+    get control() { return canControl(); },
+    get fetched() { return state === "loading" && !roomJoined ? Math.max(0, loadPct) : null; },
     stop() { if (canControl() && loadedKey) stopBtn.click(); },
     // The song that is on, and whether it was chosen on the wall of covers.
     get on() {
@@ -191,6 +206,8 @@
       return state === "loading" || state === "countdown" ||
         (audio.paused && (audio.currentTime === 0 || audio.ended));
     },
+    get length() { return loadedKey && loadedKey === curTrack?.key && audio.duration || 0; },
+    get held() { return state === "paused" && !needsGesture; },
     get time() {
       if (!loadedKey || currentTrack()?.key !== loadedKey || state === "countdown") return 0;
       // A guest can see the performance before granting sound playback.
@@ -216,7 +233,7 @@
     goBtn.disabled = !shownTracks.some(track => track.key === selectedKey) || (!roomJoined && state === "loading");
     localFiles.hidden = roomJoined;
     // Members of a room have no use for an empty page.
-    $("bgmOpen").hidden = roomJoined && !shownTracks.length;
+    $("bgmOpen").hidden = roomJoined && !shownTracks.length && !library();
     if (selectBtn.disabled && !options.hidden) closePicker();
     cdCancel.hidden = !editable || state !== "countdown" && !loadingShow;
 
@@ -293,7 +310,7 @@
   function rebuildSelect(keepKey = selectedKey) {
     localLoadError = false;
     const available = roomJoined ? tracks.filter(track => track.shared) : tracks;
-    shownTracks = available.filter(track => !onWall(track));
+    shownTracks = available.filter(track => !onWall(track) && !track.library);
     selectedKey = available.some(tr => tr.key === keepKey) ? keepKey : "";
     if (!selectedKey) selectedKey = shownTracks.find(track => track.performance)?.key || "";
     if (!selectedKey && shownTracks.length === 1 && canControl()) selectedKey = shownTracks[0].key;
@@ -433,7 +450,10 @@
   function setTempo(tempo) {
     const bpmEl = $("bpm");
     if (!tempo || !bpmEl) return;
-    bpmEl.value = Math.max(80, Math.min(220, Math.round(tempo)));
+    // Calls go at half or double the pace where a song is faster or slower than they can be.
+    while (tempo > 220) tempo /= 2;
+    while (tempo < 80) tempo *= 2;
+    bpmEl.value = Math.round(tempo);
     bpmEl.dispatchEvent(new Event("input"));
   }
 
@@ -1048,7 +1068,7 @@
       return (curTrack.title || curTrack.file || "").replace(/\.mp3$/i, "").trim();
     }
     if (roomJoined && roomSong?.file) {
-      return roomSong.file.replace(/\.mp3$/i, "").trim();
+      return tracks.find(track => track.file === roomSong.file)?.title || roomSong.file.replace(/\.mp3$/i, "").trim();
     }
     return "";
   };

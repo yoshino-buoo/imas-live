@@ -23,6 +23,7 @@ from .lookups import LOOKUP_ROUTES, lookup_middleware
 from .mayoiuta import register_concerts
 from .realtime import DEFAULT_MAX_ROOM_PLAYERS, ROOM_CODE, RoomRelay
 from .shows import register_shows
+from .songs import library_files
 
 
 SITE_ROOT = Path(__file__).resolve().parents[1]
@@ -132,6 +133,7 @@ def create_app(
         )
     else:
         song_files |= register_shows(app, music / "playlist.js", SITE_ROOT / "assets/local-shows")
+    song_files |= library_files(SITE_ROOT / "assets/local-songs")
     fixed_rooms = FixedRooms(fixed_rooms_path)
     admin = AdminAccess(
         admin_key if fixed_rooms.enabled else None, shared_key=shared_admin_key, age=ADMIN_AGE,
@@ -153,11 +155,14 @@ def create_app(
         finally:
             await chat_store.close()
 
-    async def local_models(request):
-        """List avatars imported on this machine. Having none is not an error."""
-        index = SITE_ROOT / "assets/local-models/index.json"
-        headers = {"Cache-Control": "no-cache"}
-        return web.FileResponse(index, headers=headers) if index.is_file() else web.json_response([], headers=headers)
+    def local_list(path: str) -> None:
+        """List what was imported on this machine. Having none is not an error."""
+        async def listed(request):
+            index = SITE_ROOT / path.lstrip("/")
+            headers = {"Cache-Control": "no-cache"}
+            return web.FileResponse(index, headers=headers) if index.is_file() else web.json_response([], headers=headers)
+
+        app.router.add_get(path, listed)
 
     async def room_directory(request):
         return web.json_response({"rooms": relay.active_rooms()}, headers={"Cache-Control": "no-store"})
@@ -276,7 +281,8 @@ def create_app(
     app[ALIAS_SLOTS] = asyncio.Semaphore(2)
     for path, handler in LOOKUP_ROUTES:
         app.router.add_get(path, handler, allow_head=False)
-    app.router.add_get("/assets/local-models/index.json", local_models)
+    local_list("/assets/local-models/index.json")
+    local_list("/assets/local-songs/index.json")
     app.router.add_static("/assets/", SITE_ROOT / "assets")
     app.router.add_static("/music/", music)
     if dashboard is not None:

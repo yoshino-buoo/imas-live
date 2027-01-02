@@ -3525,6 +3525,7 @@ let _ledT=-1,_titleGlow=null,_titleArt=null;
 function Ui(t,e,a){
   const _now=performance.now();
   if(window.__biliOn||_now-_ledT<66)return;_ledT=_now;
+  const song=window.songScreen?.(Cn,ne,Mt);if(song){if(song>1)we.needsUpdate=!0;return}
   if(window.stageShow?.paint(Cn,ne,Mt)){we.needsUpdate=!0;return}
   const mode=Math.floor(t/16)%4,g=Cn.createLinearGradient(0,0,0,Mt);
   g.addColorStop(0,"#050c1a");g.addColorStop(.55,"#0b1d36");g.addColorStop(1,"#081324");
