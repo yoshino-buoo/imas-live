@@ -34,7 +34,7 @@ const CALL_POSES = {
   },
   'call-quick-swing': {
     label: '快挥', labelJa: '速振り', category: 'call',
-    repeatBeats: 1, reachBeat: .19, retractBeat: .25, restBeat: .54, returnMs: 125,
+    repeatBeats: 1, reachBeat: .19, retractBeat: .25, restBeat: .54, returnMs: 125, windUp: .475,
     ready: [.42, -.76, -.19, .33, -1.07, -.38], strike: [.38, -.93, -.38, .34, -1.17, -.76],
   },
   // The cheer after a song: lights up and shaken for as long as it is held. It keeps a time
@@ -680,8 +680,9 @@ function pressTechnique(id, late = 0) {
 }
 
 // Automatic calling keeps a held call on the song: `beats` is how far into its
-// repeats it should be now. The strike lands reachBeat after each repeat starts.
-const callReach = id => CALL_POSES[id].reachBeat;
+// repeats it should be now. The strike lands reachBeat after each repeat starts, and where the
+// recorded movement is shown (see cheer-motion.js) after its wind-up as well.
+const callReach = (id, recorded) => CALL_POSES[id].reachBeat + (recorded && CALL_POSES[id].windUp || 0);
 const ownTime = id => !!CALL_POSES[id]?.tempo;
 function followCall(id, beats, beatMs) {
   if (active?.category !== 'call' || active.id !== id || active.releasedAfter != null) return false;

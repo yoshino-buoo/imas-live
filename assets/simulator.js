@@ -1534,7 +1534,7 @@ function autoCall(name,run,beat,length){
   const calls=window.mygoWotagei;
   // One in a time of its own is simply held: it has no beat to begin on or to be kept to.
   if(calls.ownTime(name)){calls.pressTechnique(name);return}
-  const at=beat+calls.callReach(name),index=Math.floor(at);
+  const at=beat+calls.callReach(name,!!ie.avatar&&fineMotions()),index=Math.floor(at);
   if(run.start!=null&&at<run.start)run.start=index; // The clock was set back.
   if(run.start!=null)callPair=run.start&1;
   if(run.start!=null&&calls.followCall(name,at-run.start,length*1000))return;
@@ -1747,7 +1747,7 @@ window.__autoBeat={
     const run=u.peers.get(pid)?.auto?.get("technique:"+id);
     if(!run||!beatHeard()||window.mygoWotagei.ownTime(id))return null;
     const pair=id==='call-offbeat-strike'&&fineMotions()?1:callPair;
-    const at=(_()-Vt)/Nt()+window.mygoWotagei.callReach(id)-pair;
+    const at=(_()-Vt)/Nt()+window.mygoWotagei.callReach(id,!!u.peers.get(pid).rig?.avatar&&fineMotions())-pair;
     // Begin with the next repeat, as the friend did.
     if(run.from==null||run.from-at>2)run.from=2*Math.ceil(at/2);
     // Counted on and on: the recorded takes hold several strokes, each a little different.

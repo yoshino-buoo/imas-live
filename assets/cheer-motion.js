@@ -317,7 +317,9 @@ window.createMotionClips = (() => {
     if (!arms) {
       // 裏打ち plays the recorded take whole: beat zero here is the hit, on 2/4.
       const base = library[id+'_'+BASES[id]] ? id+'_'+BASES[id] : id, take = library[base];
-      const body = sample(take,beat+{strike:1, strike_a1:.9, hop:1.30, quick:.5, quick_2:.5}[base]);
+      // 快挥 winds up first: beat zero is where the lights are furthest back, and .475 later (windUp in
+      // wotagei.js) they are furthest forward. So a single tap swings as well.
+      const body = sample(take,beat+{strike:1, strike_a1:.9, hop:1.30, quick:.61, quick_2:.5}[base]);
       // The take keeps its size at any tempo, so legs and trunk get faster and faster. They are
       // whole up to 120 and keep less and less from there to 180, 57 % in the end. Faster songs
       // keep that. The arms keep all of it at any tempo.
