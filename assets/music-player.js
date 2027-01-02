@@ -98,6 +98,12 @@
     } catch { audio.muted = false; }
   }
 
+  function showTime(now, length) {
+    timeEl.textContent = fmtTime(now) + " / " + fmtTime(length);
+    // Some digits are narrower than others. It keeps the room of the widest, or the bar beside it would stir.
+    timeEl.dataset.room = (fmtTime(length) + " / " + fmtTime(length)).replace(/\d/g, "0");
+  }
+
   // The large button's icon goes with its word.
   function play(word, go = false) {
     const text = T(word);
@@ -298,7 +304,7 @@
     nextBtn.disabled = staged || !hasNext(song);
     if (fetching) {
       seekEl.value = 0;
-      timeEl.textContent = "0:00 / 0:00";
+      showTime(0, 0);
     }
     const how = modeOf(song), name = T(MODES[how]);
     modeBtn.dataset.mode = how;
@@ -1004,7 +1010,7 @@
     audio.pause();
     audio.currentTime = 0;
     seekEl.value = 0;
-    timeEl.textContent = "0:00 / " + fmtTime(audio.duration);
+    showTime(0, audio.duration);
     state = "paused";
     updStatusText();
   });
@@ -1013,11 +1019,11 @@
     if (seeking) return;
     const dur = audio.duration || 0, cur = audio.currentTime || 0;
     if (dur > 0) seekEl.value = Math.round(cur / dur * 1000);
-    timeEl.textContent = fmtTime(cur) + " / " + fmtTime(dur);
+    showTime(cur, dur);
   });
   audio.addEventListener("loadedmetadata", () => {
     if (roomJoined && roomSong) syncRoomPlayback(true);
-    timeEl.textContent = fmtTime(audio.currentTime || 0) + " / " + fmtTime(audio.duration || 0);
+    showTime(audio.currentTime, audio.duration);
   });
   audio.addEventListener("error", () => {
     if (!roomJoined || !roomSong || !audio.error || audio.src.startsWith("data:")) return;
@@ -1037,7 +1043,7 @@
     if (!canControl()) return;
     seeking = seekDirty = true;
     const dur = audio.duration || 0;
-    if (dur > 0) timeEl.textContent = fmtTime(seekEl.value / 1000 * dur) + " / " + fmtTime(dur);
+    if (dur > 0) showTime(seekEl.value / 1000 * dur, dur);
   });
   const endSeek = () => {
     if (!seekDirty || !canControl()) return;

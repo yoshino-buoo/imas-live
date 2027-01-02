@@ -1259,6 +1259,13 @@ body.hud2 #pad button.off {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+#bgmTime::after {
+  content: attr(data-room);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
 #bgmCd {
   position: fixed;
   inset: 0;
