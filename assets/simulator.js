@@ -1465,8 +1465,8 @@ const raiseStays=()=>raiseSelect.value==="top";
 const autoParts={clap:"LR","uo-spin":"LR",shoulder:"LR",fan:"R","arm-press":"R","wave-left":"L","arm-left":"L","wave-right":"R","arm-right":"R",headbang:"H",
   "technique:call-offbeat-strike":"LR","technique:call-offbeat-hop":"LR","technique:call-quick-swing":"LR","technique:call-ovation":"LR"};
 const autoCallName=id=>id.startsWith("technique:")?id.slice(10):"";
-// Spinning a pair of UO has a speed of its own, whatever the song: three turns a second.
-const UO_SPIN=19;
+// Spinning a pair of UO has a speed of its own, whatever the song: four turns a second.
+const UO_SPIN=25;
 const autoRuns=new Map();
 let autoBeat=false,autoDriving=false;
 try{autoBeat=localStorage.getItem(AUTO_KEY)==="1"}catch{}
