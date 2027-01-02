@@ -199,6 +199,9 @@ window.createCharacterSelect = function (models, host) {
   put.addEventListener('click', () => { if (looking) choose(looking); });
   simple.addEventListener('click', () => choose(undefined));
 
+  // By a class, not by hidden: some styles ask the whole page for that one, and Safari would
+  // look it all through again for each card, which took seconds.
+  const show = (node, on) => node.classList.toggle('off', !on);
   function filter() {
     const wanted = known ? known.fold(search.value) : search.value.trim().toLowerCase();
     let first;
@@ -208,13 +211,13 @@ window.createCharacterSelect = function (models, host) {
         let some = false;
         for (const id of ids) {
           const {node, key} = cards.get(id), hit = !wanted || key.includes(wanted);
-          node.hidden = !hit;
+          show(node, hit);
           if (hit) { some = true; first ??= id; }
         }
-        block.hidden = !some;
+        show(block, some);
         any ||= some;
       }
-      box.hidden = !any;
+      show(box, any);
     }
     none.hidden = !!first;
     if (wanted && first) look(first);
@@ -224,7 +227,7 @@ window.createCharacterSelect = function (models, host) {
 
   // Mark the series that is scrolled into view.
   function spy() {
-    const seen = sections.filter(({box}) => !box.hidden);
+    const seen = sections.filter(({box}) => !box.classList.contains('off'));
     const end = list.scrollTop + list.clientHeight >= list.scrollHeight - 2 && list.scrollTop > 0;
     const now = end ? seen.at(-1) : seen.filter(({box}) => box.offsetTop <= list.scrollTop + 60).at(-1) || seen[0];
     for (const section of sections) {

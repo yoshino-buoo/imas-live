@@ -60,7 +60,7 @@ body #avatarPanel.open{
   background:rgba(0,0,0,.28);color:var(--text);font:14px var(--body)
 }
 .csList{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 28px calc(32px + var(--safe-b))}
-.csGroup[hidden],.csBlock[hidden],.csCard[hidden],.csNone[hidden]{display:none}
+.csGroup.off,.csBlock.off,.csCard.off,.csNone[hidden]{display:none}
 .csGroup h3{display:flex;align-items:baseline;gap:12px;margin:0;padding:24px 0 10px;font-size:20px;font-weight:800}
 .csGroup h3 small{color:var(--mute);font-size:12px;font-weight:600;letter-spacing:.06em}
 .csGroup h4{display:flex;align-items:center;gap:8px;margin:14px 0 8px;color:var(--mute);font-size:13px;font-weight:700}
